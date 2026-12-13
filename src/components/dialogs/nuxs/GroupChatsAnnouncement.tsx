@@ -46,6 +46,7 @@ function getHero(theme: ThemeName) {
     case 'dark':
       return require('../../../../assets/images/groupchats_announcement_dark.webp')
     case 'dim':
+    default:
       return require('../../../../assets/images/groupchats_announcement_dim.webp')
   }
 }

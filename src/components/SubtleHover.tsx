@@ -11,18 +11,7 @@ export function SubtleHover({
 }: ViewStyleProp & {hover: boolean; web?: boolean; native?: boolean}) {
   const t = useTheme()
 
-  let opacity: number
-  switch (t.name) {
-    case 'dark':
-      opacity = 0.4
-      break
-    case 'dim':
-      opacity = 0.45
-      break
-    case 'light':
-      opacity = 0.5
-      break
-  }
+  const opacity = t.name === 'light' ? 0.5 : t.name === 'dim' ? 0.45 : 0.4
 
   const el = (
     <View
