@@ -57,7 +57,8 @@ import {Provider as ProgressGuideProvider} from '#/state/shell/progress-guide'
 import {Provider as SelectedFeedProvider} from '#/state/shell/selected-feed'
 import {Provider as HiddenRepliesProvider} from '#/state/threadgate-hidden-replies'
 import {TestCtrls} from '#/view/com/testing/TestCtrls'
-import {PhoneXThemeProvider} from '#/features/phonex/appTheme'
+import {PhoneXThemeProvider, useAppTheme} from '#/features/phonex/appTheme'
+import {luxAlfTheme} from '#/features/phonex/luxAlfTheme'
 import {Shell} from '#/view/shell'
 import {atoms as a, ThemeProvider as Alf} from '#/alf'
 import {useColorModeTheme} from '#/alf/util/useColorModeTheme'
@@ -109,11 +110,15 @@ void prefetchAgeAssuranceConfig()
 void prefetchLiveEvents()
 void prefetchAppConfig()
 
+const ALF_THEME_OVERRIDES = {lux: luxAlfTheme}
+
 function InnerApp() {
   const [isReady, setIsReady] = useState(false)
   const {currentAccount} = useSession()
   const {resumeSession} = useSessionApi()
   const theme = useColorModeTheme()
+  const {theme: appTheme} = useAppTheme()
+  const alfTheme = (appTheme.id === 'lux' ? 'lux' : theme) as typeof theme
   const {t: l} = useLingui()
   const hasCheckedLanding = useLandingEntry()
 
@@ -144,7 +149,7 @@ function InnerApp() {
   }, [l])
 
   return (
-    <Alf theme={theme}>
+    <Alf theme={alfTheme} themesOverride={ALF_THEME_OVERRIDES}>
       <ThemeProvider theme={theme}>
         <ContextMenuProvider>
           <Splash isReady={isReady && hasCheckedLanding}>

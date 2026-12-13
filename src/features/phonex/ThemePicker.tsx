@@ -16,7 +16,8 @@ export function ThemePicker() {
     <View style={styles.wrap}>
       <Text style={[styles.title, {color: c.text}]}>ثيم التطبيق</Text>
       <Text style={[styles.hint, {color: c.dim}]}>
-        يغيّر أيقونات التنقل العلوي والسفلي والحركة بين الشاشات.
+        «فخم» يلبس التطبيق كله ذهبيًا وبنفسجيًا: الخلفيات والنصوص والأزرار
+        وأيقونات التنقل. الأيقونات من Tabler (مفتوحة المصدر).
       </Text>
       <View style={styles.row}>
         {APP_THEMES.map(t => {

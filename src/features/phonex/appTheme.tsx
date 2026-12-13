@@ -37,9 +37,9 @@ export const APP_THEMES: AppTheme[] = [
   {
     id: 'lux',
     label: 'فخم',
-    hint: 'ذهبي هادئ بلمسة زجاجية',
-    accent: '#E3B15A',
-    accent2: '#9C6BFF',
+    hint: 'ذهبي وبنفسجي على كل الشاشات',
+    accent: '#D4A437',
+    accent2: '#A855F7',
     icons: 'lux',
     indicator: 'glow',
   },

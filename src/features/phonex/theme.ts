@@ -27,7 +27,16 @@ export const PX = {
   r: {sm: 12, md: 16, lg: 20, xl: 26},
 } as const
 
+const LUX_PALETTE = {
+  bg: '#0B0713',
+  surface: '#171026',
+  surface2: '#251A3C',
+  text: '#F5EDD8',
+  dim: '#A797C4',
+} as const
+
 export function palette(scheme: string | null | undefined) {
+  if (scheme === 'lux') return LUX_PALETTE
   return scheme === 'light' ? PX.light : PX.dark
 }
 

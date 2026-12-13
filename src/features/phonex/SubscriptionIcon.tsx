@@ -11,11 +11,11 @@ import {
   View,
 } from 'react-native'
 import {useNavigation} from '@react-navigation/native'
+import {Image} from 'expo-image'
 
 import {type NavigationProp} from '#/lib/routes/types'
 import {atoms as a, useTheme} from '#/alf'
 import {Button} from '#/components/Button'
-import {Clock_Stroke2_Corner0_Rounded as Clock} from '#/components/icons/Clock'
 import {PaperPlane_Stroke2_Corner0_Rounded} from '#/components/icons/PaperPlane'
 import {getPublicSettings} from './api'
 import {palette, PX} from './theme'
@@ -73,9 +73,20 @@ export function SubscriptionIcon({size = 24}: {size?: number}) {
         shape="round"
         onPress={() => setOpen(true)}
         style={[a.justify_center, a.bg_transparent]}>
-        <View style={{width: size + 14, height: size + 14, alignItems: 'center', justifyContent: 'center'}}>
+        <View
+          style={{
+            width: size + 14,
+            height: size + 14,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
           <ClockRing color={color} size={size} />
-          <Clock width={size} height={size} fill={color} />
+          <Image
+            source={require('../../../assets/phonex/clock.gif')}
+            style={{width: size, height: size}}
+            contentFit="contain"
+            accessibilityIgnoresInvertColors
+          />
           {subscription ? (
             <View style={[styles.dot, {backgroundColor: color}]} />
           ) : null}

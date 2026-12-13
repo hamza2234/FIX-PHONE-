@@ -4,6 +4,8 @@ import {
   DEFAULT_SUBDUED_PALETTE,
 } from '@bsky.app/alf'
 
+import {luxAlfTheme} from '#/features/phonex/luxAlfTheme'
+
 const DEFAULT_THEMES = createThemes({
   defaultPalette: DEFAULT_PALETTE,
   subduedPalette: DEFAULT_SUBDUED_PALETTE,
@@ -16,6 +18,7 @@ export const themes = {
   light: DEFAULT_THEMES.light,
   dark: DEFAULT_THEMES.dark,
   dim: DEFAULT_THEMES.dim,
+  lux: luxAlfTheme,
 }
 
 /**

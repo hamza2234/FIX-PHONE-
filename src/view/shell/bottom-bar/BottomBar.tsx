@@ -48,7 +48,8 @@ import {useDialogControl} from '#/components/Dialog'
 import {SwitchAccountDialog} from '#/components/dialogs/SwitchAccount'
 import {useAnalytics} from '#/analytics'
 import {useAppTheme} from '#/features/phonex/appTheme'
-import {type NavKey, ThemeNavIcon} from '#/features/phonex/NavIcons'
+import {type NavKey} from '#/features/phonex/NavIcons'
+import {TablerIcon} from '#/features/phonex/TablerIcons'
 import {useNavigationLayout} from '#/storage/hooks/ui-preferences'
 import {styles} from './BottomBarStyles'
 
@@ -316,6 +317,14 @@ interface BtnProps extends Pick<
   onLongPress?: (event: GestureResponderEvent) => void
 }
 
+const TABLER_NAV = {
+  home: 'home-2',
+  reels: 'player-play',
+  compat: 'tool',
+  schem: 'cpu',
+  profile: 'user',
+} as const
+
 function Btn({
   testID,
   navKey,
@@ -372,10 +381,11 @@ function Btn({
       ) : null}
       {themed ? (
         <View style={styles.tabIcon}>
-          <ThemeNavIcon
-            name={navKey!}
+          <TablerIcon
+            name={TABLER_NAV[navKey!]}
             color={active ? accent : t.atoms.text.color}
-            filled={active}
+            size={23}
+            strokeWidth={active ? 2.1 : 1.8}
           />
         </View>
       ) : Icon ? (

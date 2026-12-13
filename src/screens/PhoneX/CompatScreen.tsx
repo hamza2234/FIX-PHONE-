@@ -35,6 +35,7 @@ import {
 } from '#/features/phonex/compat-edit'
 import {highlightParts, smartScore} from '#/features/phonex/search'
 import {SupportFab} from '#/features/phonex/SupportFab'
+import {TablerIcon} from '#/features/phonex/TablerIcons'
 import {accentColor, palette, PX} from '#/features/phonex/theme'
 import {
   CompatConfirmModal,
@@ -43,9 +44,9 @@ import {
 } from './CompatEditor'
 
 const TYPES = [
-  {key: 'SCREEN', label: 'شاشات', emoji: '📱', color: '#4D8DFF'},
-  {key: 'BATTERY', label: 'بطاريات', emoji: '🔋', color: '#2EE6A8'},
-  {key: 'GLASS', label: 'زجاج', emoji: '🛡️', color: '#8B5CF6'},
+  {key: 'SCREEN', label: 'شاشات', icon: 'device-mobile', color: '#4D8DFF'},
+  {key: 'BATTERY', label: 'بطاريات', icon: 'battery', color: '#2EE6A8'},
+  {key: 'GLASS', label: 'زجاج', icon: 'shield-check', color: '#8B5CF6'},
 ] as const
 
 function typeMeta(type: string) {
@@ -54,7 +55,7 @@ function typeMeta(type: string) {
     TYPES.find(t => t.key === key) || {
       key,
       label: type || 'أخرى',
-      emoji: '🔧',
+      icon: 'tool' as const,
       color: PX.cyan,
     }
   )
@@ -528,7 +529,12 @@ export function CompatScreen({
                     borderWidth: active ? 1.5 : 1,
                   },
                 ]}>
-                <Text style={{fontSize: 13}}>{t.emoji}</Text>
+                <TablerIcon
+                  name={t.icon}
+                  size={16}
+                  color={active ? t.color : c.dim}
+                  strokeWidth={2}
+                />
                 <Text
                   style={[
                     styles.typeLabel,
