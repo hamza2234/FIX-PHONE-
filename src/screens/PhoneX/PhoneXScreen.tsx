@@ -11,6 +11,7 @@ import {useRoute} from '@react-navigation/native'
 
 import {useShellLayout} from '#/state/shell/shell-layout'
 import {useTheme} from '#/alf'
+import {useAppTheme} from '#/features/phonex/appTheme'
 import {phoneXText} from '#/features/phonex/i18n'
 import {SubscriptionIcon} from '#/features/phonex/SubscriptionIcon'
 import {accentColor, palette, PX} from '#/features/phonex/theme'
@@ -37,47 +38,68 @@ export function PhoneXScreen() {
   const route = useRoute()
   const paramTab = (route.params as {tab?: Tab} | undefined)?.tab
   const [tab, setTab] = useState<Tab>(paramTab === 'schem' ? 'schem' : 'compat')
+  // داخل شركة: نُخفي شريط فون إكس العلوي ومبدّل الشاشتين كي تتسع النتائج.
+  const [inDetail, setInDetail] = useState(false)
+  const {theme} = useAppTheme()
+  const themed = theme.id !== 'default'
+  const accent = themed ? theme.accent : accentColor()
   useEffect(() => {
     if (paramTab === 'compat' || paramTab === 'schem') setTab(paramTab)
   }, [paramTab])
+  useEffect(() => {
+    setInDetail(false)
+  }, [tab])
 
   return (
     <View style={[styles.root, {backgroundColor: c.bg}]}>
-      <View style={styles.header}>
-        <View style={styles.headerText}>
-          <Text style={[styles.brand, {color: c.text}]}>{T.brand}</Text>
-          <Text style={[styles.brandSub, {color: c.dim}]}>{T.subtitle}</Text>
+      {!inDetail ? (
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text
+              style={[styles.brand, {color: themed ? theme.accent : c.text}]}>
+              {T.brand}
+            </Text>
+            <Text style={[styles.brandSub, {color: c.dim}]}>{T.subtitle}</Text>
+          </View>
+          <SubscriptionIcon size={24} />
         </View>
-        <SubscriptionIcon size={24} />
-      </View>
+      ) : null}
 
-      <View style={[styles.segment, {backgroundColor: c.surface2}]}>
-        {(['compat', 'schem'] as Tab[]).map(t => {
-          const isActive = tab === t
-          return (
-            <Pressable
-              key={t}
-              accessibilityRole="button"
-              accessibilityLabel={t === 'compat' ? T.compat : T.schem}
-              accessibilityHint="يبدّل بين التوافقات والمخططات"
-              accessibilityState={{selected: isActive}}
-              onPress={() => setTab(t)}
-              style={[styles.segBtn, isActive && {backgroundColor: accentColor()}]}>
-              <Text
-                style={[styles.segText, {color: isActive ? '#fff' : c.dim}]}>
-                {t === 'compat' ? T.compat : T.schem}
-              </Text>
-            </Pressable>
-          )
-        })}
-      </View>
+      {!inDetail ? (
+        <View style={[styles.segment, {backgroundColor: c.surface2}]}>
+          {(['compat', 'schem'] as Tab[]).map(t => {
+            const isActive = tab === t
+            return (
+              <Pressable
+                key={t}
+                accessibilityRole="button"
+                accessibilityLabel={t === 'compat' ? T.compat : T.schem}
+                accessibilityHint="يبدّل بين التوافقات والمخططات"
+                accessibilityState={{selected: isActive}}
+                onPress={() => setTab(t)}
+                style={[styles.segBtn, isActive && {backgroundColor: accent}]}>
+                <Text
+                  style={[styles.segText, {color: isActive ? '#fff' : c.dim}]}>
+                  {t === 'compat' ? T.compat : T.schem}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      ) : null}
 
-      <PhoneXTabContent tab={tab} />
+      <PhoneXTabContent tab={tab} onDetailChange={setInDetail} />
     </View>
   )
 }
 
-export function PhoneXTabContent({tab}: {tab: Tab}) {
+export function PhoneXTabContent({
+  tab,
+  onDetailChange,
+}: {
+  tab: Tab
+  onDetailChange?: (inDetail: boolean) => void
+}) {
   const c = palette(useTheme().name)
   const T = phoneXText()
   const {footerHeight} = useShellLayout()
@@ -148,9 +170,19 @@ export function PhoneXTabContent({tab}: {tab: Tab}) {
       ) : (
         <Animated.View style={[styles.body, bodyStyle]}>
           {tab === 'compat' ? (
-            <CompatScreen did={did} accessJwt={accessJwt} isOwner={isOwner} />
+            <CompatScreen
+              did={did}
+              accessJwt={accessJwt}
+              isOwner={isOwner}
+              onDetailChange={onDetailChange}
+            />
           ) : (
-            <SchematicsScreen did={did} accessJwt={accessJwt} handle={handle} />
+            <SchematicsScreen
+              did={did}
+              accessJwt={accessJwt}
+              handle={handle}
+              onDetailChange={onDetailChange}
+            />
           )}
         </Animated.View>
       )}

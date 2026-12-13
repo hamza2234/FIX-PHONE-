@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   FlatList,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -45,7 +46,6 @@ const TYPES = [
   {key: 'SCREEN', label: 'شاشات', emoji: '📱', color: '#4D8DFF'},
   {key: 'BATTERY', label: 'بطاريات', emoji: '🔋', color: '#2EE6A8'},
   {key: 'GLASS', label: 'زجاج', emoji: '🛡️', color: '#8B5CF6'},
-  {key: 'INCASSABLE', label: 'ضد الكسر', emoji: '✅', color: '#F5B942'},
 ] as const
 
 function typeMeta(type: string) {
@@ -68,10 +68,13 @@ export function CompatScreen({
   did,
   accessJwt,
   isOwner = false,
+  onDetailChange,
 }: {
   did: string
   accessJwt: string
   isOwner?: boolean
+  /** يبلّغ الحاوية عند الدخول لشركة كي تُخفي الشريط العلوي. */
+  onDetailChange?: (inDetail: boolean) => void
 }) {
   const scheme = useTheme().name
   const c = palette(scheme)
@@ -128,7 +131,7 @@ export function CompatScreen({
 
   const openBrand = (b: Brand) => {
     setSelected(b)
-    setType(null)
+    setType('SCREEN')
     setQuery('')
     setPool([])
     setOwnerRecords([])
@@ -166,12 +169,24 @@ export function CompatScreen({
     [did, accessJwt, selected],
   )
 
+  useEffect(() => {
+    onDetailChange?.(!!selected)
+  }, [selected, onDetailChange])
+
+  useEffect(() => {
+    return () => onDetailChange?.(false)
+  }, [onDetailChange])
+
+  useEffect(() => {
+    if (selected && !type) void ensurePool('SCREEN')
+  }, [selected, type, ensurePool])
+
   const selectType = (t: string) => {
-    const next = type === t ? null : t
-    setType(next)
+    if (type === t) return
+    setType(t)
     setQuery('')
     setPool([])
-    if (next) void ensurePool(next)
+    void ensurePool(t)
   }
 
   const onChangeQuery = (v: string) => {
@@ -482,7 +497,9 @@ export function CompatScreen({
           <Pressable
             accessibilityRole="button"
             onPress={() => setSelected(null)}>
-            <Text style={[styles.backText, {color: accentColor()}]}>‹ رجوع</Text>
+            <Text style={[styles.backText, {color: accentColor()}]}>
+              ‹ رجوع
+            </Text>
           </Pressable>
           <View style={styles.detailTitleRow}>
             <BrandLogo name={selected.key || selected.label} size={34} />
@@ -492,7 +509,10 @@ export function CompatScreen({
           </View>
         </View>
 
-        <View style={styles.typeRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.typeRow}>
           {TYPES.map(t => {
             const active = type === t.key
             return (
@@ -508,7 +528,7 @@ export function CompatScreen({
                     borderWidth: active ? 1.5 : 1,
                   },
                 ]}>
-                <Text style={{fontSize: 18}}>{t.emoji}</Text>
+                <Text style={{fontSize: 13}}>{t.emoji}</Text>
                 <Text
                   style={[
                     styles.typeLabel,
@@ -519,7 +539,7 @@ export function CompatScreen({
               </Pressable>
             )
           })}
-        </View>
+        </ScrollView>
 
         <View
           style={[
@@ -559,7 +579,7 @@ export function CompatScreen({
         {!type ? (
           <Center
             color={c.dim}
-            text="اختر نوع القطعة أولًا — شاشات أو بطاريات أو زجاج أو ضد الكسر"
+            text="اختر نوع القطعة أولًا — شاشات أو بطاريات أو زجاج"
           />
         ) : searching ? (
           <View style={styles.center}>
@@ -982,16 +1002,19 @@ const styles = StyleSheet.create({
   detailTitle: {fontSize: 18, fontWeight: '900'},
   typeRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 6,
     paddingHorizontal: 14,
-    paddingTop: 12,
+    paddingTop: 8,
+    paddingBottom: 2,
   },
   typeChip: {
-    flex: 1,
-    borderRadius: PX.r.md,
-    paddingVertical: 10,
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
+    borderRadius: 30,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
   typeLabel: {fontSize: 11.5, fontWeight: '800'},
   list: {padding: 14, gap: 10, paddingBottom: 30},

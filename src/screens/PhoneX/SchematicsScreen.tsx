@@ -102,10 +102,13 @@ export function SchematicsScreen({
   did,
   accessJwt,
   handle,
+  onDetailChange,
 }: {
   did: string
   accessJwt: string
   handle?: string
+  /** يبلّغ الحاوية عند الدخول لشركة كي تُخفي الشريط العلوي. */
+  onDetailChange?: (inDetail: boolean) => void
 }) {
   const scheme = useTheme().name
   const c = palette(scheme)
@@ -118,6 +121,15 @@ export function SchematicsScreen({
   const [error, setError] = useState<string | null>(null)
 
   const [selected, setSelected] = useState<SchemBrand | null>(null)
+
+  useEffect(() => {
+    onDetailChange?.(!!selected)
+  }, [selected, onDetailChange])
+
+  useEffect(() => {
+    return () => onDetailChange?.(false)
+  }, [onDetailChange])
+
   const [files, setFiles] = useState<SchematicFile[]>([])
   const [, setTotal] = useState(0)
   const [device, setDevice] = useState<string | null>(null)
@@ -281,7 +293,9 @@ export function SchematicsScreen({
         <SupportFab bottom={24} />
         <View style={styles.detailHeader}>
           <Pressable accessibilityRole="button" onPress={back}>
-            <Text style={[styles.backText, {color: accentColor()}]}>‹ رجوع</Text>
+            <Text style={[styles.backText, {color: accentColor()}]}>
+              ‹ رجوع
+            </Text>
           </Pressable>
           <View style={styles.detailTitleRow}>
             <BrandLogo name={selected.key} size={34} />
@@ -390,7 +404,8 @@ export function SchematicsScreen({
                     styles.fileCard,
                     {backgroundColor: c.surface, borderColor: c.surface2},
                   ]}>
-                  <View style={[styles.badge, {backgroundColor: accentColor()}]}>
+                  <View
+                    style={[styles.badge, {backgroundColor: accentColor()}]}>
                     <Text style={styles.badgeText}>PDF</Text>
                   </View>
                   <View style={{flex: 1}}>

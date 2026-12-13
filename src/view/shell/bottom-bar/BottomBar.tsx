@@ -1,6 +1,10 @@
-import {type JSX, useCallback} from 'react'
+import {type JSX, useCallback, useEffect} from 'react'
 import {type GestureResponderEvent, StyleSheet, View} from 'react-native'
-import Animated from 'react-native-reanimated'
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {Trans, useLingui} from '@lingui/react/macro'
 import {type BottomTabBarProps} from '@react-navigation/bottom-tabs'
@@ -43,6 +47,8 @@ import {Text} from '#/components/Typography'
 import {useDialogControl} from '#/components/Dialog'
 import {SwitchAccountDialog} from '#/components/dialogs/SwitchAccount'
 import {useAnalytics} from '#/analytics'
+import {useAppTheme} from '#/features/phonex/appTheme'
+import {type NavKey, ThemeNavIcon} from '#/features/phonex/NavIcons'
 import {useNavigationLayout} from '#/storage/hooks/ui-preferences'
 import {styles} from './BottomBarStyles'
 
@@ -64,6 +70,8 @@ export function BottomBar({navigation}: BottomTabBarProps) {
   const haptics = useHaptics()
   const hideBorder = useHideBottomBarBorder()
   const [navigationLayout] = useNavigationLayout()
+  const {theme} = useAppTheme()
+  const themed = theme.id !== 'default'
 
   const navigationLayoutStyle =
     navigationLayout === 'windows'
@@ -158,6 +166,15 @@ export function BottomBar({navigation}: BottomTabBarProps) {
             ? {borderColor: t.atoms.bg.backgroundColor}
             : t.atoms.border_contrast_low,
           {paddingBottom: clamp(safeAreaInsets.bottom, 15, 60)},
+          themed && {
+            borderTopColor: theme.accent + '55',
+            borderTopWidth: 1,
+            shadowColor: theme.accent,
+            shadowOpacity: 0.25,
+            shadowRadius: 12,
+            shadowOffset: {width: 0, height: -4},
+            elevation: 12,
+          },
           navigationLayoutStyle,
           footerMinimalShellTransform,
         ]}
@@ -168,8 +185,10 @@ export function BottomBar({navigation}: BottomTabBarProps) {
           <>
             <Btn
               testID="bottomBarHomeBtn"
+              navKey="home"
               label="الرئيسية"
-              icon={Home} activeIcon={HomeFilled}
+              icon={Home}
+              activeIcon={HomeFilled}
               active={isAtHome}
               hasNew={hasHomeBadge}
               onPress={onPressHome}
@@ -179,8 +198,10 @@ export function BottomBar({navigation}: BottomTabBarProps) {
             />
             <Btn
               testID="bottomBarReelsBtn"
+              navKey="reels"
               label="ريلز"
-              icon={Reels} activeIcon={ReelsFilled}
+              icon={Reels}
+              activeIcon={ReelsFilled}
               active={isAtReels}
               onPress={onPressReels}
               accessibilityRole="tab"
@@ -189,6 +210,7 @@ export function BottomBar({navigation}: BottomTabBarProps) {
             />
             <Btn
               testID="bottomBarPhoneXBtn"
+              navKey="compat"
               label="التوافقات"
               icon={PhoneIcon}
               active={isAtPhoneX}
@@ -199,6 +221,7 @@ export function BottomBar({navigation}: BottomTabBarProps) {
             />
             <Btn
               testID="bottomBarSchematicsBtn"
+              navKey="schem"
               label="المخططات"
               icon={SchematicsIcon}
               active={isAtSchematics}
@@ -209,8 +232,10 @@ export function BottomBar({navigation}: BottomTabBarProps) {
             />
             <Btn
               testID="bottomBarProfileBtn"
+              navKey="profile"
               label="حسابي"
-              icon={Person} activeIcon={PersonFilled}
+              icon={Person}
+              activeIcon={PersonFilled}
               active={isAtMyProfile}
               onPress={onPressProfile}
               onLongPress={onLongPressProfile}
@@ -277,9 +302,14 @@ interface BtnProps extends Pick<
   | 'accessibilityLabel'
 > {
   testID?: string
+  navKey?: NavKey
   label: string
   icon?: React.ComponentType<{fill?: string; width?: number; height?: number}>
-  activeIcon?: React.ComponentType<{fill?: string; width?: number; height?: number}>
+  activeIcon?: React.ComponentType<{
+    fill?: string
+    width?: number
+    height?: number
+  }>
   active?: boolean
   hasNew?: boolean
   onPress?: (event: GestureResponderEvent) => void
@@ -288,6 +318,7 @@ interface BtnProps extends Pick<
 
 function Btn({
   testID,
+  navKey,
   label,
   icon: Icon,
   activeIcon: ActiveIcon,
@@ -300,6 +331,22 @@ function Btn({
   accessibilityLabel,
 }: BtnProps) {
   const t = useTheme()
+  const {theme} = useAppTheme()
+  const themed = theme.id !== 'default' && !!navKey
+  const accent = themed ? theme.accent : t.palette.primary_500
+
+  const progress = useSharedValue(active ? 1 : 0)
+  useEffect(() => {
+    progress.value = withSpring(active ? 1 : 0, {
+      damping: 15,
+      stiffness: 180,
+      mass: 0.6,
+    })
+  }, [active, progress])
+  const pillStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{scale: 0.55 + 0.45 * progress.value}],
+  }))
 
   return (
     <PressableScale
@@ -313,7 +360,25 @@ function Btn({
       targetScale={0.9}
       accessibilityLargeContentTitle={accessibilityLabel}
       accessibilityShowsLargeContentViewer>
-      {Icon ? (
+      {themed ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.pill,
+            {backgroundColor: theme.accent + '1F'},
+            pillStyle,
+          ]}
+        />
+      ) : null}
+      {themed ? (
+        <View style={styles.tabIcon}>
+          <ThemeNavIcon
+            name={navKey!}
+            color={active ? accent : t.atoms.text.color}
+            filled={active}
+          />
+        </View>
+      ) : Icon ? (
         <View style={styles.tabIcon}>
           {(() => {
             const Glyph = active && ActiveIcon ? ActiveIcon : Icon
@@ -332,16 +397,14 @@ function Btn({
         style={[
           styles.tabLabel,
           {
-            color: active ? t.palette.primary_500 : t.atoms.text.color,
+            color: active ? accent : t.atoms.text.color,
             fontWeight: active ? '800' : '600',
           },
         ]}>
         {label}
       </Text>
       {hasNew ? (
-        <View
-          style={[styles.hasNewBadge, {backgroundColor: t.palette.primary_500}]}
-        />
+        <View style={[styles.hasNewBadge, {backgroundColor: accent}]} />
       ) : null}
     </PressableScale>
   )

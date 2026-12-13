@@ -26,6 +26,13 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 3,
   },
+  pill: {
+    position: 'absolute',
+    top: 3,
+    width: 56,
+    height: 32,
+    borderRadius: 16,
+  },
   tabLabel: {
     fontSize: 11.5,
     textAlign: 'center',

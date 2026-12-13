@@ -10,6 +10,7 @@ import {type NativeStackScreenProps} from '@react-navigation/native-stack'
 
 import {HITSLOP_10} from '#/lib/constants'
 import {openSupport} from '#/features/phonex/support'
+import {ThemePicker} from '#/features/phonex/ThemePicker'
 import {usePhoneX} from '#/features/phonex/usePhoneX'
 import {useAccountSwitcher} from '#/lib/hooks/useAccountSwitcher'
 import {useApplyPullRequestOTAUpdate} from '#/lib/hooks/useOTAUpdates'
@@ -196,10 +197,9 @@ export function SettingsScreen({}: Props) {
             <SettingsList.ItemIcon icon={BeakerIcon} />
             <SettingsList.ItemText>فون إكس</SettingsList.ItemText>
           </SettingsList.LinkItem>
+          <ThemePicker />
           {isOwner ? (
-            <SettingsList.LinkItem
-              to="/phonex/owner"
-              label={l`لوحة التحكم`}>
+            <SettingsList.LinkItem to="/phonex/owner" label={l`لوحة التحكم`}>
               <SettingsList.ItemIcon icon={BeakerIcon} />
               <SettingsList.ItemText>لوحة التحكم</SettingsList.ItemText>
             </SettingsList.LinkItem>
