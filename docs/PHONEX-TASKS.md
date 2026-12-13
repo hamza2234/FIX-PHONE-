@@ -154,3 +154,6 @@
 | T11 | ✅ | `showMediaTab/showVideosTab = false` |
 | T12 | ✅ | `showFeedsTab/showStarterPacksTab/showListsTab = false` |
 | T13 | ✅ | `SHOW_PROFILE_LINKS = false` |
+
+### بناء APK
+- `phonex-apk-53` — من الالتزام `50629fe` على فرع `phonex-isolated` (يشمل كل البنود أعلاه).
