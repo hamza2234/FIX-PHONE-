@@ -1,7 +1,7 @@
 import {type Client} from '@atproto/lex'
 
 import {app} from '#/lexicons'
-import {loadCommunityPosts} from './community'
+import {loadAppUsersFeed, loadCommunityPosts} from './community'
 
 export type PostView = app.bsky.feed.defs.PostView
 
@@ -75,14 +75,15 @@ export async function getPool(
   if (!fresh && cache && Date.now() - cache.at < POOL_TTL_MS) {
     return cache.posts
   }
-  const [own, community] = await Promise.all([
+  const [server, own, community] = await Promise.all([
+    loadAppUsersFeed(viewerDid, {fresh, signal}).catch(() => []),
     viewerDid ? loadOwnPosts(client, viewerDid, signal).catch(() => []) : [],
     loadCommunityPosts(client, signal, {
       perUser: PER_USER,
       maxUsers: MAX_USERS,
-    }),
+    }).catch(() => []),
   ])
-  const posts = merge(viewerDid, own, community)
+  const posts = merge(viewerDid, server, own, community)
   cache = {at: Date.now(), posts, viewerDid}
   return posts
 }

@@ -3,11 +3,9 @@ import {type Client} from '@atproto/lex'
 import {
   capPerAuthor,
   getPool,
-  nextTurn,
   type PostView,
   rotate,
 } from '#/features/phonex/app-feed'
-import {MaintenanceBuffer} from '#/features/phonex/maintenance'
 import {type app} from '#/lexicons'
 import {type FeedAPI, type FeedAPIResponse} from './types'
 
@@ -32,44 +30,45 @@ export function hasVideo(post: PostView): boolean {
 }
 
 /**
- * الريلز: مقاطع مستخدمي التطبيق أولًا، ثم أحدث مقاطع صيانة الهواتف العربية
- * من بحث الشبكة الحي. المخزون يُجلب دفعة واحدة ويُصرف من الذاكرة، فلا يظهر
- * «لا توجد مقاطع» أثناء التمرير.
+ * الريلز: مقاطع مستخدمي التطبيق المسجّلين وحدهم، من الأحدث إلى الأقدم.
+ *
+ * لا تدخل فيها مقاطع من الشبكة العامة. عند سحب التحديث تُجلب القائمة من جديد:
+ * إن نُشر مقطع أحدث ظهر في المقدمة، وإلا تغيّر الترتيب فقط.
  */
 export class ReelsFeedAPI implements FeedAPI {
   client: Client
   viewerDid?: string
-  private buf: MaintenanceBuffer
-  private turn = nextTurn()
   private order: PostView[] = []
   private pos = 0
   private seen = new Set<string>()
+  private round = 0
+  private lastTop = ''
   private cycles = 0
 
   constructor({client, viewerDid}: {client: Client; viewerDid?: string}) {
     this.client = client
     this.viewerDid = viewerDid
-    this.buf = new MaintenanceBuffer(client)
   }
 
   async peekLatest(): Promise<app.bsky.feed.defs.FeedViewPost> {
     const pool = await getPool(this.client, this.viewerDid)
     const post = pool.find(p => hasVideo(p))
     if (post) return {post}
-    const [found] = await this.buf.take(20)
-    if (found && hasVideo(found)) return {post: found}
     throw new Error('No reels')
   }
 
-  private async reloadPool(signal?: AbortSignal, fresh = false) {
+  private async reload(signal?: AbortSignal) {
     const pool = await getPool(this.client, this.viewerDid, {
-      fresh,
+      fresh: true,
       signal,
     }).catch(() => [])
     const videos = pool.filter(p => hasVideo(p))
-    const offset = this.turn * Math.max(1, Math.floor(30 / 2))
+    const top = videos[0]?.uri ?? ''
+    const ordered =
+      top && top === this.lastTop ? rotate(videos, ++this.round * 15) : videos
+    if (top) this.lastTop = top
     this.order = capPerAuthor(
-      rotate(videos, offset),
+      ordered,
       PER_AUTHOR,
       this.viewerDid,
       OWN_PER_AUTHOR,
@@ -86,48 +85,29 @@ export class ReelsFeedAPI implements FeedAPI {
     limit: number
     signal?: AbortSignal
   }): Promise<FeedAPIResponse> {
-    const fresh = !cursor
-    if (fresh) {
+    if (!cursor) {
       this.seen.clear()
-      this.buf.reset(this.turn * 3)
-      this.pos = 0
       this.cycles = 0
-      await this.reloadPool(signal, false)
+      await this.reload(signal)
     }
 
     const feed: app.bsky.feed.defs.FeedViewPost[] = []
-    const push = (post: PostView) => {
-      if (!post?.uri || this.seen.has(post.uri)) return false
-      this.seen.add(post.uri)
-      feed.push({post})
-      return true
-    }
-
-    /* ١) مقاطع مستخدمي التطبيق. */
-    while (feed.length < limit && this.pos < this.order.length) {
-      push(this.order[this.pos++])
-    }
-
-    /* ٢) أحدث مقاطع الصيانة من الشبكة. */
-    let guard = 0
-    while (feed.length < limit && guard++ < 3) {
-      const posts = await this.buf.take(limit, signal).catch(() => [])
-      if (posts.length === 0) break
-      for (const post of posts) {
-        if (feed.length >= limit) break
-        if (hasVideo(post)) push(post)
+    const push = () => {
+      while (feed.length < limit && this.pos < this.order.length) {
+        const post = this.order[this.pos++]
+        if (!post?.uri || this.seen.has(post.uri)) continue
+        this.seen.add(post.uri)
+        feed.push({post})
       }
     }
+    push()
 
-    /* ٣) نفد الاثنان: نعيد دورة المخزون كي لا تنتهي الريلز. */
+    /* نفد المخزون: نعيد الدورة مرتين كي لا تنتهي الريلز. */
     if (feed.length === 0 && this.cycles < 2) {
       this.cycles++
       this.seen.clear()
-      this.buf.reset()
-      await this.reloadPool(signal, false)
-      while (feed.length < limit && this.pos < this.order.length) {
-        push(this.order[this.pos++])
-      }
+      this.pos = 0
+      push()
     }
 
     const exhausted = feed.length === 0

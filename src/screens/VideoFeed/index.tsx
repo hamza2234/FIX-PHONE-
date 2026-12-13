@@ -259,7 +259,7 @@ export function VideoFeed({}: NativeStackScreenProps<
                           k === reelsTab ? 'white' : 'rgba(255,255,255,0.6)',
                       },
                     ]}>
-                    {k === 'you' ? 'فور يو' : 'اكتشف'}
+                    {k === 'you' ? 'For You' : 'اكتشف'}
                   </Text>
                 </Pressable>
               ))}

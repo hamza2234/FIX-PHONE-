@@ -1,6 +1,7 @@
 import {type Client} from '@atproto/lex'
 
 import {app} from '#/lexicons'
+import {BASE} from './api'
 import {PHONEX_USER_DIDS, PHONEX_USERS_LIST} from './app-users'
 
 type PostView = app.bsky.feed.defs.PostView
@@ -82,4 +83,22 @@ export async function loadCommunityPosts(
     )
   }
   return loadAuthors(client, dids, perUser, signal)
+}
+
+/**
+ * منشورات مستخدمي التطبيق المسجّلين فقط، من خادم Story: الخادم يعرف كل حساب
+ * سجّل في التطبيق، فيعيد منشوراتهم مرتبة من الأحدث بلا محتوى عام.
+ */
+export async function loadAppUsersFeed(
+  viewerDid: string | undefined,
+  {fresh = false, signal}: {fresh?: boolean; signal?: AbortSignal} = {},
+): Promise<PostView[]> {
+  const params = new URLSearchParams({fresh: fresh ? '1' : '0'})
+  if (viewerDid) params.set('did', viewerDid)
+  const res = await fetch(`${BASE}/v1/community/feed?${params.toString()}`, {
+    signal,
+  })
+  if (!res.ok) throw new Error(`community feed ${res.status}`)
+  const data = (await res.json()) as {posts?: PostView[]}
+  return (data.posts ?? []).filter(post => typeof post?.uri === 'string')
 }

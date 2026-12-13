@@ -77,7 +77,7 @@ const FOR_YOU_INFO: FeedSourceInfo = {
   route: {href: '#', name: 'Home', params: {}},
   cid: '',
   avatar: undefined,
-  displayName: 'فور يو',
+  displayName: 'For You',
   description: new RichText({text: ''}),
   creatorDid: '',
   creatorHandle: '',
@@ -168,7 +168,7 @@ function HomeScreenReady({
     selectedIndex > 2 ? pinnedFeedInfos[selectedIndex - 3] : undefined
   const requestNotificationsPermission = useRequestNotificationsPermission()
 
-  useSetTitle(selectedFeedInfo ? getLocalizedFeedName(selectedFeedInfo, i18n) : 'فور يو')
+  useSetTitle(selectedFeedInfo ? getLocalizedFeedName(selectedFeedInfo, i18n) : 'For You')
   useOTAUpdates()
 
   useEffect(() => {
@@ -280,7 +280,7 @@ function HomeScreenReady({
           {...props}
           testID="homeScreenFeedTabs"
           onPressSelected={onPressSelected}
-          feeds={[{displayName: 'فور يو', uri: FOR_YOU_DESCRIPTOR}]}
+          feeds={[{displayName: 'For You', uri: FOR_YOU_DESCRIPTOR}]}
         />
       )
     },
