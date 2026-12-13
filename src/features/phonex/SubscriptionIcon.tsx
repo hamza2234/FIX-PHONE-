@@ -16,6 +16,7 @@ import {type NavigationProp} from '#/lib/routes/types'
 import {atoms as a, useTheme} from '#/alf'
 import {Button} from '#/components/Button'
 import {Clock_Stroke2_Corner0_Rounded as Clock} from '#/components/icons/Clock'
+import {PaperPlane_Stroke2_Corner0_Rounded} from '#/components/icons/PaperPlane'
 import {getPublicSettings} from './api'
 import {palette, PX} from './theme'
 import {usePhoneXSession} from './usePhoneX'
@@ -211,14 +212,19 @@ export function SubscriptionDetailsModal({
                 void Linking.openURL(supportUrl).catch(() => {})
               }}
               accessibilityRole="link"
-              accessibilityLabel="تواصل مع الدعم"
-              accessibilityHint="يفتح صفحة الدعم في المتصفح"
+              accessibilityLabel="تواصل مع الدعم لتفعيل"
+              accessibilityHint="يفتح حساب المالك للتواصل وتفعيل الاشتراك"
               style={[
-                styles.close,
-                {borderColor: PX.ok, backgroundColor: PX.ok + '1A'},
+                styles.support,
+                {borderColor: PX.accent, backgroundColor: PX.accent + '1A'},
               ]}>
-              <Text style={[styles.closeText, {color: PX.ok}]}>
-                تواصل مع الدعم
+              <PaperPlane_Stroke2_Corner0_Rounded
+                width={18}
+                height={18}
+                fill={PX.accent}
+              />
+              <Text style={[styles.closeText, {color: PX.accent}]}>
+                تواصل مع الدعم لتفعيل
               </Text>
             </Pressable>
           ) : null}
@@ -334,6 +340,16 @@ const styles = StyleSheet.create({
   rowLabel: {fontSize: 13, fontWeight: '700'},
   rowValue: {fontSize: 13.5, fontWeight: '800'},
   reason: {fontSize: 12.5, textAlign: 'center', lineHeight: 19},
+  support: {
+    marginTop: 6,
+    borderWidth: 1.2,
+    borderRadius: PX.r.md,
+    paddingVertical: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
   close: {
     marginTop: 6,
     borderWidth: 1.2,
