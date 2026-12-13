@@ -56,6 +56,13 @@ function postText(post: PostView): string {
   return typeof rec?.text === 'string' ? rec.text : ''
 }
 
+/** البحث يعيد وقت الفهرسة، فنعيد إليه وقت النشر الحقيقي. */
+function realTime(post: PostView): PostView {
+  const rec = post.record as {createdAt?: string} | undefined
+  if (rec?.createdAt) post.indexedAt = rec.createdAt as typeof post.indexedAt
+  return post
+}
+
 function postTime(post: PostView): number {
   const rec = post.record as {createdAt?: string} | undefined
   const at = Date.parse(rec?.createdAt || '')
@@ -180,7 +187,9 @@ async function loadAppStage(
       maxUsers: MAX_USERS,
     }).catch(() => []),
   ])
-  const filtered = dedupe([...server, ...own, ...community]).filter(
+  const filtered = dedupe(
+    [...server, ...own, ...community].map(realTime),
+  ).filter(
     post =>
       hasAppTag(post) && isOriginal(post) && (!videoOnly || hasVideo(post)),
   )
@@ -207,10 +216,10 @@ async function loadNetworkStage(
       posts.push(post)
     }
   }
-  return capAuthors(newestFirst(dedupe(posts)), NETWORK_PER_AUTHOR).slice(
-    0,
-    POOL_MAX,
-  )
+  return capAuthors(
+    newestFirst(dedupe(posts.map(realTime))),
+    NETWORK_PER_AUTHOR,
+  ).slice(0, POOL_MAX)
 }
 
 /**

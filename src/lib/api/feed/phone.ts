@@ -2,7 +2,6 @@ import {type Client} from '@atproto/lex'
 
 import {
   capPerAuthor,
-  composeFeed,
   type FeedPool,
   getPool,
   nextTurn,
@@ -58,15 +57,19 @@ export class PhoneFeedAPI implements FeedAPI {
         fresh: !cursor,
         signal,
       }).catch(() => EMPTY)
-      const all = composeFeed(pool, this.turn)
-      if (all.length === 0) return {feed: []}
-      const offset = this.turn * Math.max(1, Math.floor(limit / 2))
+      if (pool.app.length === 0 && pool.network.length === 0) {
+        return {feed: []}
+      }
+      /*
+       * الدوران داخل مرحلة التطبيق وحدها: محتوى الشبكة لا يقفز إلى المقدمة
+       * أبدًا، مهما تكرر السحب.
+       */
       this.order = capPerAuthor(
-        rotate(all, offset),
+        rotate(pool.app, this.turn * 7),
         PER_AUTHOR,
         this.viewerDid,
         OWN_PER_AUTHOR,
-      )
+      ).concat(pool.network)
       if (cursor) this.pos = Number(cursor) || 0
     }
 
