@@ -1788,6 +1788,11 @@ async function resolveHandle(
   }
 }
 
+/** يعرض آخر أربعة محارف من معرّف الجهاز فقط، كفاية للتمييز بلا كشف المعرّف. */
+function maskDevice(id?: string | null): string {
+  return id ? `…${String(id).slice(-4)}` : ''
+}
+
 async function findUserByHandle(env: Env, handle: string) {
   const h = String(handle || '')
     .trim()
@@ -1999,11 +2004,26 @@ async function handleOwner(
     const users =
       (
         await env.STORY_DB.prepare(
-          'SELECT did,handle,plan,expires_at,created_at,updated_at,revoked FROM story_users ORDER BY created_at DESC LIMIT ?',
+          'SELECT did,handle,plan,expires_at,created_at,updated_at,revoked,device_id,device_at FROM story_users ORDER BY created_at DESC LIMIT ?',
         )
           .bind(limit)
-          .all()
-      ).results || []
+          .all<{
+            did: string
+            handle: string
+            plan: string | null
+            expires_at: number
+            created_at: number
+            updated_at: number
+            revoked: number | null
+            device_id: string | null
+            device_at: number | null
+          }>()
+      ).results.map(u => ({
+        ...u,
+        device_id: undefined,
+        device_bound: !!u.device_id,
+        device_hint: maskDevice(u.device_id),
+      })) || []
     const events =
       (
         await env.STORY_DB.prepare(
@@ -2121,6 +2141,9 @@ async function handleOwner(
         plan: row.plan,
         expires_at: row.expires_at,
         days_left: daysLeft(Number(row.expires_at)),
+        device_bound: !!row.device_id,
+        device_at: Number(row.device_at || 0),
+        device_hint: maskDevice(row.device_id),
       })
     }
     const resolved = await resolveHandle(q)
@@ -2133,6 +2156,9 @@ async function handleOwner(
       plan: null,
       expires_at: 0,
       days_left: 0,
+      device_bound: false,
+      device_at: 0,
+      device_hint: '',
     })
   }
 

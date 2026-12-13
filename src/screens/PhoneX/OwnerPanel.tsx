@@ -77,6 +77,21 @@ const KIND_LABEL: Record<string, string> = {
   'screens-unblock': 'فك حظر الشاشتين',
 }
 
+function deviceLabel(bound?: boolean, at?: number, hint?: string): string {
+  if (!bound) return 'الجهاز غير مربوط — سيُربط عند أول فتح'
+  const t = Number(at || 0)
+  const suffix = hint ? ` ${hint}` : ''
+  if (!t) return `مربوط على جهاز${suffix}`
+  const mins = Math.max(0, Math.round((Date.now() - t) / 60000))
+  const ago =
+    mins < 60
+      ? `${mins} دقيقة`
+      : mins < 1440
+        ? `${Math.round(mins / 60)} ساعة`
+        : `${Math.round(mins / 1440)} يوم`
+  return `مربوط على جهاز${suffix} · منذ ${ago}`
+}
+
 function formatDate(ms: number): string {
   if (!ms) return '—'
   const d = new Date(ms)
@@ -846,6 +861,9 @@ export function OwnerPanel({
                 did={found.did}
                 daysLeft={found.days_left}
                 expires={found.expires_at}
+                deviceBound={found.device_bound}
+                deviceAt={found.device_at}
+                deviceHint={found.device_hint}
                 expanded
                 days={days}
                 setDays={setDays}
@@ -929,6 +947,9 @@ export function OwnerPanel({
               c={c}
               handle={u.handle}
               did={u.did}
+              deviceBound={u.device_bound}
+              deviceAt={u.device_at}
+              deviceHint={u.device_hint}
               daysLeft={
                 u.expires_at > Date.now()
                   ? Math.ceil((u.expires_at - Date.now()) / 86400000)
@@ -1221,12 +1242,18 @@ function UserCard({
   onBan,
   onUnban,
   onResetDevice,
+  deviceBound,
+  deviceAt,
+  deviceHint,
 }: {
   c: ReturnType<typeof palette>
   handle: string
   did: string
   daysLeft: number
   expires: number
+  deviceBound?: boolean
+  deviceAt?: number
+  deviceHint?: string
   expanded: boolean
   onToggle?: () => void
   days: string
@@ -1272,6 +1299,9 @@ function UserCard({
 
       {expanded ? (
         <View style={{gap: 10, marginTop: 10}}>
+          <Text style={[styles.hint, {color: deviceBound ? PX.gold : c.dim}]}>
+            {deviceLabel(deviceBound, deviceAt, deviceHint)}
+          </Text>
           <View style={styles.chips}>
             {[7, 30, 90, 365].map(n => (
               <Pressable

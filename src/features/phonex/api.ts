@@ -130,6 +130,9 @@ export interface OwnerLookup {
   plan: string | null
   expires_at: number
   days_left: number
+  device_bound?: boolean
+  device_at?: number
+  device_hint?: string
 }
 
 function authHeaders(did: string, accessJwt: string): Record<string, string> {
@@ -474,6 +477,9 @@ export interface OwnerUser {
   created_at: number
   updated_at: number
   revoked?: number
+  device_bound?: boolean
+  device_at?: number
+  device_hint?: string
 }
 
 export interface OwnerBan {
