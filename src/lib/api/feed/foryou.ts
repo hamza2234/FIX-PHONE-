@@ -1,18 +1,26 @@
 import {type Client} from '@atproto/lex'
 
-import {getPool, type PostView, rotate} from '#/features/phonex/app-feed'
+import {
+  composeFeed,
+  type FeedPool,
+  getPool,
+  type PostView,
+} from '#/features/phonex/app-feed'
 import {app} from '#/lexicons'
 import {type FeedAPI, type FeedAPIResponse} from './types'
 
 /** بادئة مؤشر الصفحة. */
 const INNER = 'f:'
 
+const EMPTY: FeedPool = {app: [], network: []}
+
 /**
- * «For You»: منشورات مستخدمي التطبيق المسجّلين وحدهم، من الأحدث إلى الأقدم.
+ * «For You»: منشورات مستخدمي التطبيق الحاملة `#هاتف` وحدها، من الأحدث إلى
+ * الأقدم. لا ردود ولا إعادة نشر.
  *
- * لا يدخل فيها أي محتوى عام من الشبكة. عند سحب التحديث تُجلب القائمة من جديد:
- * إن ظهر منشور أحدث ظهر في المقدمة، وإن لم يُنشر شيء جديد يُغيَّر الترتيب فقط
- * (نقطة بداية مختلفة في كل سحب) كي لا تبدو الخلاصة جامدة.
+ * بعد نفاد محتوى التطبيق تُستكمل الخلاصة من الشبكة بوسوم الإصلاح/الصيانة فقط،
+ * فيبقى التمرير بلا نهاية. عند سحب التحديث تُجلب القائمة من جديد: إن ظهر
+ * منشور أحدث ظهر في المقدمة، وإن لم يُنشر شيء جديد يُغيَّر الترتيب فقط.
  */
 export class ForYouFeedAPI implements FeedAPI {
   client: Client
@@ -31,7 +39,8 @@ export class ForYouFeedAPI implements FeedAPI {
 
   async peekLatest(): Promise<app.bsky.feed.defs.FeedViewPost> {
     const pool = await getPool(this.client, this.viewerDid)
-    if (pool[0]) return {post: pool[0]}
+    const post = pool.app[0] ?? pool.network[0]
+    if (post) return {post}
     throw new Error('No posts')
   }
 
@@ -39,12 +48,15 @@ export class ForYouFeedAPI implements FeedAPI {
     const pool = await getPool(this.client, this.viewerDid, {
       fresh: true,
       signal,
-    }).catch(() => [])
-    const top = pool[0]?.uri ?? ''
-    /* نفس المقدمة: لا جديد، فنغيّر الترتيب فقط. */
-    this.order =
-      top && top === this.lastTop ? rotate(pool, ++this.round * 7) : pool
+    }).catch(() => EMPTY)
+    const top = pool.app[0]?.uri ?? ''
+    const fresh = Boolean(top) && top !== this.lastTop
     if (top) this.lastTop = top
+    /* نفس المقدمة: لا جديد، فنغيّر الترتيب فقط مع بقاء محتوى التطبيق أولًا. */
+    this.order = composeFeed(pool, fresh ? 0 : ++this.round, {
+      rotateApp: !fresh,
+      rotateNetwork: !fresh,
+    })
     this.pos = 0
   }
 

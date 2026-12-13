@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {
   ActivityIndicator,
+  BackHandler,
   FlatList,
   Pressable,
   ScrollView,
@@ -10,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native'
+import {useSafeAreaInsets} from 'react-native-safe-area-context'
 
 import {useTheme} from '#/alf'
 import {AnnouncementsBanner} from '#/features/phonex/AnnouncementsBanner'
@@ -79,6 +81,7 @@ export function CompatScreen({
 }) {
   const scheme = useTheme().name
   const c = palette(scheme)
+  const insets = useSafeAreaInsets()
   const {width} = useWindowDimensions()
   const cardW = (width - 28 - 24) / 3
 
@@ -293,6 +296,33 @@ export function CompatScreen({
     run: () => Promise<void>
   } | null>(null)
 
+  /*
+   * زر الرجوع في أندرويد كان يُغلق التطبيق: الشركة حالة داخلية لا مسار في
+   * الملاح، فنتقاطع معه ونصعد مستوى واحدًا في كل ضغطة.
+   */
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (confirmDraft) {
+        setConfirmDraft(null)
+        return true
+      }
+      if (textDraft) {
+        setTextDraft(null)
+        return true
+      }
+      if (rowDraft) {
+        setRowDraft(null)
+        return true
+      }
+      if (selected) {
+        setSelected(null)
+        return true
+      }
+      return false
+    })
+    return () => sub.remove()
+  }, [confirmDraft, textDraft, rowDraft, selected])
+
   const say = useCallback((m: string) => {
     if (toastTimer.current) clearTimeout(toastTimer.current)
     setToast(m)
@@ -492,7 +522,11 @@ export function CompatScreen({
   if (selected) {
     const meta = type ? typeMeta(type) : null
     return (
-      <View style={[styles.root, {backgroundColor: c.bg}]}>
+      <View
+        style={[
+          styles.root,
+          {backgroundColor: c.bg, paddingTop: insets.top + 4},
+        ]}>
         <SupportFab bottom={24} />
         <View style={styles.detailHeader}>
           <Pressable
@@ -531,11 +565,13 @@ export function CompatScreen({
                 ]}>
                 <TablerIcon
                   name={t.icon}
-                  size={16}
+                  size={15}
                   color={active ? t.color : c.dim}
                   strokeWidth={2}
                 />
                 <Text
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1}
                   style={[
                     styles.typeLabel,
                     {color: active ? t.color : c.text},
@@ -1008,21 +1044,26 @@ const styles = StyleSheet.create({
   detailTitle: {fontSize: 18, fontWeight: '900'},
   typeRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
     paddingHorizontal: 14,
     paddingTop: 8,
     paddingBottom: 2,
+    height: 44,
+    flexGrow: 0,
   },
   typeChip: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
+    height: 32,
     borderRadius: 30,
     borderWidth: 1,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 0,
   },
-  typeLabel: {fontSize: 11.5, fontWeight: '800'},
+  typeLabel: {fontSize: 11.5, lineHeight: 15, fontWeight: '800'},
   list: {padding: 14, gap: 10, paddingBottom: 30},
   ownerBar: {
     flexDirection: 'row',

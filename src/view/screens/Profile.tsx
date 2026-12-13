@@ -250,18 +250,17 @@ function ProfileScreenLoaded({
   const showPostsTab = true
   // Reply deep links must work without a session so crawlers can index reply-heavy profiles.
   const showRepliesTab = hasSession || tab === 'replies'
-  const showMediaTab = !hasLabeler
-  const showVideosTab = !hasLabeler
+  /* تابات الوسائط والقوائم والحزم والخلاصات مخفية بقرار المنتج. */
+  const showMediaTab = false
+  const showVideosTab = false
   const showLikesTab = isMe
   const feedGenCount = profile.associated?.feedgens || 0
-  const showFeedsTab = isMe || feedGenCount > 0
+  const showFeedsTab = false
   const starterPackCount = profile.associated?.starterPacks || 0
-  const showStarterPacksTab = isMe || starterPackCount > 0
+  const showStarterPacksTab = false
   // subtract starterpack count from list count, since starterpacks are a type of list
   const listCount = (profile.associated?.lists || 0) - starterPackCount
-  // Lists are public, so direct links can bypass the logged-in-only tab visibility.
-  const showListsTab =
-    (hasSession || tab === 'lists') && (isMe || listCount > 0)
+  const showListsTab = false
 
   const sectionTitles = [
     showFiltersTab ? _(msg`Labels`) : undefined,

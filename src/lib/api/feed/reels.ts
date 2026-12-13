@@ -2,12 +2,16 @@ import {type Client} from '@atproto/lex'
 
 import {
   capPerAuthor,
+  composeFeed,
+  type FeedPool,
   getPool,
+  hasVideo,
   type PostView,
-  rotate,
 } from '#/features/phonex/app-feed'
 import {type app} from '#/lexicons'
 import {type FeedAPI, type FeedAPIResponse} from './types'
+
+export {hasVideo}
 
 /** حدّ مقاطع الحساب في الصفحة؛ الزائد يُؤجَّل ولا يُحذف. */
 const PER_AUTHOR = 2
@@ -18,22 +22,15 @@ const OWN_PER_AUTHOR = 10
 /** بادئة المؤشر. */
 const INNER = 'r:'
 
-/** هل يحمل المنشور مقطع فيديو جاهزًا للتشغيل في الريلز؟ */
-export function hasVideo(post: PostView): boolean {
-  const embed = post.embed as
-    {$type?: string; media?: {$type?: string}} | undefined
-  if (embed?.$type === 'app.bsky.embed.video#view') return true
-  if (embed?.$type === 'app.bsky.embed.recordWithMedia#view') {
-    return !!embed.media?.$type?.startsWith('app.bsky.embed.video')
-  }
-  return false
-}
+const EMPTY: FeedPool = {app: [], network: []}
 
 /**
- * الريلز: مقاطع مستخدمي التطبيق المسجّلين وحدهم، من الأحدث إلى الأقدم.
+ * الريلز: مقاطع مستخدمي التطبيق الحاملة `#هاتف` وحدها، من الأحدث إلى الأقدم،
+ * بلا ردود ولا إعادة نشر.
  *
- * لا تدخل فيها مقاطع من الشبكة العامة. عند سحب التحديث تُجلب القائمة من جديد:
- * إن نُشر مقطع أحدث ظهر في المقدمة، وإلا تغيّر الترتيب فقط.
+ * بعد نفاد مقاطع التطبيق تُستكمل من الشبكة بوسوم الإصلاح/الصيانة فقط، فلا
+ * تنتهي الريلز. عند سحب التحديث: إن نُشر مقطع أحدث ظهر في المقدمة، وإلا تغيّر
+ * الترتيب فقط.
  */
 export class ReelsFeedAPI implements FeedAPI {
   client: Client
@@ -51,8 +48,8 @@ export class ReelsFeedAPI implements FeedAPI {
   }
 
   async peekLatest(): Promise<app.bsky.feed.defs.FeedViewPost> {
-    const pool = await getPool(this.client, this.viewerDid)
-    const post = pool.find(p => hasVideo(p))
+    const pool = await getPool(this.client, this.viewerDid, {videoOnly: true})
+    const post = pool.app[0] ?? pool.network[0]
     if (post) return {post}
     throw new Error('No reels')
   }
@@ -60,19 +57,24 @@ export class ReelsFeedAPI implements FeedAPI {
   private async reload(signal?: AbortSignal) {
     const pool = await getPool(this.client, this.viewerDid, {
       fresh: true,
+      videoOnly: true,
       signal,
-    }).catch(() => [])
-    const videos = pool.filter(p => hasVideo(p))
-    const top = videos[0]?.uri ?? ''
-    const ordered =
-      top && top === this.lastTop ? rotate(videos, ++this.round * 15) : videos
+    }).catch(() => EMPTY)
+    const top = pool.app[0]?.uri ?? ''
+    const fresh = Boolean(top) && top !== this.lastTop
     if (top) this.lastTop = top
+    const ordered = composeFeed(pool, fresh ? 0 : ++this.round, {
+      rotateApp: !fresh,
+      rotateNetwork: !fresh,
+    })
+    const appCount = pool.app.length
+    /* الحدّ يُطبَّق على كل مرحلة على حدة، فلا تسبق مقاطع الشبكة مقاطع التطبيق. */
     this.order = capPerAuthor(
-      ordered,
+      ordered.slice(0, appCount),
       PER_AUTHOR,
       this.viewerDid,
       OWN_PER_AUTHOR,
-    )
+    ).concat(ordered.slice(appCount))
     this.pos = 0
   }
 

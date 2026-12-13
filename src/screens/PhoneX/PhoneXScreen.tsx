@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react'
+import {useCallback, useEffect, useState} from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -7,7 +7,7 @@ import {
   View,
 } from 'react-native'
 import Animated, {useAnimatedStyle} from 'react-native-reanimated'
-import {useRoute} from '@react-navigation/native'
+import {useFocusEffect, useRoute} from '@react-navigation/native'
 
 import {useShellLayout} from '#/state/shell/shell-layout'
 import {useTheme} from '#/alf'
@@ -43,12 +43,18 @@ export function PhoneXScreen() {
   const {theme} = useAppTheme()
   const themed = theme.id !== 'default'
   const accent = themed ? theme.accent : accentColor()
-  useEffect(() => {
-    if (paramTab === 'compat' || paramTab === 'schem') setTab(paramTab)
-  }, [paramTab])
-  useEffect(() => {
-    setInDetail(false)
-  }, [tab])
+  const paramTabSafe: Tab = paramTab === 'schem' ? 'schem' : 'compat'
+  /*
+   * الشاشتان تابان مستقلان في الشريط السفلي، وكل تاب يحمل تبويبه في معاملات
+   * المسار. عند العودة إلى التاب نعيد التبويب إلى أصله، فلا تظهر شاشة
+   * التوافقات داخل تاب المخططات بعد تبديل داخلي سابق.
+   */
+  useFocusEffect(
+    useCallback(() => {
+      setTab(paramTabSafe)
+      setInDetail(false)
+    }, [paramTabSafe]),
+  )
 
   return (
     <View style={[styles.root, {backgroundColor: c.bg}]}>
@@ -88,7 +94,7 @@ export function PhoneXScreen() {
         </View>
       ) : null}
 
-      <PhoneXTabContent tab={tab} onDetailChange={setInDetail} />
+      <PhoneXTabContent key={tab} tab={tab} onDetailChange={setInDetail} />
     </View>
   )
 }

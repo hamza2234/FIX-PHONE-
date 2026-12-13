@@ -2,7 +2,6 @@ import {render, screen} from '@testing-library/react-native'
 
 import {HomeScreen} from '.'
 
-const mockEnabled = jest.fn()
 let mockIsNative = true
 
 jest.mock('#/env', () => ({
@@ -12,15 +11,6 @@ jest.mock('#/env', () => ({
   get IS_WEB() {
     return !mockIsNative
   },
-}))
-
-jest.mock('#/analytics', () => ({
-  useAnalytics: () => ({
-    features: {
-      enabled: mockEnabled,
-      FollowingV2Enable: 'following_v2:enable',
-    },
-  }),
 }))
 
 jest.mock('#/view/screens/Home', () => {
@@ -42,23 +32,11 @@ describe.each([
   {platform: 'web', isNative: false},
 ])('HomeScreen on $platform', ({isNative}) => {
   beforeEach(() => {
-    mockEnabled.mockReset()
     mockIsNative = isNative
   })
 
-  it('renders the fork when following v2 is enabled', () => {
-    mockEnabled.mockReturnValue(true)
-
-    render(<HomeScreen {...props} />)
-
-    expect(mockEnabled).toHaveBeenCalledWith('following_v2:enable')
-    expect(screen.getByText('following v2 home')).toBeTruthy()
-    expect(screen.queryByText('legacy home')).toBeNull()
-  })
-
-  it('renders the legacy home when following v2 is disabled', () => {
-    mockEnabled.mockReturnValue(false)
-
+  /* مسار Following v2 لم يعد يُستخدم: الرئيسية شاشة واحدة («فور يو»). */
+  it('renders the single For You home', () => {
     render(<HomeScreen {...props} />)
 
     expect(screen.getByText('legacy home')).toBeTruthy()

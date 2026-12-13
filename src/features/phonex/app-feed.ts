@@ -5,8 +5,29 @@ import {loadAppUsersFeed, loadCommunityPosts} from './community'
 
 export type PostView = app.bsky.feed.defs.PostView
 
-/** حجم مخزون منشورات مستخدمي التطبيق الذي ندور داخله. */
-export const POOL_MAX = 120
+/**
+ * الوسم المخفي الوحيد الذي يُدخل محتوى مستخدمي التطبيق إلى فور يو والريلز.
+ * أي منشور من مستخدم مسجّل بلا هذا الوسم لا يظهر.
+ */
+export const APP_TAG = 'هاتف'
+
+/**
+ * وسوم الشبكة المسموحة، تُستخدم فقط بعد نفاد محتوى مستخدمي التطبيق حتى لا
+ * تنتهي الخلاصة. كل ما عداها ممنوع، وهي وحدها مصدر المحتوى الخارجي.
+ */
+export const NETWORK_TAGS = [
+  'صيانة_هواتف',
+  'إصلاح_هواتف',
+  'اصلاح_هواتف',
+  'تصليح_هواتف',
+  'PhoneRepair',
+  'MobileRepair',
+  'PhoneMaintenance',
+  'Phone_Repair',
+]
+
+/** حجم مخزون كل مرحلة. */
+export const POOL_MAX = 200
 
 /** صلاحية المخزون قبل إعادة بنائه. */
 const POOL_TTL_MS = 60_000
@@ -17,13 +38,69 @@ const PER_USER = 40
 /** أقصى عدد حسابات تُقرأ. */
 const MAX_USERS = 12
 
+/** حدّ ظهور الحساب في مقاطع الشبكة، كي لا يحتكر حساب واحد الخلاصة. */
+const NETWORK_PER_AUTHOR = 3
+
+export interface FeedPool {
+  /** منشورات مستخدمي التطبيق الحاملة #هاتف — تظهر أولًا دائمًا. */
+  app: PostView[]
+  /** محتوى الشبكة بوسوم الإصلاح/الصيانة — بعد نفاد الأولى. */
+  network: PostView[]
+}
+
 let turn = 0
-let cache: {at: number; posts: PostView[]; viewerDid?: string} | null = null
+let cache: {at: number; key: string; pool: FeedPool} | null = null
+
+function postText(post: PostView): string {
+  const rec = post.record as {text?: string} | undefined
+  return typeof rec?.text === 'string' ? rec.text : ''
+}
 
 function postTime(post: PostView): number {
   const rec = post.record as {createdAt?: string} | undefined
   const at = Date.parse(rec?.createdAt || '')
   return Number.isFinite(at) ? at : Date.parse(post.indexedAt || '') || 0
+}
+
+/** الردود ليست منشورات خلاصة، مكانها شاشة التعليقات. */
+export function isOriginal(post: PostView): boolean {
+  const rec = post.record as {reply?: unknown} | undefined
+  return !rec?.reply
+}
+
+function hasTag(post: PostView, tag: string): boolean {
+  const text = postText(post)
+  if (!text) return false
+  const needle = `#${tag}`
+  let from = 0
+  for (;;) {
+    const i = text.indexOf(needle, from)
+    if (i === -1) return false
+    const after = text[i + needle.length]
+    if (!after || !/[\p{L}\p{N}_]/u.test(after)) return true
+    from = i + needle.length
+  }
+}
+
+/** هل يحمل المنشور الوسم المخفي لمستخدمي التطبيق؟ */
+export function hasAppTag(post: PostView): boolean {
+  return hasTag(post, APP_TAG)
+}
+
+/** هل يحمل المنشور أحد وسوم الشبكة المسموحة؟ */
+export function hasNetworkTag(post: PostView): boolean {
+  return NETWORK_TAGS.some(tag => hasTag(post, tag))
+}
+
+/** هل يحمل المنشور مقطع فيديو جاهزًا للتشغيل في الريلز؟ */
+export function hasVideo(post: PostView): boolean {
+  const embed = post.embed as
+    {$type?: string; media?: {$type?: string}} | undefined
+  if (embed?.$type === 'app.bsky.embed.video#view') return true
+  if (embed?.$type === 'app.bsky.embed.recordWithMedia#view') {
+    return !!embed.media?.$type?.startsWith('app.bsky.embed.video')
+  }
+  return false
 }
 
 async function loadOwnPosts(
@@ -41,40 +118,60 @@ async function loadOwnPosts(
     .map(item => item.post)
 }
 
-function merge(
-  viewerDid: string | undefined,
-  ...lists: PostView[][]
-): PostView[] {
+async function searchTag(
+  client: Client,
+  tag: string,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<PostView[]> {
+  const res = await client.call(
+    app.bsky.feed.searchPostsV2,
+    {query: tag, limit, sort: 'recent'} as never,
+    {signal},
+  )
+  return (res.posts ?? []) as PostView[]
+}
+
+function dedupe(posts: PostView[]): PostView[] {
   const seen = new Set<string>()
   const out: PostView[] = []
-  for (const post of lists.flat()) {
-    if (seen.has(post.uri)) continue
+  for (const post of posts) {
+    if (!post?.uri || seen.has(post.uri)) continue
     seen.add(post.uri)
     out.push(post)
   }
-  // ترتيب Bluesky: الأحدث أولًا، ثم منشورات صاحب الجهاز تسبق المتساويات.
-  out.sort((a, b) => {
-    const diff = postTime(b) - postTime(a)
-    if (diff !== 0) return diff
-    const aOwn = a.author.did === viewerDid ? 1 : 0
-    const bOwn = b.author.did === viewerDid ? 1 : 0
-    return bOwn - aOwn
-  })
-  return out.slice(0, POOL_MAX)
+  return out
 }
 
-/**
- * مخزون منشورات مستخدمي التطبيق من Bluesky مباشرة: حساب صاحب الجهاز أولًا
- * ثم بقية الحسابات المعروفة.
- */
-export async function getPool(
+function newestFirst(posts: PostView[]): PostView[] {
+  return posts.sort((a, b) => postTime(b) - postTime(a))
+}
+
+function capAuthors(posts: PostView[], cap: number): PostView[] {
+  const counts = new Map<string, number>()
+  const kept: PostView[] = []
+  const rest: PostView[] = []
+  for (const post of posts) {
+    const did = post.author.did
+    const n = counts.get(did) ?? 0
+    if (n < cap) {
+      counts.set(did, n + 1)
+      kept.push(post)
+    } else {
+      rest.push(post)
+    }
+  }
+  return kept.concat(rest)
+}
+
+/** منشورات مستخدمي التطبيق: الخادم، ثم صاحب الجهاز، ثم قائمة المجتمع. */
+async function loadAppStage(
   client: Client,
   viewerDid: string | undefined,
-  {fresh = false, signal}: {fresh?: boolean; signal?: AbortSignal} = {},
+  videoOnly: boolean,
+  fresh: boolean,
+  signal?: AbortSignal,
 ): Promise<PostView[]> {
-  if (!fresh && cache && Date.now() - cache.at < POOL_TTL_MS) {
-    return cache.posts
-  }
   const [server, own, community] = await Promise.all([
     loadAppUsersFeed(viewerDid, {fresh, signal}).catch(() => []),
     viewerDid ? loadOwnPosts(client, viewerDid, signal).catch(() => []) : [],
@@ -83,9 +180,82 @@ export async function getPool(
       maxUsers: MAX_USERS,
     }).catch(() => []),
   ])
-  const posts = merge(viewerDid, server, own, community)
-  cache = {at: Date.now(), posts, viewerDid}
-  return posts
+  const filtered = dedupe([...server, ...own, ...community]).filter(
+    post =>
+      hasAppTag(post) && isOriginal(post) && (!videoOnly || hasVideo(post)),
+  )
+  return newestFirst(filtered).slice(0, POOL_MAX)
+}
+
+/** محتوى الشبكة بوسوم الإصلاح/الصيانة فقط. */
+async function loadNetworkStage(
+  client: Client,
+  limit: number,
+  videoOnly: boolean,
+  signal?: AbortSignal,
+): Promise<PostView[]> {
+  const perTag = Math.max(10, Math.ceil(limit / NETWORK_TAGS.length))
+  const settled = await Promise.allSettled(
+    NETWORK_TAGS.map(tag => searchTag(client, tag, perTag, signal)),
+  )
+  const posts: PostView[] = []
+  for (const result of settled) {
+    if (result.status !== 'fulfilled') continue
+    for (const post of result.value) {
+      if (!hasNetworkTag(post) || !isOriginal(post)) continue
+      if (videoOnly && !hasVideo(post)) continue
+      posts.push(post)
+    }
+  }
+  return capAuthors(newestFirst(dedupe(posts)), NETWORK_PER_AUTHOR).slice(
+    0,
+    POOL_MAX,
+  )
+}
+
+/**
+ * مخزون الخلاصة على مرحلتين:
+ * 1) مستخدمو التطبيق الحاملون `#هاتف` — دائمًا في المقدمة.
+ * 2) الشبكة بوسوم الإصلاح/الصيانة — تُضاف بعدهم فقط، فلا تنتهي الخلاصة.
+ */
+export async function getPool(
+  client: Client,
+  viewerDid: string | undefined,
+  {
+    fresh = false,
+    videoOnly = false,
+    signal,
+  }: {fresh?: boolean; videoOnly?: boolean; signal?: AbortSignal} = {},
+): Promise<FeedPool> {
+  const key = `${viewerDid ?? '-'}|${videoOnly ? 'v' : 'a'}`
+  if (
+    !fresh &&
+    cache &&
+    cache.key === key &&
+    Date.now() - cache.at < POOL_TTL_MS
+  ) {
+    return cache.pool
+  }
+  const appPosts = await loadAppStage(
+    client,
+    viewerDid,
+    videoOnly,
+    fresh,
+    signal,
+  )
+  const network = await loadNetworkStage(
+    client,
+    POOL_MAX,
+    videoOnly,
+    signal,
+  ).catch(() => [])
+  const appUris = new Set(appPosts.map(post => post.uri))
+  const pool: FeedPool = {
+    app: appPosts,
+    network: network.filter(post => !appUris.has(post.uri)),
+  }
+  cache = {at: Date.now(), key, pool}
+  return pool
 }
 
 /** رقم السحب الحالي: يزيد مع كل بناء جديد للخلاصة، فيغيّر نقطة البداية. */
@@ -101,6 +271,28 @@ export function rotate(posts: PostView[], offset: number): PostView[] {
   if (posts.length === 0) return posts
   const start = ((offset % posts.length) + posts.length) % posts.length
   return posts.slice(start).concat(posts.slice(0, start))
+}
+
+/**
+ * ترتيب الخلاصة النهائي: مقدمة التطبيق، ثم الشبكة. عند سحب التحديث بلا جديد
+ * يُدار كل جزء على حدة، فلا يقفز محتوى الشبكة إلى المقدمة أبدًا.
+ */
+export function composeFeed(
+  pool: FeedPool,
+  rotateBy: number,
+  {
+    rotateApp = true,
+    rotateNetwork = true,
+  }: {
+    rotateApp?: boolean
+    rotateNetwork?: boolean
+  } = {},
+): PostView[] {
+  const app = rotateApp ? rotate(pool.app, rotateBy * 7) : pool.app
+  const network = rotateNetwork
+    ? rotate(pool.network, rotateBy * 11)
+    : pool.network
+  return app.concat(network)
 }
 
 /**

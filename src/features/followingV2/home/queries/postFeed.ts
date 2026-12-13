@@ -40,6 +40,7 @@ import {hasReachedPageFillLimit, useAutoPagination} from '#/state/queries/util'
 import {useAppviewClient, useSession} from '#/state/session'
 import * as userActionHistory from '#/state/userActionHistory'
 import {KnownError} from '#/view/com/posts/PostFeedErrorMessage'
+import {loadAppUsersFeed} from '#/features/phonex/community'
 import {CustomFeedAPI} from '#/features/followingV2/home/api/custom'
 import {FollowingFeedAPI} from '#/features/followingV2/home/api/following'
 import {HomeFeedAPI} from '#/features/followingV2/home/api/home'
@@ -173,24 +174,32 @@ function withRealTime(
 }
 
 const PHONE_PRIMARY_TAG = 'هاتف'
-const PHONE_EXTRA_TAGS = [
-  'هواتف',
-  'جوال',
-  'جوالات',
-  'موبايل',
-  'ايفون',
-  'سامسونج',
-  'شاومي',
-  'ريلمي',
-  'هواوي',
-  'صيانة هواتف',
-  'شاشة هاتف',
-  'بطارية هاتف',
-  'قطع غيار',
-  'برمجة هواتف',
+
+/**
+ * وسوم الشبكة المسموحة فقط. كل وسم آخر (تطبيقات، كاميرا، سعر هاتف…) كان يجلب
+ * محتوى غريبًا إلى الخلاصة، فحُذف نهائيًا.
+ */
+const PHONE_NETWORK_TAGS = [
+  'صيانة_هواتف',
+  'إصلاح_هواتف',
+  'اصلاح_هواتف',
+  'تصليح_هواتف',
+  'PhoneRepair',
+  'MobileRepair',
+  'PhoneMaintenance',
+  'Phone_Repair',
 ]
 
-type PhoneCursor = {tag: string; cursor?: string}
+type PhoneCursor = {
+  tag: string
+  cursor?: string
+  /** 'app': محتوى مستخدمي التطبيق، 'net': الشبكة. الافتراضي net. */
+  stage?: 'app' | 'net'
+  /** موضع الصفحة داخل مخزون التطبيق. */
+  index?: number
+  /** نقطة بداية الدورة داخل مخزون التطبيق. */
+  offset?: number
+}
 
 function encodePhoneCursor(c: PhoneCursor): string {
   return JSON.stringify(c)
@@ -205,37 +214,7 @@ function decodePhoneCursor(raw: string | undefined): PhoneCursor | null {
   return null
 }
 
-/** وسوم إضافية أوسع، تُدار بالتناوب حتى يتغير محتوى الخلاصة عند التحديث. */
-const PHONE_WIDE_TAGS = [
-  'شاحن',
-  'سماعة',
-  'ايفون',
-  'اندرويد',
-  'تطبيقات',
-  'تحديث',
-  'شاشة',
-  'بطارية',
-  'كاميرا',
-  'تصوير',
-  'ريلمي',
-  'اوبو',
-  'فيفو',
-  'انفينكس',
-  'تكنو',
-  'نوكيا',
-  'اكسسوارات',
-  'جوال جديد',
-  'هاتف جديد',
-  'مراجعة هاتف',
-  'مقارنة هواتف',
-  'افضل هاتف',
-  'عرض هواتف',
-  'سعر هاتف',
-]
-
-const PHONE_ALL_TAGS = Array.from(
-  new Set([PHONE_PRIMARY_TAG, ...PHONE_EXTRA_TAGS, ...PHONE_WIDE_TAGS]),
-)
+const PHONE_ALL_TAGS = [...PHONE_NETWORK_TAGS]
 
 /**
  * الوسم الأول هو الذي يملأ أعلى الخلاصة، فبقاؤه ثابتًا كان يجمّد الترتيب عند
@@ -258,6 +237,80 @@ function nextPhonePageTags(): string[] {
 function nextPhoneTag(current: string): string {
   const i = PHONE_ALL_TAGS.indexOf(current)
   return PHONE_ALL_TAGS[(i + 1) % PHONE_ALL_TAGS.length]
+}
+
+/** صلاحية مخزون مستخدمي التطبيق قبل إعادة قراءته. */
+const APP_STAGE_TTL_MS = 30_000
+
+let appStage: {
+  at: number
+  videoOnly: boolean
+  posts: app.bsky.feed.defs.PostView[]
+} | null = null
+
+/** عناوين منشورات التطبيق، كي لا تتكرر في مرحلة الشبكة. */
+let appStageUris = new Set<string>()
+
+/** عدد سحبات التحديث: كل سحب يبدأ من منشور مختلف. */
+let appStageRound = 0
+
+/** نفس شرط شاشة الريلز: مقطع فيديو مباشر داخل المنشور. */
+function isVideoPost(post: app.bsky.feed.defs.PostView): boolean {
+  const embed = post.embed as
+    {$type?: string; media?: {$type?: string}} | undefined
+  if (embed?.$type === 'app.bsky.embed.video#view') return true
+  if (embed?.$type === 'app.bsky.embed.recordWithMedia#view') {
+    return !!embed.media?.$type?.startsWith('app.bsky.embed.video')
+  }
+  return false
+}
+
+function phoneTagOf(post: app.bsky.feed.defs.PostView, tag: string): boolean {
+  const rec = post.record as {text?: string} | undefined
+  const text = typeof rec?.text === 'string' ? rec.text : ''
+  if (!text) return false
+  const needle = `#${tag}`
+  let from = 0
+  for (;;) {
+    const i = text.indexOf(needle, from)
+    if (i === -1) return false
+    const after = text[i + needle.length]
+    if (!after || !/[\p{L}\p{N}_]/u.test(after)) return true
+    from = i + needle.length
+  }
+}
+
+/**
+ * المرحلة الأولى: منشورات مستخدمي التطبيق المسجّلين الحاملة `#هاتف` فقط،
+ * بلا ردود ولا إعادة نشر، ومن الأحدث للأقدم.
+ */
+async function loadAppStage(
+  videoOnly: boolean,
+): Promise<app.bsky.feed.defs.PostView[]> {
+  if (
+    appStage &&
+    appStage.videoOnly === videoOnly &&
+    Date.now() - appStage.at < APP_STAGE_TTL_MS
+  ) {
+    return appStage.posts
+  }
+  const raw = await loadAppUsersFeed(undefined, {fresh: false}).catch(
+    () => [] as app.bsky.feed.defs.PostView[],
+  )
+  const posts = raw
+    .filter(post => {
+      if (!post?.uri) return false
+      if (!phoneTagOf(post, PHONE_PRIMARY_TAG)) return false
+      if ((post.record as {reply?: unknown} | undefined)?.reply) return false
+      return !videoOnly || isVideoPost(post)
+    })
+    .sort(
+      (a, b) =>
+        new Date(b.indexedAt).getTime() - new Date(a.indexedAt).getTime(),
+    )
+  appStage = {at: Date.now(), videoOnly, posts}
+  appStageUris = new Set(posts.map(post => post.uri))
+  return posts
 }
 
 export function usePostFeedQuery(
@@ -538,6 +591,38 @@ export function usePostFeedFetcher(feedDesc: FeedDescriptor) {
     limit: number,
   ): Promise<FeedPageUnselected> => {
     const decoded = decodePhoneCursor(pageParam?.cursor)
+    const videoOnly = String(feedDesc) === 'phonex|reels'
+
+    /*
+     * المرحلة الأولى: منشورات مستخدمي التطبيق الحاملة #هاتف، قبل أي محتوى من
+     * الشبكة. تُقدَّم كصفحات مستقلة، فلا يُخلط محتوى الشبكة في مقدمتها أبدًا.
+     */
+    if (!decoded || decoded.stage === 'app') {
+      const posts = await loadAppStage(videoOnly)
+      const start = decoded?.index ?? 0
+      let offset = decoded?.offset ?? 0
+      if (start === 0) {
+        appStageRound++
+        offset = posts.length > 1 ? (appStageRound * 3) % posts.length : 0
+      }
+      /* لا جديد بعد سحب التحديث: نغيّر نقطة البداية بدل تكرار نفس الترتيب. */
+      const ordered = offset
+        ? posts.slice(offset).concat(posts.slice(0, offset))
+        : posts
+      const slice = ordered.slice(start, start + limit)
+      if (slice.length > 0) {
+        return {
+          cursor: encodePhoneCursor({
+            tag: PHONE_PRIMARY_TAG,
+            stage: 'app',
+            index: start + slice.length,
+            offset,
+          }),
+          feed: slice.map(post => ({post: withRealTime(post)})),
+          fetchedAt: Date.now(),
+        }
+      }
+    }
 
     const run = async (
       tag: string,
@@ -548,8 +633,6 @@ export function usePostFeedFetcher(feedDesc: FeedDescriptor) {
         query: tag,
         limit: lim,
         sort: 'recent',
-        languages: ['ar'],
-        queryLanguage: 'ar',
         ...(cursor ? {cursor} : {}),
       })
       return res
@@ -565,6 +648,10 @@ export function usePostFeedFetcher(feedDesc: FeedDescriptor) {
           if (seen.has(p.uri)) continue
           // الردود لا تظهر كمنشورات في الخلاصة؛ مكانها شاشة التعليقات.
           if ((p.record as app.bsky.feed.post.Main | undefined)?.reply) continue
+          /* منشورات التطبيق ظهرت في مرحلتها، فلا تتكرر هنا. */
+          if (appStageUris.has(p.uri)) continue
+          /* الريلز تقبل المقاطع فقط. */
+          if (videoOnly && !isVideoPost(p)) continue
           seen.add(p.uri)
           feed.push({post: withRealTime(p)})
         }
@@ -577,7 +664,7 @@ export function usePostFeedFetcher(feedDesc: FeedDescriptor) {
       return feed
     }
 
-    if (!decoded) {
+    if (!decoded || decoded.stage === 'app') {
       const tags = nextPhonePageTags()
       const settled = await Promise.allSettled(
         tags.map((tag, i) =>
@@ -599,8 +686,12 @@ export function usePostFeedFetcher(feedDesc: FeedDescriptor) {
         primary.status === 'fulfilled' ? primary.value.cursor : undefined
       return {
         cursor: primaryCursor
-          ? encodePhoneCursor({tag: tags[0], cursor: primaryCursor})
-          : encodePhoneCursor({tag: nextPhoneTag(tags[0])}),
+          ? encodePhoneCursor({
+              tag: tags[0],
+              cursor: primaryCursor,
+              stage: 'net',
+            })
+          : encodePhoneCursor({tag: nextPhoneTag(tags[0]), stage: 'net'}),
         feed: merge(results),
         fetchedAt: Date.now(),
       }
@@ -609,8 +700,12 @@ export function usePostFeedFetcher(feedDesc: FeedDescriptor) {
     const res = await run(decoded.tag, decoded.cursor, limit)
     const next =
       res.cursor && res.cursor !== decoded.cursor
-        ? encodePhoneCursor({tag: decoded.tag, cursor: res.cursor})
-        : encodePhoneCursor({tag: nextPhoneTag(decoded.tag)})
+        ? encodePhoneCursor({
+            tag: decoded.tag,
+            cursor: res.cursor,
+            stage: 'net',
+          })
+        : encodePhoneCursor({tag: nextPhoneTag(decoded.tag), stage: 'net'})
     return {
       cursor: next,
       feed: merge([{tag: decoded.tag, posts: res.posts}]),

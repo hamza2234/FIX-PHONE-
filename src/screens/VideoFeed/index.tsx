@@ -138,7 +138,6 @@ import {
   useFeedItemFeedback,
 } from '#/features/feedFeedback'
 import {usePostFeedQuery as useFollowingV2PostFeedQuery} from '#/features/followingV2/home/queries/postFeed'
-import {SupportFab} from '#/features/phonex/SupportFab'
 import {app} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 import {ReelsCommentsSheet} from './components/CommentsSheet'
@@ -225,7 +224,6 @@ export function VideoFeed({}: NativeStackScreenProps<
         noInsetTop
         style={{backgroundColor: 'black'}}>
         <KeepAwake />
-        <SupportFab bottom={92} side="left" />
         <View
           style={[
             a.absolute,

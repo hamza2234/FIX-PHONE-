@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native'
+import {useSafeAreaInsets} from 'react-native-safe-area-context'
 
 import {useTheme} from '#/alf'
 import {
@@ -115,6 +116,7 @@ export function SchematicsScreen({
   const {width} = useWindowDimensions()
   const cardW = (width - 28 - 24) / 3
 
+  const insets = useSafeAreaInsets()
   const [brands, setBrands] = useState<SchemBrand[]>(() => peekSchemBrands())
   const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(() => peekSchemBrands().length === 0)
@@ -289,7 +291,11 @@ export function SchematicsScreen({
         : categoryFiles
 
     return (
-      <View style={[styles.root, {backgroundColor: c.bg}]}>
+      <View
+        style={[
+          styles.root,
+          {backgroundColor: c.bg, paddingTop: insets.top + 4},
+        ]}>
         <SupportFab bottom={24} />
         <View style={styles.detailHeader}>
           <Pressable accessibilityRole="button" onPress={back}>

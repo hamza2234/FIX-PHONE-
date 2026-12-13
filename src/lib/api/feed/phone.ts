@@ -2,12 +2,14 @@ import {type Client} from '@atproto/lex'
 
 import {
   capPerAuthor,
+  composeFeed,
+  type FeedPool,
   getPool,
   nextTurn,
   type PostView,
   rotate,
 } from '#/features/phonex/app-feed'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
 import {type FeedAPI, type FeedAPIResponse} from './types'
 
 /** حدّ ظهور الحساب في الصفحة الواحدة؛ الزائد يُؤجَّل ولا يُحذف. */
@@ -16,11 +18,11 @@ const PER_AUTHOR = 4
 /** منشورات صاحب الجهاز تظهر أكثر. */
 const OWN_PER_AUTHOR = 10
 
+const EMPTY: FeedPool = {app: [], network: []}
+
 /**
- * تغذية «هواتف»: كل منشورات مستخدمي تطبيق فون إكس، الأحدث أولًا كما في
- * خلاصات Bluesky، مع دورة تبدأ من موضع مختلف في كل سحب.
- *
- * القراءة من Bluesky مباشرة؛ صفحات الاكتشاف وحدها تعرض بقية الشبكة.
+ * تغذية «هواتف»: منشورات مستخدمي التطبيق الحاملة `#هاتف` أولًا، ثم محتوى
+ * الشبكة بوسوم الإصلاح/الصيانة فقط. كل سحب يبدأ من موضع مختلف.
  */
 export class PhoneFeedAPI implements FeedAPI {
   client: Client
@@ -37,7 +39,7 @@ export class PhoneFeedAPI implements FeedAPI {
 
   async peekLatest(): Promise<app.bsky.feed.defs.FeedViewPost> {
     const pool = await getPool(this.client, this.viewerDid)
-    const post = pool[0]
+    const post = pool.app[0] ?? pool.network[0]
     if (!post) throw new Error('No posts')
     return {post}
   }
@@ -55,11 +57,12 @@ export class PhoneFeedAPI implements FeedAPI {
       const pool = await getPool(this.client, this.viewerDid, {
         fresh: !cursor,
         signal,
-      })
-      if (pool.length === 0) return {feed: []}
+      }).catch(() => EMPTY)
+      const all = composeFeed(pool, this.turn)
+      if (all.length === 0) return {feed: []}
       const offset = this.turn * Math.max(1, Math.floor(limit / 2))
       this.order = capPerAuthor(
-        rotate(pool, offset),
+        rotate(all, offset),
         PER_AUTHOR,
         this.viewerDid,
         OWN_PER_AUTHOR,

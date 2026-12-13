@@ -133,3 +133,24 @@
 - [ ] تابات البروفايل المخفية لا تظهر، وقسم الروابط غير موجود.
 - [ ] لا أيقونة دعم عائمة في الريلز.
 - [ ] `tsc` نظيف + 44 اختبار phonex ناجح + بناء CI ناجح.
+
+
+---
+
+## خامسًا: حالة التنفيذ (2026-12-13)
+
+| البند | الحالة | الملفات |
+|---|---|---|
+| T01 | ✅ | `app-feed.ts` (مرحلة `#هاتف`)، `postFeed.ts` (`loadAppStage`) |
+| T02 | ✅ | `reels.ts` + `postFeed.ts` (فلتر فيديو للمرحلتين) |
+| T03 | ✅ | حُذفت الوسوم الواسعة من `postFeed.ts` |
+| T04 | ✅ | تدوير `appStageRound` + `composeFeed` عند عدم وجود جديد |
+| T05 | ✅ | مرحلة شبكة بوسوم الصيانة/الإصلاح فقط |
+| T06 | ✅ | صفحات التطبيق تُقدَّم قبل أي محتوى شبكة |
+| T07 | ✅ | `BackHandler` في `CompatScreen` |
+| T08 | ✅ | شرائح ثابتة 32px + `paddingTop: insets.top` |
+| T09 | ✅ | مزامنة التبويب عند التركيز + `key={tab}` |
+| T10 | ✅ | حُذفت أيقونة الدعم من `VideoFeed` |
+| T11 | ✅ | `showMediaTab/showVideosTab = false` |
+| T12 | ✅ | `showFeedsTab/showStarterPacksTab/showListsTab = false` |
+| T13 | ✅ | `SHOW_PROFILE_LINKS = false` |

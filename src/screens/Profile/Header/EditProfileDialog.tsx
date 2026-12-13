@@ -49,6 +49,9 @@ import {type app} from '#/lexicons'
 import {PRONOUN_SUGGESTIONS, PronounsDialog} from './PronounsDialog'
 import {describePronounsChange} from './pronounSuggestions'
 
+/** قسم الروابط مخفي بقرار المنتج. */
+const SHOW_PROFILE_LINKS = false
+
 export function EditProfileDialog({
   profile,
   control,
@@ -561,7 +564,7 @@ function DialogInner({
           />
         </View>
 
-        {linksEnabled && links && (
+        {SHOW_PROFILE_LINKS && linksEnabled && links && (
           <ProfileLinksEditor
             did={profile.did}
             links={links}
