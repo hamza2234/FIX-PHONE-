@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useState} from 'react'
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -36,6 +37,7 @@ import {
   type OwnerStats,
   type OwnerUser,
   revokeHandle,
+  resetDevice,
   saveOwnerSettings,
   unbanUser,
 } from '#/features/phonex/api'
@@ -901,6 +903,17 @@ export function OwnerPanel({
                     return 'تم فك الحظر'
                   })
                 }
+                onResetDevice={() =>
+                  void actCard(found.did, async () => {
+                    await resetDevice(
+                      did,
+                      accessJwt,
+                      found.did,
+                      ownerKey || undefined,
+                    )
+                    return 'تم فك ربط الجهاز — يُربط عند أول فتح'
+                  })
+                }
               />
             ) : null}
           </View>
@@ -978,6 +991,17 @@ export function OwnerPanel({
                 void actCard(u.did, async () => {
                   await unbanUser(did, accessJwt, u.did)
                   return 'تم فك الحظر'
+                })
+              }
+              onResetDevice={() =>
+                void actCard(u.did, async () => {
+                  await resetDevice(
+                    did,
+                    accessJwt,
+                    u.did,
+                    ownerKey || undefined,
+                  )
+                  return 'تم فك ربط الجهاز — يُربط عند أول فتح'
                 })
               }
             />
@@ -1192,6 +1216,7 @@ function UserCard({
   onBlockScreens,
   onBan,
   onUnban,
+  onResetDevice,
 }: {
   c: ReturnType<typeof palette>
   handle: string
@@ -1209,6 +1234,7 @@ function UserCard({
   onBlockScreens: (b: boolean) => void
   onBan: () => void
   onUnban: () => void
+  onResetDevice: () => void
 }) {
   const active = daysLeft > 0
   return (
@@ -1350,6 +1376,32 @@ function UserCard({
                 {backgroundColor: c.surface2, borderColor: c.surface2},
               ]}>
               <Text style={[styles.chipText, {color: c.dim}]}>فك الحظر</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="يسمح للحساب بالربط على هاتف جديد"
+              disabled={busy}
+              onPress={() =>
+                Alert.alert(
+                  'فك ربط الجهاز',
+                  `سيُسمح لـ @${handle} بالربط على أول هاتف يفتح الحساب، ويبقى القيد مفعّلًا على كل الحسابات الأخرى.`,
+                  [
+                    {text: 'إلغاء', style: 'cancel'},
+                    {
+                      text: 'فك الربط',
+                      style: 'destructive',
+                      onPress: onResetDevice,
+                    },
+                  ],
+                )
+              }
+              style={[
+                styles.chip,
+                {backgroundColor: PX.gold + '22', borderColor: PX.gold + '55'},
+              ]}>
+              <Text style={[styles.chipText, {color: PX.gold}]}>
+                فك ربط الجهاز
+              </Text>
             </Pressable>
           </View>
 

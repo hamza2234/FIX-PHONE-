@@ -568,6 +568,26 @@ export async function unbanUser(
   })
 }
 
+/**
+ * فك ربط جهاز المستخدم من لوحة المالك. القيد يبقى كما هو لكل الناس، لكن
+ * صاحب اللوحة يستطيع تحرير حساب واحد بعينه فيُربط من جديد على أول هاتف يفتحه.
+ */
+export async function resetDevice(
+  did: string,
+  accessJwt: string,
+  targetDid: string,
+  ownerKey?: string,
+): Promise<void> {
+  await req('/v1/owner/reset-device', {
+    method: 'POST',
+    headers: {
+      ...ownerHeaders(did, accessJwt, ownerKey),
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({did: targetDid}),
+  })
+}
+
 export async function getOwnerSettings(
   did: string,
   accessJwt: string,
