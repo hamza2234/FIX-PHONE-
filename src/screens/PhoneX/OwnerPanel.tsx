@@ -805,6 +805,10 @@ export function OwnerPanel({
               {backgroundColor: c.surface, borderColor: c.surface2},
             ]}>
             <Text style={[styles.section, {color: c.text}]}>بحث عن حساب</Text>
+            <Text style={[styles.hint, {color: c.dim}]}>
+              اكتب اسم المستخدم، ثم من بطاقة الحساب اضغط «فك ربط الجهاز» إن ظهرت
+              له رسالة أن الحساب مربوط بهاتف آخر. القيد يبقى على بقية الحسابات.
+            </Text>
             <View style={styles.row}>
               <TextInput
                 accessibilityLabel="اسم المستخدم للبحث"
