@@ -1,3 +1,5 @@
+import {APP_VERSION} from '#/env'
+
 // عميل خادم Story المستقل على Cloudflare. لا علاقة له بخادم فون إكس.
 export const BASE = 'https://story-api.hmzzhproxy29127.workers.dev'
 
@@ -25,6 +27,9 @@ export interface SessionInfo {
   handle: string
   is_owner?: boolean
   subscription: Subscription
+  /** النسخة موقوفة من لوحة المالك: يجب التحديث قبل الاستخدام. */
+  blocked?: boolean
+  update_url?: string
 }
 
 export interface Brand {
@@ -147,6 +152,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     ...((init?.headers as Record<string, string> | undefined) || {}),
   }
   if (iid) headers['x-install-id'] = iid
+  if (APP_VERSION) headers['x-app-version'] = APP_VERSION
   const res = await fetch(BASE + path, {...init, headers})
   const data = (await res.json().catch(() => ({}))) as {
     error?: string
@@ -487,6 +493,7 @@ export interface OwnerSettings {
   freeAccess: boolean
   ownerDids: string[]
   supportUrl: string
+  blockedVersions: string[]
 }
 
 export async function ownerRecent(

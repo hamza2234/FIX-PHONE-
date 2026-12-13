@@ -50,6 +50,7 @@ import {PassiveAnalytics} from '#/analytics/PassiveAnalytics'
 import {IS_ANDROID, IS_IOS, IS_LIQUID_GLASS} from '#/env'
 import {SubscriptionCelebration} from '#/features/phonex/SubscriptionCelebration'
 import {TrialWelcome} from '#/features/phonex/TrialWelcome'
+import {VersionGate} from '#/features/phonex/VersionGate'
 import {VerifyEmailGate} from '#/features/phonex/VerifyEmailGate'
 import {RoutesContainer, TabsNavigator} from '#/Navigation'
 import {Composer} from './Composer'
@@ -119,6 +120,7 @@ function ShellInner() {
       <VerifyEmailGate />
       <SubscriptionCelebration />
       <TrialWelcome />
+      <VersionGate />
       <AgeAssuranceRedirectDialog />
       <InAppBrowserConsentDialog />
       <LinkWarningDialog />

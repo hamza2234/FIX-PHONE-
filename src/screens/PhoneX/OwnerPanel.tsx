@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native'
 import {Image} from 'expo-image'
@@ -38,16 +39,27 @@ import {
   saveOwnerSettings,
   unbanUser,
 } from '#/features/phonex/api'
+import {APP_VERSION} from '#/env'
 import {palette, PX} from '#/features/phonex/theme'
 
 const TABS = [
   'نظرة عامة',
   'الإعلانات',
   'الحسابات',
+  'الإصدارات',
   'الأحداث',
   'الهجمات',
 ] as const
 type Tab = (typeof TABS)[number]
+
+const TAB_ICONS: Record<Tab, string> = {
+  'نظرة عامة': '📊',
+  الإعلانات: '📣',
+  الحسابات: '👥',
+  الإصدارات: '📱',
+  الأحداث: '🕒',
+  الهجمات: '🛡️',
+}
 
 const KIND_LABEL: Record<string, string> = {
   grant: 'منح اشتراك',
@@ -94,11 +106,17 @@ export function OwnerPanel({
   onClaimed: () => void
 }) {
   const c = palette(useTheme().name)
+  const {width: winWidth} = useWindowDimensions()
+  const cols = winWidth >= 760 ? 4 : winWidth >= 460 ? 3 : 2
+  const statWidth = Math.floor(
+    (Math.min(winWidth, 900) - 32 - (cols - 1) * 10) / cols,
+  )
   const [ownerKey, setOwnerKey] = useState('')
   const [tab, setTab] = useState<Tab>('نظرة عامة')
   const [stats, setStats] = useState<OwnerStats | null>(null)
   const [settings, setSettings] = useState<OwnerSettings | null>(null)
   const [supportInput, setSupportInput] = useState('')
+  const [versionInput, setVersionInput] = useState('')
   const [users, setUsers] = useState<OwnerUser[]>([])
   const [events, setEvents] = useState<OwnerEvent[]>([])
   const [bans, setBans] = useState<OwnerBan[]>([])
@@ -327,6 +345,36 @@ export function OwnerPanel({
     )
   }
 
+  const blockVersion = () => {
+    const v = versionInput.trim()
+    if (!v || !settings) return
+    if (settings.blockedVersions.includes(v)) {
+      setMsg('هذا الإصدار موقوف بالفعل')
+      return
+    }
+    void act(async () => {
+      await saveOwnerSettings(
+        did,
+        accessJwt,
+        {blockedVersions: [...settings.blockedVersions, v]},
+        ownerKey || undefined,
+      )
+      setVersionInput('')
+    }, `تم إيقاف الإصدار ${v}`)
+  }
+
+  const unblockVersion = (v: string) => {
+    if (!settings) return
+    void act(async () => {
+      await saveOwnerSettings(
+        did,
+        accessJwt,
+        {blockedVersions: settings.blockedVersions.filter(x => x !== v)},
+        ownerKey || undefined,
+      )
+    }, `تم إلغاء إيقاف الإصدار ${v}`)
+  }
+
   const toggle = (key: 'compatLocked' | 'schematicsLocked' | 'freeAccess') => {
     if (!settings) return
     void act(
@@ -352,25 +400,61 @@ export function OwnerPanel({
           tintColor={PX.accent}
         />
       }>
-      <View style={styles.tabs}>
-        {TABS.map(t => (
-          <Pressable
-            accessibilityRole="button"
-            key={t}
-            onPress={() => setTab(t)}
-            style={[
-              styles.tab,
-              {
-                backgroundColor: tab === t ? PX.accent : c.surface,
-                borderColor: tab === t ? PX.accent : c.surface2,
-              },
-            ]}>
-            <Text style={[styles.tabText, {color: tab === t ? '#fff' : c.dim}]}>
-              {t}
-            </Text>
-          </Pressable>
-        ))}
+      <View
+        style={[
+          styles.hero,
+          {backgroundColor: c.surface, borderColor: c.surface2},
+        ]}>
+        <View style={{flex: 1, gap: 2}}>
+          <Text style={[styles.heroTitle, {color: c.text}]}>لوحة المالك</Text>
+          <Text style={[styles.hint, {color: c.dim}]}>
+            الإصدار الحالي {APP_VERSION}
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="تحديث البيانات"
+          accessibilityHint="يعيد تحميل كل بيانات اللوحة"
+          onPress={loadAll}
+          style={({pressed}) => [
+            styles.heroBtn,
+            {
+              borderColor: c.surface2,
+              backgroundColor: c.surface2,
+              opacity: pressed ? 0.7 : 1,
+            },
+          ]}>
+          <Text style={{fontSize: 16}}>🔄</Text>
+        </Pressable>
       </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.tabs}>
+        {TABS.map(t => {
+          const active = tab === t
+          return (
+            <Pressable
+              accessibilityRole="button"
+              key={t}
+              onPress={() => setTab(t)}
+              style={[
+                styles.tab,
+                {
+                  backgroundColor: active ? PX.accent : c.surface,
+                  borderColor: active ? PX.accent : c.surface2,
+                },
+                active && styles.tabActive,
+              ]}>
+              <Text style={{fontSize: 13}}>{TAB_ICONS[t]}</Text>
+              <Text style={[styles.tabText, {color: active ? '#fff' : c.dim}]}>
+                {t}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </ScrollView>
 
       {msg ? <Text style={[styles.msg, {color: PX.accent}]}>{msg}</Text> : null}
 
@@ -378,6 +462,7 @@ export function OwnerPanel({
         <>
           <View style={styles.grid}>
             <Stat
+              width={statWidth}
               c={c}
               icon="📥"
               color={PX.accent}
@@ -385,6 +470,7 @@ export function OwnerPanel({
               value={stats?.installs}
             />
             <Stat
+              width={statWidth}
               c={c}
               icon="👥"
               color={PX.cyan}
@@ -392,6 +478,7 @@ export function OwnerPanel({
               value={stats?.users}
             />
             <Stat
+              width={statWidth}
               c={c}
               icon="✅"
               color={PX.ok}
@@ -399,6 +486,7 @@ export function OwnerPanel({
               value={stats?.subscribers}
             />
             <Stat
+              width={statWidth}
               c={c}
               icon="⏳"
               color={PX.danger}
@@ -406,6 +494,7 @@ export function OwnerPanel({
               value={stats?.expired}
             />
             <Stat
+              width={statWidth}
               c={c}
               icon="🎁"
               color={PX.gold}
@@ -413,6 +502,7 @@ export function OwnerPanel({
               value={stats?.trial}
             />
             <Stat
+              width={statWidth}
               c={c}
               icon="📅"
               color={PX.accent2}
@@ -420,6 +510,7 @@ export function OwnerPanel({
               value={stats?.today_installs}
             />
             <Stat
+              width={statWidth}
               c={c}
               icon="🔎"
               color={PX.cyan}
@@ -427,6 +518,7 @@ export function OwnerPanel({
               value={stats?.compat_today}
             />
             <Stat
+              width={statWidth}
               c={c}
               icon="🗂️"
               color={PX.gold}
@@ -892,6 +984,96 @@ export function OwnerPanel({
           ))}
         </>
       ) : null}
+      {tab === 'الإصدارات' ? (
+        <>
+          <View
+            style={[
+              styles.card,
+              {backgroundColor: c.surface, borderColor: c.surface2},
+            ]}>
+            <Text style={[styles.section, {color: c.text}]}>إيقاف إصدار</Text>
+            <Text style={[styles.hint, {color: c.dim}]}>
+              اكتب رقم الإصدار بالضبط (مثال 1.140.0.67) أو رقم البناء وحده (67).
+              كل مستخدم على هذا الإصدار تظهر له نافذة تحديث إجبارية، وزرها يفتح
+              صفحة التطبيق في Google Play.
+            </Text>
+            <View style={styles.row}>
+              <TextInput
+                accessibilityLabel="رقم الإصدار المراد إيقافه"
+                accessibilityHint="اكتب رقم الإصدار ثم اضغط إيقاف"
+                value={versionInput}
+                onChangeText={setVersionInput}
+                placeholder="1.140.0.67"
+                placeholderTextColor={c.dim}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={[
+                  styles.input,
+                  {backgroundColor: c.surface2, color: c.text},
+                ]}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="إيقاف الإصدار"
+                disabled={busy || !versionInput.trim()}
+                onPress={blockVersion}
+                style={({pressed}) => [
+                  styles.btn,
+                  styles.btnDanger,
+                  {
+                    opacity:
+                      busy || !versionInput.trim() ? 0.5 : pressed ? 0.85 : 1,
+                  },
+                ]}>
+                <Text style={styles.btnText}>إيقاف</Text>
+              </Pressable>
+            </View>
+            <Text style={[styles.hint, {color: c.dim}]}>
+              إصدارك الحالي: {APP_VERSION}
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.card,
+              {backgroundColor: c.surface, borderColor: c.surface2},
+            ]}>
+            <Text style={[styles.section, {color: c.text}]}>
+              الإصدارات الموقوفة ({settings?.blockedVersions.length ?? 0})
+            </Text>
+            {!settings?.blockedVersions.length ? (
+              <Text style={[styles.hint, {color: c.dim}]}>
+                لا توجد إصدارات موقوفة حاليًا.
+              </Text>
+            ) : (
+              settings.blockedVersions.map(v => (
+                <View
+                  key={v}
+                  style={[styles.versionRow, {borderColor: c.surface2}]}>
+                  <Text style={[styles.versionText, {color: c.text}]}>{v}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`إلغاء إيقاف الإصدار ${v}`}
+                    disabled={busy}
+                    onPress={() => unblockVersion(v)}
+                    style={({pressed}) => [
+                      styles.chipBtn,
+                      {
+                        borderColor: PX.ok,
+                        opacity: busy ? 0.5 : pressed ? 0.8 : 1,
+                      },
+                    ]}>
+                    <Text style={[styles.chipText, {color: PX.ok}]}>
+                      إلغاء الإيقاف
+                    </Text>
+                  </Pressable>
+                </View>
+              ))
+            )}
+          </View>
+        </>
+      ) : null}
+
       {tab === 'الأحداث' ? (
         <>
           <Text style={[styles.section, {color: c.text}]}>آخر 10 أحداث</Text>
@@ -1236,18 +1418,20 @@ function Stat({
   color,
   label,
   value,
+  width,
 }: {
   c: ReturnType<typeof palette>
   icon: string
   color: string
   label: string
   value?: number
+  width: number
 }) {
   return (
     <View
       style={[
         styles.stat,
-        {backgroundColor: c.surface, borderColor: c.surface2},
+        {backgroundColor: c.surface, borderColor: c.surface2, width},
       ]}>
       <View style={{flexDirection: 'row', alignItems: 'center', gap: 6}}>
         <View
@@ -1262,27 +1446,77 @@ function Stat({
 }
 
 const styles = StyleSheet.create({
-  content: {padding: 16, gap: 10, paddingBottom: 60},
-  tabs: {flexDirection: 'row', gap: 8, marginBottom: 4},
-  tab: {
-    flex: 1,
-    borderRadius: PX.r.md,
-    borderWidth: 1,
-    paddingVertical: 10,
+  content: {padding: 16, gap: 12, paddingBottom: 60},
+  hero: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
+    borderRadius: PX.r.lg,
+    borderWidth: 1,
+    padding: 16,
+  },
+  heroTitle: {fontSize: 19, fontWeight: '900', letterSpacing: 0.2},
+  heroBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabs: {flexDirection: 'row', gap: 8, paddingBottom: 4, paddingRight: 8},
+  tab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 30,
+    borderWidth: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+  },
+  tabActive: {
+    shadowColor: PX.accent,
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: {width: 0, height: 3},
+    elevation: 3,
   },
   tabText: {fontSize: 12.5, fontWeight: '800'},
-  card: {borderRadius: PX.r.lg, borderWidth: 1, padding: 14, gap: 8},
+  card: {
+    borderRadius: PX.r.lg,
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    shadowOffset: {width: 0, height: 4},
+    elevation: 2,
+  },
+  btnDanger: {paddingHorizontal: 18, backgroundColor: PX.danger},
+  versionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  versionText: {fontSize: 14, fontWeight: '800'},
+  chipBtn: {
+    borderWidth: 1.2,
+    borderRadius: 30,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
   title: {fontSize: 16, fontWeight: '800'},
   hint: {fontSize: 12, lineHeight: 18},
   section: {fontSize: 14, fontWeight: '800', marginTop: 8},
-  grid: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  grid: {flexDirection: 'row', flexWrap: 'wrap', gap: 10},
   stat: {
-    width: '23.5%',
     borderRadius: PX.r.md,
     borderWidth: 1,
-    padding: 10,
-    gap: 2,
+    padding: 12,
+    gap: 3,
   },
   statValue: {fontSize: 18, fontWeight: '900'},
   statLabel: {fontSize: 10.5},

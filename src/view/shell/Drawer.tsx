@@ -83,7 +83,7 @@ import {OTAChannelNotice} from '#/components/OTAChannelNotice'
 import {ProfileBadges} from '#/components/ProfileBadges'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
-import {IS_NATIVE, IS_WEB} from '#/env'
+import {APP_VERSION, IS_NATIVE, IS_WEB} from '#/env'
 import {InviteFriendsDialog} from '#/features/inviteFriends'
 import {useActorStatus} from '#/features/liveNow'
 
@@ -446,6 +446,17 @@ let DrawerContent = ({}: React.PropsWithoutRef<{}>): React.ReactNode => {
         <View style={[a.px_xl]}>
           <Divider style={[a.mb_xl, a.mt_sm]} />
           <ExtraLinks />
+          <Text
+            accessibilityLabel={`إصدار التطبيق ${APP_VERSION}`}
+            style={[
+              a.text_xs,
+              t.atoms.text_contrast_medium,
+              a.mt_xl,
+              a.mb_md,
+              a.leading_snug,
+            ]}>
+            {`v${APP_VERSION}`}
+          </Text>
         </View>
       </ScrollView>
 

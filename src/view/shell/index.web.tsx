@@ -37,6 +37,7 @@ import {RedirectOverlay} from '#/ageAssurance/components/RedirectOverlay'
 import {PassiveAnalytics} from '#/analytics/PassiveAnalytics'
 import {SubscriptionCelebration} from '#/features/phonex/SubscriptionCelebration'
 import {TrialWelcome} from '#/features/phonex/TrialWelcome'
+import {VersionGate} from '#/features/phonex/VersionGate'
 import {VerifyEmailGate} from '#/features/phonex/VerifyEmailGate'
 import {FlatNavigator, RoutesContainer} from '#/Navigation'
 import {Composer} from './Composer'
@@ -75,6 +76,7 @@ function ShellInner() {
       <VerifyEmailGate />
       <SubscriptionCelebration />
       <TrialWelcome />
+      <VersionGate />
       <AgeAssuranceRedirectDialog />
       <LinkWarningDialog />
       <Lightbox />

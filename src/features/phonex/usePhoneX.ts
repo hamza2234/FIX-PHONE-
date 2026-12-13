@@ -14,6 +14,9 @@ import {
   type SessionInfo,
 } from './api'
 
+export const PLAY_STORE_URL =
+  'https://play.google.com/store/apps/details?id=com.xapphamza.phonex'
+
 const sessionKey = (did: string) => `phonex_session_${did}`
 const memSession: Record<string, SessionInfo> = {}
 
@@ -74,6 +77,9 @@ export function usePhoneXSession() {
     hasSession,
     subscription: query.data?.subscription ?? cached?.subscription ?? null,
     isOwner: !!query.data?.is_owner,
+    /** نسخة التطبيق موقوفة من لوحة المالك. */
+    blocked: !!query.data?.blocked,
+    updateUrl: query.data?.update_url || PLAY_STORE_URL,
     loading: query.isLoading && !query.data,
     error: query.error ? (query.error as Error).message : null,
     refresh: query.refetch,
