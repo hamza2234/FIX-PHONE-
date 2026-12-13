@@ -834,7 +834,10 @@ const PLAY_URL =
 function versionGate(
   settings: Settings,
   req: Request,
+  isOwner: boolean,
 ): Record<string, unknown> {
+  /* المالك لا يُحجب أبدًا، وإلا فقد القدرة على رفع الإيقاف عن نفسه. */
+  if (isOwner) return {}
   const version = String(req.headers.get('x-app-version') || '')
     .trim()
     .slice(0, 40)
@@ -1366,7 +1369,11 @@ async function handle(req: Request, env: Env): Promise<Response> {
       handle: v.handle,
       is_owner: keyOk || settings.ownerDids.includes(v.did),
       subscription: subInfo(user),
-      ...versionGate(settings, req),
+      ...versionGate(
+        settings,
+        req,
+        keyOk || settings.ownerDids.includes(v.did),
+      ),
     })
   }
 
@@ -1402,7 +1409,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
       did,
       is_owner: keyOk || settings.ownerDids.includes(did),
       subscription: subInfo(user),
-      ...versionGate(settings, req),
+      ...versionGate(settings, req, keyOk || settings.ownerDids.includes(did)),
     })
   }
 
