@@ -756,26 +756,3 @@ Never upload to Google Play without explicit approval. Never modify
   `versionCode` over the installed app, so CI sets `PHONEX_VERSION_CODE` from
   `github.run_number`; keep it increasing or the user silently stays on the old
   build.
-
-## Pending decision — Google sign-in instead of the email code (asked 2026-12-14)
-
-The owner asked whether the signup email-verification code can be replaced by a
-"Sign up with Google" button. Answer given: **not a direct swap**, because an
-account here is an AT Protocol identity on a PDS (`createAccount` with
-email + handle + password), and Google is not an atproto identity provider.
-`VerifyEmailGate.tsx` is app-side only — the PDS hands out a session before the
-email is confirmed, so blocking is a product choice, not a protocol rule.
-
-Options put to the owner, still undecided:
-1. **Drop the mandatory gate** (cheap, minutes): allow entry, keep a "confirm
-   your email" banner. Email stays unconfirmed → password reset and 2FA stay
-   unavailable until the user confirms.
-2. **Google as a provisioning layer** (days): Google ID token → `story-api`
-   verifies it → creates the PDS account with a random password → logs in.
-   Costs: storing per-user secrets (a leak compromises every account), users
-   cannot log in on bsky.app or other clients, recovery becomes our job, plus
-   Google OAuth client, consent screen and Play policy. If chosen, show the
-   generated password once instead of storing it.
-3. Keep the gate but soften it (enter the app, confirm later).
-
-Do not implement any of these without the owner picking one.
