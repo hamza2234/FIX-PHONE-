@@ -1,10 +1,10 @@
 import {type Client} from '@atproto/lex'
 
 import {
-  composeFeed,
   type FeedPool,
   getPool,
   type PostView,
+  rotate,
 } from '#/features/phonex/app-feed'
 import {app} from '#/lexicons'
 import {type FeedAPI, type FeedAPIResponse} from './types'
@@ -16,11 +16,10 @@ const EMPTY: FeedPool = {app: [], network: []}
 
 /**
  * «For You»: منشورات مستخدمي التطبيق الحاملة `#هاتف` وحدها، من الأحدث إلى
- * الأقدم. لا ردود ولا إعادة نشر.
+ * الأقدم. لا ردود، ولا إعادة نشر، ولا أي محتوى من خارج التطبيق.
  *
- * بعد نفاد محتوى التطبيق تُستكمل الخلاصة من الشبكة بوسوم الإصلاح/الصيانة فقط،
- * فيبقى التمرير بلا نهاية. عند سحب التحديث تُجلب القائمة من جديد: إن ظهر
- * منشور أحدث ظهر في المقدمة، وإن لم يُنشر شيء جديد يُغيَّر الترتيب فقط.
+ * عند سحب التحديث تُجلب القائمة من جديد: إن ظهر منشور أحدث ظهر في المقدمة،
+ * وإن لم يُنشر شيء جديد يُغيَّر الترتيب فقط.
  */
 export class ForYouFeedAPI implements FeedAPI {
   client: Client
@@ -38,8 +37,10 @@ export class ForYouFeedAPI implements FeedAPI {
   }
 
   async peekLatest(): Promise<app.bsky.feed.defs.FeedViewPost> {
-    const pool = await getPool(this.client, this.viewerDid)
-    const post = pool.app[0] ?? pool.network[0]
+    const pool = await getPool(this.client, this.viewerDid, {
+      withNetwork: false,
+    })
+    const post = pool.app[0]
     if (post) return {post}
     throw new Error('No posts')
   }
@@ -47,16 +48,14 @@ export class ForYouFeedAPI implements FeedAPI {
   private async reload(signal?: AbortSignal) {
     const pool = await getPool(this.client, this.viewerDid, {
       fresh: true,
+      withNetwork: false,
       signal,
     }).catch(() => EMPTY)
     const top = pool.app[0]?.uri ?? ''
     const fresh = Boolean(top) && top !== this.lastTop
     if (top) this.lastTop = top
-    /* نفس المقدمة: لا جديد، فنغيّر الترتيب فقط مع بقاء محتوى التطبيق أولًا. */
-    this.order = composeFeed(pool, fresh ? 0 : ++this.round, {
-      rotateApp: !fresh,
-      rotateNetwork: !fresh,
-    })
+    /* نفس المقدمة: لا جديد، فنغيّر الترتيب فقط. */
+    this.order = fresh ? pool.app : rotate(pool.app, ++this.round * 7)
     this.pos = 0
   }
 

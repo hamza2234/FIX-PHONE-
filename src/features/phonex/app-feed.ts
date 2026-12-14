@@ -136,7 +136,7 @@ async function searchTag(
     {query: tag, limit, sort: 'recent'} as never,
     {signal},
   )
-  return (res.posts ?? []) as PostView[]
+  return res.posts ?? []
 }
 
 function dedupe(posts: PostView[]): PostView[] {
@@ -171,7 +171,32 @@ function capAuthors(posts: PostView[], cap: number): PostView[] {
   return kept.concat(rest)
 }
 
-/** منشورات مستخدمي التطبيق: الخادم، ثم صاحب الجهاز، ثم قائمة المجتمع. */
+/**
+ * كل منشور على الشبكة يحمل الوسم المخفي. الوسم نفسه هو علامة مستخدمي
+ * التطبيق، فالبحث عنه يلتقط منشوراتهم حتى لو لم يكن حسابهم مسجّلًا في قاعدة
+ * البيانات أو مُدرجًا في `PHONEX_USER_DIDS`.
+ */
+async function searchAppTag(
+  client: Client,
+  signal?: AbortSignal,
+): Promise<PostView[]> {
+  const res = await client.call(
+    app.bsky.feed.searchPostsV2,
+    {
+      hashtags: [APP_TAG],
+      limit: 100,
+      sort: 'recent',
+      excludeReplies: true,
+    } as never,
+    {signal},
+  )
+  return res.posts ?? []
+}
+
+/**
+ * منشورات مستخدمي التطبيق: البحث بالوسم المخفي، ثم الخادم، ثم صاحب الجهاز،
+ * ثم قائمة المجتمع. أي مصدر يفشل لا يُسقط البقية.
+ */
 async function loadAppStage(
   client: Client,
   viewerDid: string | undefined,
@@ -179,7 +204,8 @@ async function loadAppStage(
   fresh: boolean,
   signal?: AbortSignal,
 ): Promise<PostView[]> {
-  const [server, own, community] = await Promise.all([
+  const [tagged, server, own, community] = await Promise.all([
+    searchAppTag(client, signal).catch(() => []),
     loadAppUsersFeed(viewerDid, {fresh, signal}).catch(() => []),
     viewerDid ? loadOwnPosts(client, viewerDid, signal).catch(() => []) : [],
     loadCommunityPosts(client, signal, {
@@ -188,7 +214,7 @@ async function loadAppStage(
     }).catch(() => []),
   ])
   const filtered = dedupe(
-    [...server, ...own, ...community].map(realTime),
+    [...tagged, ...server, ...own, ...community].map(realTime),
   ).filter(
     post =>
       hasAppTag(post) && isOriginal(post) && (!videoOnly || hasVideo(post)),
@@ -226,6 +252,9 @@ async function loadNetworkStage(
  * مخزون الخلاصة على مرحلتين:
  * 1) مستخدمو التطبيق الحاملون `#هاتف` — دائمًا في المقدمة.
  * 2) الشبكة بوسوم الإصلاح/الصيانة — تُضاف بعدهم فقط، فلا تنتهي الخلاصة.
+ *
+ * `withNetwork: false` يُسقط المرحلة الثانية تمامًا (فور يو: محتوى التطبيق
+ * وحده، بلا أي منشور خارجي).
  */
 export async function getPool(
   client: Client,
@@ -233,10 +262,16 @@ export async function getPool(
   {
     fresh = false,
     videoOnly = false,
+    withNetwork = true,
     signal,
-  }: {fresh?: boolean; videoOnly?: boolean; signal?: AbortSignal} = {},
+  }: {
+    fresh?: boolean
+    videoOnly?: boolean
+    withNetwork?: boolean
+    signal?: AbortSignal
+  } = {},
 ): Promise<FeedPool> {
-  const key = `${viewerDid ?? '-'}|${videoOnly ? 'v' : 'a'}`
+  const key = `${viewerDid ?? '-'}|${videoOnly ? 'v' : 'a'}|${withNetwork ? 'n' : 's'}`
   if (
     !fresh &&
     cache &&
@@ -252,12 +287,11 @@ export async function getPool(
     fresh,
     signal,
   )
-  const network = await loadNetworkStage(
-    client,
-    POOL_MAX,
-    videoOnly,
-    signal,
-  ).catch(() => [])
+  const network = withNetwork
+    ? await loadNetworkStage(client, POOL_MAX, videoOnly, signal).catch(
+        () => [],
+      )
+    : []
   const appUris = new Set(appPosts.map(post => post.uri))
   const pool: FeedPool = {
     app: appPosts,

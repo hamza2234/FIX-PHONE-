@@ -708,3 +708,22 @@ Never upload to Google Play without explicit approval. Never modify
   — that is why the old feeds looked frozen.
 - Reels prefetch on Home (`PrefetchReels`) so the screen never shows the
   "no videos" text while loading.
+
+## PhoneX feed pipeline (current, Dec 2026)
+
+- `src/features/phonex/app-feed.ts` owns both stages. `getPool(client, viewerDid,
+  {withNetwork})`: `app` = posts carrying the hidden tag `#هاتف` (sources:
+  `searchPostsV2` with `hashtags: ['هاتف']`, worker `/v1/community/feed`, own
+  posts, `PHONEX_USER_DIDS`), `network` = repair/maintenance tags only.
+- `phonex|foryou` passes `withNetwork: false`: **no non-app posts at all**.
+  `phonex|reels` keeps both stages, app reels first, then maintenance reels.
+- Refresh contract: newest post first if something was published, otherwise the
+  order rotates so a pull always changes something.
+- Verifying the pipeline for real: jest's RN preset cannot reach the network, so
+  bundle a runner with esbuild (`#/` alias plugin + stub for `react-native` /
+  `expo-*`) and run it with node — that exercises the real `@atproto/lex` client.
+- APK installs: `versionCode` comes from `app.config.js` (`expo prebuild`
+  rewrites `android/`, which is untracked). Android refuses to install a lower
+  `versionCode` over the installed app, so CI sets `PHONEX_VERSION_CODE` from
+  `github.run_number`; keep it increasing or the user silently stays on the old
+  build.

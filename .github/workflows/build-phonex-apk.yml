@@ -44,6 +44,10 @@ jobs:
         run: pnpm intl:compile
 
       - name: Generate native Android project
+        env:
+          # أندرويد يرفض تركيب versionCode أخفض من المثبّتة، فكل بناء يأخذ رقمًا
+          # أكبر من سابقه ومن أي نسخة موزّعة سابقًا.
+          PHONEX_VERSION_CODE: ${{ 1000 + github.run_number }}
         run: npx expo prebuild --platform android --no-install
 
       - name: Cache Gradle
