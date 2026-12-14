@@ -756,3 +756,23 @@ Never upload to Google Play without explicit approval. Never modify
   `versionCode` over the installed app, so CI sets `PHONEX_VERSION_CODE` from
   `github.run_number`; keep it increasing or the user silently stays on the old
   build.
+
+## Web/desktop target (started 2026-12-14)
+
+Preview is built with `npx expo export --platform web` (needs `dist/static/`
+mirroring `dist/_expo` + `dist/assets`, because the bundle requests
+`/static/...`) and served by any static server with SPA fallback; the live
+preview runs on port 12000 (`work-1` host). `pnpm` is absent in the sandbox —
+call `npx expo` directly.
+
+Responsive contract: `src/features/phonex/layout.ts` (`usePxLayout`) owns
+breakpoints and card widths. Brand grids go 3 → 6 columns, compat results 1 → 3,
+and every wide list is centred at `PX_MAX_CONTENT` (1480) so rows never stretch.
+New PhoneX screens must take widths from that hook, never from
+`useWindowDimensions()` directly.
+
+Security parity for web (must hold before the exe ships): subscription checks
+stay server-side in `story-api` (never trust the client), the session JWT must
+not be written to `localStorage` unencrypted without review, worker endpoints
+keep their per-DID/IP rate limits, and account transfer stays blocked by the
+server-side DID binding.

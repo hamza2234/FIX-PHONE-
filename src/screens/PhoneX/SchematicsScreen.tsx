@@ -7,7 +7,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
@@ -23,6 +22,7 @@ import {
   type SchemBrand,
 } from '#/features/phonex/api'
 import {BrandLogo} from '#/features/phonex/BrandLogo'
+import {PX_MAX_CONTENT, usePxLayout} from '#/features/phonex/layout'
 import {SchematicViewer} from '#/features/phonex/SchematicViewer'
 import {SupportFab} from '#/features/phonex/SupportFab'
 import {accentColor, palette, PX} from '#/features/phonex/theme'
@@ -113,8 +113,7 @@ export function SchematicsScreen({
 }) {
   const scheme = useTheme().name
   const c = palette(scheme)
-  const {width} = useWindowDimensions()
-  const cardW = (width - 28 - 24) / 3
+  const {desktop, brandCols, cardW} = usePxLayout()
 
   const insets = useSafeAreaInsets()
   const [brands, setBrands] = useState<SchemBrand[]>(() => peekSchemBrands())
@@ -355,7 +354,7 @@ export function SchematicsScreen({
           <FlatList
             data={items}
             keyExtractor={it => ('id' in it ? it.id : it.name)}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, desktop && styles.gridWide]}
             ListEmptyComponent={
               <Text style={[styles.empty, {color: c.dim}]}>لا توجد نتائج.</Text>
             }
@@ -509,10 +508,11 @@ export function SchematicsScreen({
         </View>
       ) : (
         <FlatList
+          key={`brands-${brandCols}`}
           data={visible}
           keyExtractor={b => b.key}
-          numColumns={3}
-          contentContainerStyle={styles.grid}
+          numColumns={brandCols}
+          contentContainerStyle={[styles.grid, desktop && styles.gridWide]}
           columnWrapperStyle={{gap: 12}}
           renderItem={({item}) => (
             <Pressable
@@ -565,6 +565,7 @@ const styles = StyleSheet.create({
   searchInput: {flex: 1, paddingVertical: 12, fontSize: 14},
   searchBtn: {borderRadius: PX.r.sm, paddingHorizontal: 16, paddingVertical: 9},
   searchBtnText: {color: '#fff', fontWeight: '800', fontSize: 12.5},
+  gridWide: {alignSelf: 'center', width: '100%', maxWidth: PX_MAX_CONTENT},
   grid: {padding: 14, paddingBottom: 30, gap: 12},
   brandCard: {
     borderRadius: PX.r.lg,

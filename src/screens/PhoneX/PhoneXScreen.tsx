@@ -12,6 +12,7 @@ import {useFocusEffect, useRoute} from '@react-navigation/native'
 import {useShellLayout} from '#/state/shell/shell-layout'
 import {useTheme} from '#/alf'
 import {useAppTheme} from '#/features/phonex/appTheme'
+import {PX_MAX_CONTENT, usePxLayout} from '#/features/phonex/layout'
 import {phoneXText} from '#/features/phonex/i18n'
 import {SubscriptionIcon} from '#/features/phonex/SubscriptionIcon'
 import {accentColor, palette, PX} from '#/features/phonex/theme'
@@ -40,6 +41,7 @@ export function PhoneXScreen() {
   const [tab, setTab] = useState<Tab>(paramTab === 'schem' ? 'schem' : 'compat')
   // داخل شركة: نُخفي شريط فون إكس العلوي ومبدّل الشاشتين كي تتسع النتائج.
   const [inDetail, setInDetail] = useState(false)
+  const {desktop} = usePxLayout()
   const {theme} = useAppTheme()
   const themed = theme.id !== 'default'
   const accent = themed ? theme.accent : accentColor()
@@ -59,7 +61,7 @@ export function PhoneXScreen() {
   return (
     <View style={[styles.root, {backgroundColor: c.bg}]}>
       {!inDetail ? (
-        <View style={styles.header}>
+        <View style={[styles.header, desktop && styles.headerWide]}>
           <View style={styles.headerText}>
             <Text
               style={[styles.brand, {color: themed ? theme.accent : c.text}]}>
@@ -72,7 +74,12 @@ export function PhoneXScreen() {
       ) : null}
 
       {!inDetail ? (
-        <View style={[styles.segment, {backgroundColor: c.surface2}]}>
+        <View
+          style={[
+            styles.segment,
+            {backgroundColor: c.surface2},
+            desktop && styles.segmentWide,
+          ]}>
           {(['compat', 'schem'] as Tab[]).map(t => {
             const isActive = tab === t
             return (
@@ -205,6 +212,8 @@ function Center({color, text}: {color: string; text: string}) {
 }
 
 const styles = StyleSheet.create({
+  headerWide: {alignSelf: 'center', width: '100%', maxWidth: PX_MAX_CONTENT},
+  segmentWide: {alignSelf: 'center', maxWidth: 520, width: '100%'},
   root: {flex: 1},
   header: {
     flexDirection: 'row',

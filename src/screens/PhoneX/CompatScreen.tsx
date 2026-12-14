@@ -8,13 +8,13 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 
 import {useTheme} from '#/alf'
 import {AnnouncementsBanner} from '#/features/phonex/AnnouncementsBanner'
+import {PX_MAX_CONTENT, usePxLayout} from '#/features/phonex/layout'
 import {
   ApiError,
   type Brand,
@@ -91,8 +91,7 @@ export function CompatScreen({
   const scheme = useTheme().name
   const c = palette(scheme)
   const insets = useSafeAreaInsets()
-  const {width} = useWindowDimensions()
-  const cardW = (width - 28 - 24) / 3
+  const {desktop, brandCols, resultCols, cardW} = usePxLayout()
 
   const [brands, setBrands] = useState<Brand[]>(() => peekBrands())
   const [filter, setFilter] = useState('')
@@ -632,9 +631,12 @@ export function CompatScreen({
           />
         ) : (
           <FlatList
+            key={`results-${resultCols}`}
             data={shown}
             keyExtractor={r => r.id}
-            contentContainerStyle={styles.list}
+            numColumns={resultCols}
+            columnWrapperStyle={resultCols > 1 ? styles.resultRow : undefined}
+            contentContainerStyle={[styles.list, desktop && styles.gridWide]}
             ListHeaderComponent={
               <Text style={[styles.count, {color: c.dim}]}>
                 {isOwner
@@ -646,6 +648,7 @@ export function CompatScreen({
               <ResultCard
                 item={item}
                 c={c}
+                fill={resultCols > 1}
                 query={query}
                 owner={
                   isOwner
@@ -750,10 +753,11 @@ export function CompatScreen({
         </View>
       ) : (
         <FlatList
+          key={`brands-${brandCols}`}
           data={visible}
           keyExtractor={b => b.id}
-          numColumns={3}
-          contentContainerStyle={styles.grid}
+          numColumns={brandCols}
+          contentContainerStyle={[styles.grid, desktop && styles.gridWide]}
           columnWrapperStyle={{gap: 12}}
           ListHeaderComponent={<AnnouncementsBanner />}
           renderItem={({item}) => (
@@ -845,17 +849,21 @@ function ResultCard({
   c,
   query,
   owner,
+  fill,
 }: {
   item: CompatResult
   c: ReturnType<typeof palette>
   query: string
   owner?: OwnerActions
+  /** داخل شبكة الحاسوب: تتقاسم البطاقات عرض الصف. */
+  fill?: boolean
 }) {
   const meta = typeMeta(item.type)
   return (
     <View
       style={[
         styles.resultCard,
+        fill && styles.resultCardFill,
         {
           backgroundColor: c.surface,
           borderColor: c.surface2,
@@ -1053,6 +1061,9 @@ const styles = StyleSheet.create({
   },
   typeLabel: {fontSize: 11.5, lineHeight: 15, fontWeight: '800'},
   list: {padding: 14, gap: 10, paddingBottom: 30},
+  resultRow: {gap: 10},
+  resultCardFill: {flex: 1},
+  gridWide: {alignSelf: 'center', width: '100%', maxWidth: PX_MAX_CONTENT},
   ownerBar: {
     flexDirection: 'row',
     alignItems: 'center',
