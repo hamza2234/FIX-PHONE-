@@ -30,7 +30,8 @@ export const LoggedOutLayout = ({
     borderLeftWidth: 1,
   })
 
-  if (IS_NATIVE || isMobile) {
+  // على الويب نعرض نفس تجربة الهاتف: عمود واحد مركزي بدل التقسيم الجانبي.
+  if (IS_NATIVE || isMobile || IS_WEB) {
     const content = (
       <BreakpointWidthContext
         value={IS_NATIVE ? Math.min(width, CENTER_COLUMN_WIDTH) : undefined}>
@@ -38,11 +39,12 @@ export const LoggedOutLayout = ({
           style={[
             scrollable && a.flex_1,
             a.pt_lg,
-            IS_NATIVE && [
+            (IS_NATIVE || IS_WEB) && [
               a.w_full,
               a.self_center,
               {maxWidth: CENTER_COLUMN_WIDTH},
             ],
+            IS_WEB && a.my_auto,
           ]}>
           {children}
         </View>
@@ -55,7 +57,7 @@ export const LoggedOutLayout = ({
           style={a.flex_1}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="none"
-          contentContainerStyle={[a.flex_grow]}>
+          contentContainerStyle={[a.flex_grow, IS_WEB && a.justify_center]}>
           {content}
         </ScrollView>
       )

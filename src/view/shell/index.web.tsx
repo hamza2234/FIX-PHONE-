@@ -36,6 +36,7 @@ import {NoAccessScreen} from '#/ageAssurance/components/NoAccessScreen'
 import {RedirectOverlay} from '#/ageAssurance/components/RedirectOverlay'
 import {PassiveAnalytics} from '#/analytics/PassiveAnalytics'
 import {SubscriptionCelebration} from '#/features/phonex/SubscriptionCelebration'
+import {WebAuthGate} from '#/features/phonex/WebAuthGate'
 import {TrialWelcome} from '#/features/phonex/TrialWelcome'
 import {VersionGate} from '#/features/phonex/VersionGate'
 import {VerifyEmailGate} from '#/features/phonex/VerifyEmailGate'
@@ -69,6 +70,7 @@ function ShellInner() {
       <ErrorBoundary>
         <FlatNavigator layout={drawerLayout} />
       </ErrorBoundary>
+      <WebAuthGate />
       <Composer />
       <MutedWordsDialog />
       <SigninDialog />

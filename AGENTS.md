@@ -776,3 +776,10 @@ stay server-side in `story-api` (never trust the client), the session JWT must
 not be written to `localStorage` unencrypted without review, worker endpoints
 keep their per-DID/IP rate limits, and account transfer stays blocked by the
 server-side DID binding.
+
+## Web/desktop auth entry (PhoneX)
+
+- The web app **never opens the feed** for logged-out users: `src/features/phonex/WebAuthGate.tsx` renders a full-screen brand card (app icon + "تسجيل الدخول" / "إنشاء حساب جديد") over the shell until `hasSession` or `showLoggedOut` is true. It is mounted from `src/view/shell/index.web.tsx`.
+- Gate buttons call `useLoggedOutViewControls().requestSwitchToAccount({requestedAccount: 'none' | 'new'})`, i.e. the real app login/signup screens (no separate route names exist).
+- `src/view/com/util/layouts/LoggedOutLayout.tsx` uses the single-column (phone) branch on web so login/signup render as a centered card instead of the desktop split view.
+- Splash: `public/index.html` `#splash` and `src/Splash.web.tsx` show `public/phonex-icon.png` (copy of `assets/favicon.png`). No butterfly SVG.
