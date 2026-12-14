@@ -649,6 +649,25 @@ Release pipeline (no EAS account needed):
 Never upload to Google Play without explicit approval. Never modify
 `/workspace/phonex-original`.
 
+### Play release (AAB) — verified Dec 2026
+
+1. Raise the `versionCode` fallback in `app.config.js` (it is the AAB's only
+   source of truth; `build-phonex-aab.yml` sets no `PHONEX_VERSION_CODE`).
+   Production was at 67, then 1059 after this release — always read the live
+   value first:
+   `python3 -c "import sys;sys.path.insert(0,'tools/play');import play_upload as p;sa=p.load_sa('/tmp/play-sa.json');t=p.access_token(sa);e=p.api(t,'POST','/applications/com.xapphamza.phonex/edits',body={});print(p.api(t,'GET',f\"/applications/com.xapphamza.phonex/edits/{e['id']}/tracks\"));p.api(t,'DELETE',f\"/applications/com.xapphamza.phonex/edits/{e['id']}\")"`
+2. `gh workflow run build-phonex-aab.yml --ref phonex-isolated`, then
+   `gh run download <id> -n PhoneX-AAB-unsigned`.
+3. The artifact is **debug-signed**: drop `META-INF/ANDROIDD.SF`,
+   `META-INF/ANDROIDD.RSA` and `META-INF/MANIFEST.MF`, repack, then
+   `jarsigner -keystore /workspace/keys/upload.jks -storepass … -keypass …    -sigalg SHA256withRSA -digestalg SHA-256 signed.aab upload`
+   (alias `upload`, passphrase `PhoneX-Upload-2026`). The signer must be
+   SHA1 `70:E3:94:17:60:69:8B:54:CF:3D:1F:8C:62:82:09:C3:09:61:CF:F8`;
+   `keystore/PhoneX-keep.zip.enc` also holds it but the archive passphrase is
+   not the keystore one.
+4. `X_PLAY_SA_JSON=/tmp/play-sa.json python3 tools/play/play_upload.py    --aab signed.aab --track production --status completed --notes "…"`
+   (`--dry-run` only authenticates).
+
 ## story-api contract facts (verified in `story-api/src/index.ts`)
 
 - `GET /v1/compat?q=&brand=&type=&bulk=1&limit=&offset=` — returns `limit` rows
