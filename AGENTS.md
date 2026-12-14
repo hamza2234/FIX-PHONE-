@@ -651,13 +651,23 @@ Never upload to Google Play without explicit approval. Never modify
 
 ## story-api contract facts (verified in `story-api/src/index.ts`)
 
-- `GET /v1/compat?q=&brand=&type=` — **caps results at 100 rows** (`rows.slice(0, 100)`)
-  and scores only model names server-side. Fetching an empty-`q` "pool" therefore
-  hides every record after row 100 → search looked broken. Always search on the
-  server with the typed query (≥2 chars) and merge with the cached pool.
-- Every `/v1/compat` call **consumes `compat_searches` daily quota** and is
-  rate-limited to 20/min per DID → debounce (350 ms) and cache by
-  `brand|type|query`.
+- `GET /v1/compat?q=&brand=&type=&bulk=1&limit=&offset=` — returns `limit` rows
+  from `offset` (default 100, max 2000 with `bulk=1`), echoes `limit`/`offset`
+  and `total`. Without `bulk`, models are capped at 12 per row; with it, 40.
+  A server that does not echo `limit` is pre-Dec-2026: it ignores
+  `limit`/`offset` and caps at 100 rows — `prefetchCompat` detects that and the
+  screen falls back to per-keystroke server search.
+- `bulk=1` counts as **one** `compat_searches` unit per (did, brand, type) per
+  hour (KV key `compatbulk:*`, TTL 1h); non-bulk calls count every time.
+  Rate limits: 20/min per DID (60 for bulk), 40/min per IP (120 for bulk).
+- The compat screen never renders rows before the user types: the downloaded
+  pool is search material, not a list. `src/features/phonex/compat-cache.ts`
+  keeps it in AsyncStorage (`phonex_compat_v1_<did>:<brand>:<type>`, TTL 7 days)
+  and `clearCompatCache()` wipes it when the subscription is inactive or the
+  user logs out.
+- Worker deploys: `.github/workflows/deploy-story-api.yml` runs
+  `wrangler deploy` on pushes touching `story-api/**` when the repo secret
+  `CLOUDFLARE_API_TOKEN` exists (it skips with a notice otherwise).
 - `GET /v1/schematics` requires `q` (≥2) or `brand`; `limit` ≤ 1000 + `offset`.
   Use `listAllSchematics` (paginates) so no brand is truncated.
 - Brand identity colour is `#FF7A18` (`BRAND_ORANGE` in `src/view/icons/Logo.tsx`),
