@@ -16,6 +16,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {useTheme} from '#/alf'
 import {AnnouncementsBanner} from '#/features/phonex/AnnouncementsBanner'
 import {
+  ApiError,
   type Brand,
   type CompatResult,
   hydrateBrands,
@@ -174,6 +175,12 @@ export function CompatScreen({
         }
       } catch (e: unknown) {
         if (token !== poolToken.current) return
+        // رفض الخادم يعني اشتراكًا منتهيًا أو توافقات مقفلة: لا نُبقي نسخة محلية.
+        if (e instanceof ApiError && e.status === 403) {
+          setPool([])
+          setPoolTotal(0)
+          void clearCompatCache()
+        }
         setNote(e instanceof Error ? e.message : 'تعذّر تحميل التوافقات')
       } finally {
         if (token === poolToken.current) setPoolLoading(false)
@@ -224,7 +231,7 @@ export function CompatScreen({
     const q = query.trim()
     const file = selected?.file?.replace(/\.json$/i, '') ?? ''
     const complete = pool.length > 0 && pool.length >= poolTotal
-    if (!type || !file || q.length < 2 || complete) {
+    if (!type || !file || !q || complete) {
       setRemote([])
       setRemoteSearching(false)
       return
