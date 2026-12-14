@@ -367,6 +367,83 @@ export async function searchCompat(
   return {total: d.total || 0, results: d.results || []}
 }
 
+/** حجم الدفعة في التنزيل المسبق: صفوف الشركة/النوع كلها في طلب أو طلبين. */
+const COMPAT_PAGE = 2000
+const COMPAT_PAGES_MAX = 5
+const COMPAT_TIMEOUT_MS = 15_000
+
+/**
+ * ينزّل كل صفوف شركة ونوع إلى الجهاز كي يكون البحث محليًا وفوريًا. الخادم
+ * يحسب الدفعات بحثًا واحدًا في الساعة، فلا تستهلك حصة اليوم.
+ */
+export interface CompatPrefetch {
+  total: number
+  results: CompatResult[]
+  /** الخادم يدعم التنزيل المسبق؛ وإلا يبقى البحث المباشر هو المسار. */
+  bulk: boolean
+}
+
+export async function prefetchCompat(
+  did: string,
+  accessJwt: string,
+  brand: string,
+  type: string,
+): Promise<CompatPrefetch> {
+  const all: CompatResult[] = []
+  const seen = new Set<string>()
+  let total = 0
+  for (let page = 0; page < COMPAT_PAGES_MAX; page++) {
+    const params = new URLSearchParams({
+      brand,
+      type,
+      bulk: '1',
+      limit: String(COMPAT_PAGE),
+      offset: String(all.length),
+    })
+    const d = await withDeadline(
+      req<{
+        total: number
+        results: CompatResult[]
+        limit?: number
+      }>(`/v1/compat?${params.toString()}`, {
+        headers: authHeaders(did, accessJwt),
+      }),
+      COMPAT_TIMEOUT_MS,
+    )
+    total = d.total || 0
+    // خادم قديم يتجاهل limit/offset: لا نكرّر أول 100 صف، نرجع للبحث المباشر.
+    if (typeof d.limit !== 'number') return {total, results: [], bulk: false}
+    let added = 0
+    for (const row of d.results || []) {
+      if (seen.has(row.id)) continue
+      seen.add(row.id)
+      all.push(row)
+      added++
+    }
+    if (added === 0 || all.length >= total) break
+  }
+  return {total, results: all, bulk: true}
+}
+
+function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new ApiError('انتهت مهلة التحميل', 0)),
+      ms,
+    )
+    promise.then(
+      v => {
+        clearTimeout(timer)
+        resolve(v)
+      },
+      e => {
+        clearTimeout(timer)
+        reject(e instanceof Error ? e : new ApiError(String(e), 0))
+      },
+    )
+  })
+}
+
 export async function getFileToken(
   did: string,
   accessJwt: string,

@@ -1491,21 +1491,47 @@ async function handle(req: Request, env: Env): Promise<Response> {
       throw new HttpError(403, 'تم حظر حسابك من هذه الشاشة')
     if (settings.compatLocked)
       throw new HttpError(403, 'التوافقات مقفلة من المالك')
-    await rateLimit(env, `compat:${did}`, 20, 60)
-    await rateLimit(env, `ipc:${ip}`, 40, 60)
-    await guardHourly(env, did, ip, 'compat')
-    await consumeQuota(
-      env,
-      did,
-      'compat_searches',
-      settings.compatPerDay,
-      HARD_COMPAT_DAY,
-      settings.ownerDids.includes(did),
-    )
-
     const q = (url.searchParams.get('q') || '').trim()
     const brand = (url.searchParams.get('brand') || '').trim()
     const type = (url.searchParams.get('type') || '').trim().toUpperCase()
+    /*
+     * التنزيل المسبق يقرأ كل صفوف شركة/نوع على دفعات. يُحسب بحثًا واحدًا في
+     * الساعة لكل (مستخدم، شركة، نوع) كي لا تستهلك الدفعات حصة اليوم.
+     */
+    const bulk = url.searchParams.get('bulk') === '1' && !!brand && !!type
+    const limit = Math.min(
+      bulk ? 2000 : 100,
+      Math.max(1, Number(url.searchParams.get('limit') || (bulk ? 2000 : 100))),
+    )
+    const offset = Math.max(0, Number(url.searchParams.get('offset') || 0))
+
+    await rateLimit(env, `compat:${did}`, bulk ? 60 : 20, 60)
+    await rateLimit(env, `ipc:${ip}`, bulk ? 120 : 40, 60)
+    await guardHourly(env, did, ip, 'compat')
+    if (bulk) {
+      const bulkKey = `compatbulk:${did}:${brand}:${type}`
+      const seen = await env.STORY_QUOTA.get(bulkKey)
+      if (!seen) {
+        await consumeQuota(
+          env,
+          did,
+          'compat_searches',
+          settings.compatPerDay,
+          HARD_COMPAT_DAY,
+          settings.ownerDids.includes(did),
+        )
+        await env.STORY_QUOTA.put(bulkKey, '1', {expirationTtl: 3600})
+      }
+    } else {
+      await consumeQuota(
+        env,
+        did,
+        'compat_searches',
+        settings.compatPerDay,
+        HARD_COMPAT_DAY,
+        settings.ownerDids.includes(did),
+      )
+    }
 
     const {results} = await env.STORY_DB.prepare(
       'SELECT id,brand,brand_file,component_type,models,sub FROM story_compat WHERE 1=1' +
@@ -1545,14 +1571,21 @@ async function handle(req: Request, env: Env): Promise<Response> {
       : rows
     if (q) filtered = scoreCompatRows(filtered, q)
 
-    const out = filtered.slice(0, 100).map(r => ({
+    const out = filtered.slice(offset, offset + limit).map(r => ({
       id: String(r.id),
       brand: r.brand,
       type: r.component_type,
       sub: r.sub || '',
-      models: visibleModels(parseModels(r.models)).slice(0, 12),
+      models: visibleModels(parseModels(r.models)).slice(0, bulk ? 40 : 12),
     }))
-    return json({ok: true, total: filtered.length, query: q, results: out})
+    return json({
+      ok: true,
+      total: filtered.length,
+      offset,
+      limit,
+      query: q,
+      results: out,
+    })
   }
 
   if (path === '/v1/schem-brands') {

@@ -26,16 +26,24 @@ import {
   ownerCompatPatch,
   type OwnerCompatRecord,
   peekBrands,
+  prefetchCompat,
   searchCompat,
 } from '#/features/phonex/api'
 import {BrandLogo} from '#/features/phonex/BrandLogo'
+import {
+  clearCompatCache,
+  loadCompatCache,
+  peekCompatCache,
+  saveCompatCache,
+} from '#/features/phonex/compat-cache'
 import {
   mergeModels,
   modelLines,
   removeModel,
   splitModelLines,
 } from '#/features/phonex/compat-edit'
-import {highlightParts, smartScore} from '#/features/phonex/search'
+import {searchCompatPool} from '#/features/phonex/compat-search'
+import {highlightParts} from '#/features/phonex/search'
 import {SupportFab} from '#/features/phonex/SupportFab'
 import {TablerIcon} from '#/features/phonex/TablerIcons'
 import {accentColor, palette, PX} from '#/features/phonex/theme'
@@ -93,16 +101,18 @@ export function CompatScreen({
   const [selected, setSelected] = useState<Brand | null>(null)
   const [type, setType] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  /*
+   * كل صفوف الشركة/النوع تُنزَّل إلى الجهاز مرة واحدة وتُخزَّن محليًا، فالبحث
+   * يقع على الذاكرة فورًا مع كل حرف بلا انتظار الشبكة.
+   */
   const [pool, setPool] = useState<CompatResult[]>([])
-  const poolRef = useRef<Map<string, CompatResult[]>>(new Map())
-  // نتائج البحث من الخادم: يبحث في كل سجلات الشركة لا في أول 100 صف فقط.
+  const [poolTotal, setPoolTotal] = useState(0)
+  const [poolLoading, setPoolLoading] = useState(false)
+  /** احتياطي فقط إذا فشل التنزيل المسبق: بحث مباشر على الخادم. */
   const [remote, setRemote] = useState<CompatResult[]>([])
-  const [remoteTotal, setRemoteTotal] = useState(0)
-  const remoteRef = useRef<
-    Map<string, {results: CompatResult[]; total: number}>
-  >(new Map())
-  const [searching, setSearching] = useState(false)
+  const [remoteSearching, setRemoteSearching] = useState(false)
   const [note, setNote] = useState<string | null>(null)
+  const poolToken = useRef(0)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -133,45 +143,56 @@ export function CompatScreen({
     )
   }, [brands, filter])
 
+  /*
+   * التنزيل المسبق: تُقرأ نسخة الجهاز فورًا (إن وُجدت) ثم يُحدَّث الصفّ كله من
+   * الخادم في الخلفية. البحث بعد ذلك محلي بالكامل.
+   */
+  const loadPool = useCallback(
+    async (brandFile: string, t: string) => {
+      const token = ++poolToken.current
+      const hot = peekCompatCache(did, brandFile, t)
+      if (hot) {
+        setPool(hot)
+        setPoolTotal(hot.length)
+      }
+      setPoolLoading(!hot)
+      setNote(null)
+      try {
+        const stored = hot ?? (await loadCompatCache(did, brandFile, t))
+        if (token !== poolToken.current) return
+        if (stored) {
+          setPool(stored)
+          setPoolTotal(stored.length)
+          setPoolLoading(false)
+        }
+        const r = await prefetchCompat(did, accessJwt, brandFile, t)
+        if (token !== poolToken.current) return
+        if (r.bulk) {
+          setPool(r.results)
+          setPoolTotal(r.total)
+          void saveCompatCache(did, brandFile, t, r.results)
+        }
+      } catch (e: unknown) {
+        if (token !== poolToken.current) return
+        setNote(e instanceof Error ? e.message : 'تعذّر تحميل التوافقات')
+      } finally {
+        if (token === poolToken.current) setPoolLoading(false)
+      }
+    },
+    [did, accessJwt],
+  )
+
   const openBrand = (b: Brand) => {
     setSelected(b)
     setType('SCREEN')
     setQuery('')
     setPool([])
+    setPoolTotal(0)
+    setRemote([])
     setOwnerRecords([])
     setNote(null)
+    void loadPool(b.file.replace(/\.json$/i, ''), 'SCREEN')
   }
-
-  const ensurePool = useCallback(
-    async (t: string) => {
-      if (!selected) return
-      const key = `${selected.file}|${t}`
-      const cached = poolRef.current.get(key)
-      if (cached) {
-        setPool(cached)
-        return
-      }
-      setSearching(true)
-      setNote(null)
-      try {
-        const r = await searchCompat(
-          did,
-          accessJwt,
-          '',
-          selected.file.replace(/\.json$/i, ''),
-          t,
-        )
-        poolRef.current.set(key, r.results)
-        setPool(r.results)
-      } catch (e: unknown) {
-        setNote(e instanceof Error ? e.message : 'تعذّر البحث')
-        setPool([])
-      } finally {
-        setSearching(false)
-      }
-    },
-    [did, accessJwt, selected],
-  )
 
   useEffect(() => {
     onDetailChange?.(!!selected)
@@ -181,16 +202,14 @@ export function CompatScreen({
     return () => onDetailChange?.(false)
   }, [onDetailChange])
 
-  useEffect(() => {
-    if (selected && !type) void ensurePool('SCREEN')
-  }, [selected, type, ensurePool])
-
   const selectType = (t: string) => {
     if (type === t) return
     setType(t)
     setQuery('')
     setPool([])
-    void ensurePool(t)
+    setPoolTotal(0)
+    setRemote([])
+    void loadPool(selected?.file?.replace(/\.json$/i, '') ?? '', t)
   }
 
   const onChangeQuery = (v: string) => {
@@ -198,77 +217,58 @@ export function CompatScreen({
   }
 
   /*
-   * البحث على الخادم عند الكتابة (كما في فون إكس الأصلي). الاعتماد على صف
-   * «البركة» المحمَّل بالاستعلام الفارغ كان يخفي كل سجل بعد أول 100، فيبدو
-   * البحث بلا نتائج مع أن السجل موجود.
+   * احتياطي: إذا فشل التنزيل المسبق (شبكة أو حصة) ولم يبق صفّ محلي، نبحث على
+   * الخادم مباشرة كي لا تبقى الشاشة فارغة.
    */
   useEffect(() => {
     const q = query.trim()
     const file = selected?.file?.replace(/\.json$/i, '') ?? ''
-    if (!type || !file || q.length < 2) {
+    const complete = pool.length > 0 && pool.length >= poolTotal
+    if (!type || !file || q.length < 2 || complete) {
       setRemote([])
-      setRemoteTotal(0)
-      return
-    }
-    const key = `${file}|${type}|${q}`
-    const cached = remoteRef.current.get(key)
-    if (cached) {
-      setRemote(cached.results)
-      setRemoteTotal(cached.total)
+      setRemoteSearching(false)
       return
     }
     let alive = true
     const timer = setTimeout(() => {
       if (!alive) return
-      setSearching(true)
+      setRemoteSearching(true)
       searchCompat(did, accessJwt, q, file, type)
         .then(r => {
           if (!alive) return
-          remoteRef.current.set(key, r)
           setRemote(r.results)
-          setRemoteTotal(r.total)
           setNote(null)
         })
         .catch((e: unknown) => {
           if (!alive) return
           setRemote([])
-          setRemoteTotal(0)
           setNote(e instanceof Error ? e.message : 'تعذّر البحث')
         })
         .finally(() => {
-          if (alive) setSearching(false)
+          if (alive) setRemoteSearching(false)
         })
-    }, 350)
+    }, 300)
     return () => {
       alive = false
       clearTimeout(timer)
     }
-  }, [query, type, selected, did, accessJwt])
+  }, [query, type, selected, did, accessJwt, pool.length, poolTotal])
 
-  const results = useMemo(() => {
-    const q = query.trim()
-    if (!type || !q) return []
-    // دمج نتائج الخادم مع المخزَّن محليًا: الخادم يطابق الموديلات فقط،
-    // فالبحث المحلي يضيف تطابق النوع الفرعي واسم الشركة.
-    const byId = new Map<string, CompatResult>()
-    for (const r of remote) byId.set(r.id, r)
-    for (const r of pool) if (!byId.has(r.id)) byId.set(r.id, r)
-    const base = remote.length || pool.length ? [...byId.values()] : []
-    const scored: Array<[number, CompatResult]> = []
-    for (const r of base) {
-      let best = 99
-      for (const m of r.models) {
-        const sc = smartScore(m, q)
-        if (sc < best) best = sc
-        if (best === 0) break
-      }
-      if (r.sub) best = Math.min(best, smartScore(r.sub, q))
-      best = Math.min(best, smartScore(r.brand, q))
-      if (best < 99) scored.push([best, r])
-    }
-    scored.sort((a, b) => a[0] - b[0])
-    return scored.map(x => x[1])
-  }, [pool, remote, query, type])
+  /*
+   * لا نتائج قبل الكتابة إطلاقًا: الصفّ المحمَّل كله ليس عرضًا، بل مادة بحث.
+   * حرف واحد يكفي لأن التطابق محلي وفوري.
+   */
+  const merged = useMemo(() => {
+    if (!remote.length) return pool
+    const byId = new Map(pool.map(r => [r.id, r]))
+    for (const r of remote) if (!byId.has(r.id)) byId.set(r.id, r)
+    return [...byId.values()]
+  }, [pool, remote])
+
+  const results = useMemo(
+    () => (type ? searchCompatPool(merged, query) : []),
+    [merged, query, type],
+  )
 
   /*
    * وضع المالك: نفس الشاشة ونفس البحث، لكن السجلات تأتي من مسار المالك
@@ -353,23 +353,9 @@ export function CompatScreen({
   }, [reloadOwner, ownerTick])
 
   const shown = useMemo(() => {
+    // وضع المالك أيضًا لا يعرض شيئًا قبل البحث: الصفوف مادة بحث لا قائمة.
     if (!isOwner) return results
-    const q = query.trim()
-    if (!q) return ownerRecords
-    const scored: Array<[number, CompatResult]> = []
-    for (const r of ownerRecords) {
-      let best = 99
-      for (const m of r.models) {
-        const sc = smartScore(m, q)
-        if (sc < best) best = sc
-        if (best === 0) break
-      }
-      if (r.sub) best = Math.min(best, smartScore(r.sub, q))
-      best = Math.min(best, smartScore(r.brand, q))
-      if (best < 99) scored.push([best, r])
-    }
-    scored.sort((a, b) => a[0] - b[0])
-    return scored.map(x => x[1])
+    return searchCompatPool(ownerRecords, query)
   }, [isOwner, results, ownerRecords, query])
 
   const applyPatched = useCallback(
@@ -386,12 +372,11 @@ export function CompatScreen({
   )
 
   const afterWrite = useCallback(() => {
-    // نُبطل ذاكرة البحث العادي كي يرى المستخدم التغيير في أول بحث تالٍ.
-    poolRef.current.clear()
-    remoteRef.current.clear()
+    // التعديل يغيّر الصفّ المحلي، فنُسقط النسخة المخزَّنة ونعيد التحميل.
     setRemote([])
-    setRemoteTotal(0)
-  }, [])
+    void clearCompatCache()
+    if (brandFile && type) void loadPool(brandFile, type)
+  }, [brandFile, type, loadPool])
 
   const saveRowDraft = async (v: {
     models: string[]
@@ -623,7 +608,7 @@ export function CompatScreen({
             color={c.dim}
             text="اختر نوع القطعة أولًا — شاشات أو بطاريات أو زجاج"
           />
-        ) : searching ? (
+        ) : poolLoading || remoteSearching ? (
           <View style={styles.center}>
             <ActivityIndicator color={accentColor()} />
           </View>
@@ -631,13 +616,11 @@ export function CompatScreen({
           <Center
             color={c.dim}
             text={
-              isOwner
-                ? query.trim()
-                  ? `لا توجد توافقات مطابقة في ${meta?.label}`
-                  : `لا توجد صفوف في ${meta?.label} — أضف صفًّا من الأعلى`
-                : query.trim().length < 2
-                  ? `اكتب حرفين على الأقل للبحث داخل ${meta?.label}`
-                  : `لا توجد توافقات مطابقة في ${meta?.label}`
+              !query.trim()
+                ? isOwner
+                  ? `اكتب اسم الموديل للبحث داخل ${meta?.label} — الصفوف لا تُعرض كلها`
+                  : `اكتب اسم الموديل للبحث داخل ${meta?.label}`
+                : `لا توجد توافقات مطابقة في ${meta?.label}`
             }
           />
         ) : (
@@ -649,9 +632,7 @@ export function CompatScreen({
               <Text style={[styles.count, {color: c.dim}]}>
                 {isOwner
                   ? `${shown.length} صفّ في ${meta?.label}`
-                  : remoteTotal > shown.length
-                    ? `عرض ${shown.length} من ${remoteTotal} نتيجة في ${meta?.label}`
-                    : `${shown.length} نتيجة في ${meta?.label}`}
+                  : `${shown.length} نتيجة في ${meta?.label}`}
               </Text>
             }
             renderItem={({item}) => (

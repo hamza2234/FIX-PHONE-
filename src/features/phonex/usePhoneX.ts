@@ -1,18 +1,18 @@
-import AsyncStorage from '@react-native-async-storage/async-storage'
-import {useEffect, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {Platform} from 'react-native'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import {useQuery} from '@tanstack/react-query'
 
 import {useSession} from '#/state/session'
-
 import {
   listBrands,
   listSchemBrands,
   loadInstallId,
   registerInstall,
-  verifySession,
   type SessionInfo,
+  verifySession,
 } from './api'
+import {clearCompatCache} from './compat-cache'
 
 export const PLAY_STORE_URL =
   'https://play.google.com/store/apps/details?id=com.xapphamza.phonex'
@@ -81,7 +81,7 @@ export function usePhoneXSession() {
     blocked: !!query.data?.blocked,
     updateUrl: query.data?.update_url || PLAY_STORE_URL,
     loading: query.isLoading && !query.data,
-    error: query.error ? (query.error as Error).message : null,
+    error: query.error ? query.error.message : null,
     refresh: query.refetch,
   }
 }
@@ -112,6 +112,24 @@ export function usePhoneX() {
     void listBrands(did, session.accessJwt).catch(() => {})
     void listSchemBrands(did, session.accessJwt).catch(() => {})
   }, [active, did, session.accessJwt])
+
+  /*
+   * التوافقات المنزّلة تبقى على الجهاز بعد انتهاء الاشتراك إن لم نمسحها،
+   * فتُمسح لحظة معرفة أن الاشتراك غير نشط أو أن الحساب خرج.
+   */
+  useEffect(() => {
+    if (session.subscription && !session.subscription.active)
+      void clearCompatCache()
+  }, [session.subscription])
+
+  const wasSignedIn = useRef(false)
+  useEffect(() => {
+    if (session.hasSession) wasSignedIn.current = true
+    else if (wasSignedIn.current) {
+      wasSignedIn.current = false
+      void clearCompatCache()
+    }
+  }, [session.hasSession])
 
   return session
 }
