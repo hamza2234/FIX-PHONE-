@@ -145,3 +145,7 @@ docs/superpowers/
 .argent
 .secrets/
 .tmp_theme/
+
+# Python tooling (tools/play)
+__pycache__/
+*.pyc
