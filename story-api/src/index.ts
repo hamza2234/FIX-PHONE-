@@ -1535,7 +1535,8 @@ async function handle(req: Request, env: Env): Promise<Response> {
 
     const {results} = await env.STORY_DB.prepare(
       'SELECT id,brand,brand_file,component_type,models,sub FROM story_compat WHERE 1=1' +
-        (brand ? ' AND (brand_file=? OR brand=?)' : ''),
+        (brand ? ' AND (brand_file=? OR brand=?)' : '') +
+        ' ORDER BY id',
     )
       .bind(...(brand ? [brand, brand] : []))
       .all<CompatRow>()
