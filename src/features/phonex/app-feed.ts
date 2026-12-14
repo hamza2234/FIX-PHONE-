@@ -150,6 +150,29 @@ function dedupe(posts: PostView[]): PostView[] {
   return out
 }
 
+/** مصدر بطيء أو محجوب لا يجوز أن يعلّق الخلاصة كلها. */
+const SOURCE_TIMEOUT_MS = 8000
+
+function settleWithTimeout<T>(
+  promise: Promise<T>,
+  fallback: T,
+  ms = SOURCE_TIMEOUT_MS,
+): Promise<T> {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(fallback), ms)
+    promise.then(
+      value => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      () => {
+        clearTimeout(timer)
+        resolve(fallback)
+      },
+    )
+  })
+}
+
 function newestFirst(posts: PostView[]): PostView[] {
   return posts.sort((a, b) => postTime(b) - postTime(a))
 }
@@ -205,13 +228,18 @@ async function loadAppStage(
   signal?: AbortSignal,
 ): Promise<PostView[]> {
   const [tagged, server, own, community] = await Promise.all([
-    searchAppTag(client, signal).catch(() => []),
-    loadAppUsersFeed(viewerDid, {fresh, signal}).catch(() => []),
-    viewerDid ? loadOwnPosts(client, viewerDid, signal).catch(() => []) : [],
-    loadCommunityPosts(client, signal, {
-      perUser: PER_USER,
-      maxUsers: MAX_USERS,
-    }).catch(() => []),
+    settleWithTimeout(searchAppTag(client, signal), []),
+    settleWithTimeout(loadAppUsersFeed(viewerDid, {fresh, signal}), []),
+    viewerDid
+      ? settleWithTimeout(loadOwnPosts(client, viewerDid, signal), [])
+      : [],
+    settleWithTimeout(
+      loadCommunityPosts(client, signal, {
+        perUser: PER_USER,
+        maxUsers: MAX_USERS,
+      }),
+      [],
+    ),
   ])
   const filtered = dedupe(
     [...tagged, ...server, ...own, ...community].map(realTime),
@@ -231,7 +259,9 @@ async function loadNetworkStage(
 ): Promise<PostView[]> {
   const perTag = Math.max(10, Math.ceil(limit / NETWORK_TAGS.length))
   const settled = await Promise.allSettled(
-    NETWORK_TAGS.map(tag => searchTag(client, tag, perTag, signal)),
+    NETWORK_TAGS.map(tag =>
+      settleWithTimeout(searchTag(client, tag, perTag, signal), []),
+    ),
   )
   const posts: PostView[] = []
   for (const result of settled) {

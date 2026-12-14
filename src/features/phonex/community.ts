@@ -86,6 +86,37 @@ export async function loadCommunityPosts(
 }
 
 /**
+ * خادم Story قد يكون محجوبًا أو بطيئًا؛ الطلب لا ينتظر أكثر من حدّه، فيظهر
+ * محتوى Bluesky المباشر بدل شاشة تحميل لا تنتهي.
+ */
+const COMMUNITY_TIMEOUT_MS = 6000
+
+function withTimeout(
+  signal: AbortSignal | undefined,
+  ms: number,
+): AbortSignal {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), ms)
+  const done = () => {
+    clearTimeout(timer)
+    controller.abort()
+  }
+  if (signal) {
+    if (signal.aborted) controller.abort()
+    else signal.addEventListener('abort', done, {once: true})
+  }
+  controller.signal.addEventListener(
+    'abort',
+    () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', done)
+    },
+    {once: true},
+  )
+  return controller.signal
+}
+
+/**
  * منشورات مستخدمي التطبيق المسجّلين فقط، من خادم Story: الخادم يعرف كل حساب
  * سجّل في التطبيق، فيعيد منشوراتهم مرتبة من الأحدث بلا محتوى عام.
  */
@@ -96,7 +127,7 @@ export async function loadAppUsersFeed(
   const params = new URLSearchParams({fresh: fresh ? '1' : '0'})
   if (viewerDid) params.set('did', viewerDid)
   const res = await fetch(`${BASE}/v1/community/feed?${params.toString()}`, {
-    signal,
+    signal: withTimeout(signal, COMMUNITY_TIMEOUT_MS),
   })
   if (!res.ok) throw new Error(`community feed ${res.status}`)
   const data = (await res.json()) as {posts?: PostView[]}
