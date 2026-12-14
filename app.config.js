@@ -648,7 +648,8 @@ module.exports = function (_config) {
         },
       },
       experiments: {
-        baseUrl: '/static',
+        // مسار النشر: '/static' لخادم bskyweb، و'/Bluesky' لـ GitHub Pages.
+        baseUrl: process.env.PHONEX_WEB_BASE || '/static',
         buildCacheProvider: 'eas',
       },
     },
