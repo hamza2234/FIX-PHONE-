@@ -36,6 +36,8 @@ import {
   type OwnerSettings,
   type OwnerStats,
   type OwnerUser,
+  type GiftScope,
+  grantAll,
   revokeHandle,
   resetDevice,
   saveOwnerSettings,
@@ -46,6 +48,7 @@ import {palette, PX} from '#/features/phonex/theme'
 
 const TABS = [
   'نظرة عامة',
+  'الهدايا',
   'الإعلانات',
   'الحسابات',
   'الإصدارات',
@@ -56,6 +59,7 @@ type Tab = (typeof TABS)[number]
 
 const TAB_ICONS: Record<Tab, string> = {
   'نظرة عامة': '📊',
+  الهدايا: '🎁',
   الإعلانات: '📣',
   الحسابات: '👥',
   الإصدارات: '📱',
@@ -152,6 +156,14 @@ export function OwnerPanel({
   const [found, setFound] = useState<OwnerLookup | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [days, setDays] = useState('30')
+  const [giftDays, setGiftDays] = useState('7')
+  const [giftScope, setGiftScope] = useState<GiftScope>('all')
+  const [giftBusy, setGiftBusy] = useState(false)
+  const [giftConfirm, setGiftConfirm] = useState(false)
+  const [giftNotice, setGiftNotice] = useState<{
+    ok: boolean
+    text: string
+  } | null>(null)
   const [ads, setAds] = useState<Announcement[]>([])
   const [adTitle, setAdTitle] = useState('')
   const [adSubtitle, setAdSubtitle] = useState('')
@@ -190,6 +202,53 @@ export function OwnerPanel({
   useEffect(() => {
     if (isOwner) void loadAll()
   }, [isOwner, loadAll])
+
+  const giftScopeLabel =
+    giftScope === 'all'
+      ? 'كل الحسابات'
+      : giftScope === 'active'
+        ? 'الحسابات النشطة'
+        : 'الحسابات المنتهية'
+
+  const runGift = async (dry: boolean) => {
+    const n = Math.floor(Number(giftDays) || 0)
+    if (n < 1 || n > 365) {
+      setGiftNotice({ok: false, text: 'اكتب عددًا صحيحًا بين 1 و 365 يومًا'})
+      return
+    }
+    setGiftBusy(true)
+    setGiftNotice(null)
+    try {
+      const r = await grantAll(
+        did,
+        accessJwt,
+        n,
+        giftScope,
+        {dryRun: dry},
+        ownerKey || undefined,
+      )
+      if (dry) {
+        setGiftNotice({
+          ok: true,
+          text: `${r.affected} حسابًا سيستلم ${n} يومًا — ${giftScopeLabel}`,
+        })
+      } else {
+        setGiftNotice({
+          ok: true,
+          text: `تم إهداء ${n} يومًا إلى ${r.affected} حسابًا — ${giftScopeLabel}`,
+        })
+        setGiftConfirm(false)
+        void loadAll()
+      }
+    } catch (e: unknown) {
+      setGiftNotice({
+        ok: false,
+        text: e instanceof Error ? e.message : 'تعذّر التنفيذ',
+      })
+    } finally {
+      setGiftBusy(false)
+    }
+  }
 
   const claim = async () => {
     setBusy(true)
@@ -645,6 +704,199 @@ export function OwnerPanel({
           {events.slice(0, 5).map(e => (
             <EventRow key={e.id} c={c} e={e} />
           ))}
+        </>
+      ) : null}
+
+      {tab === 'الهدايا' ? (
+        <>
+          <View
+            style={[
+              styles.card,
+              {backgroundColor: c.surface, borderColor: c.surface2},
+            ]}>
+            <Text style={[styles.section, {color: c.text}]}>
+              إهداء أيام للجميع
+            </Text>
+            <Text style={[styles.hint, {color: c.dim}]}>
+              يضيف المدة لكل الحسابات المسجّلة بضغطة واحدة. من بقي له اشتراك
+              تُضاف المدة إلى تاريخ انتهائه، ومن انتهى يبدأ من الآن — فلا يخسر
+              أحد ما تبقّى له.
+            </Text>
+
+            <Text style={[styles.hint, {color: c.dim, marginTop: 10}]}>
+              عدد الأيام
+            </Text>
+            <View style={styles.row}>
+              {[3, 7, 14, 30].map(n => {
+                const active = giftDays === String(n)
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    key={n}
+                    onPress={() => {
+                      setGiftDays(String(n))
+                      setGiftConfirm(false)
+                    }}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? PX.accent : c.surface2,
+                        borderColor: active ? PX.accent : c.surface2,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.chipText,
+                        {color: active ? '#fff' : c.dim},
+                      ]}>
+                      {n}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+              <TextInput
+                accessibilityLabel="عدد أيام الهدية"
+                value={giftDays}
+                onChangeText={v => {
+                  setGiftDays(v.replace(/[^0-9]/g, ''))
+                  setGiftConfirm(false)
+                }}
+                keyboardType="number-pad"
+                maxLength={3}
+                style={[
+                  styles.input,
+                  {backgroundColor: c.surface2, color: c.text},
+                ]}
+              />
+            </View>
+
+            <Text style={[styles.hint, {color: c.dim, marginTop: 10}]}>
+              المستهدفون
+            </Text>
+            <View style={styles.row}>
+              {(
+                [
+                  ['all', 'الكل'],
+                  ['active', 'النشطون'],
+                  ['expired', 'المنتهون'],
+                ] as const
+              ).map(([value, label]) => {
+                const active = giftScope === value
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    key={value}
+                    onPress={() => {
+                      setGiftScope(value)
+                      setGiftConfirm(false)
+                    }}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? PX.accent : c.surface2,
+                        borderColor: active ? PX.accent : c.surface2,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.chipText,
+                        {color: active ? '#fff' : c.dim},
+                      ]}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+
+            <View style={[styles.row, {marginTop: 14}]}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void runGift(true)}
+                disabled={giftBusy}
+                style={[
+                  styles.smallBtn,
+                  {backgroundColor: c.surface2, opacity: giftBusy ? 0.6 : 1},
+                ]}>
+                <Text style={[styles.btnText, {color: c.text}]}>معاينة</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  if (!giftConfirm) {
+                    setGiftConfirm(true)
+                    setGiftNotice({
+                      ok: true,
+                      text: `اضغط «تأكيد» لإضافة ${giftDays} يومًا إلى ${giftScopeLabel}`,
+                    })
+                    return
+                  }
+                  void runGift(false)
+                }}
+                disabled={giftBusy}
+                style={[
+                  styles.smallBtn,
+                  {
+                    backgroundColor: giftConfirm ? '#d9534f' : PX.accent,
+                    opacity: giftBusy ? 0.6 : 1,
+                  },
+                ]}>
+                {giftBusy ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.btnText}>
+                    {giftConfirm ? 'تأكيد' : 'تنفيذ الهدية'}
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+
+            {giftNotice ? (
+              <Text
+                style={[
+                  styles.msg,
+                  {color: giftNotice.ok ? PX.accent : '#d9534f'},
+                ]}>
+                {giftNotice.text}
+              </Text>
+            ) : null}
+          </View>
+
+          <Text style={[styles.section, {color: c.text}]}>حالة الحسابات</Text>
+          <View style={styles.grid}>
+            <Stat
+              c={c}
+              width={statWidth}
+              icon="👥"
+              color={PX.cyan}
+              label="كل الحسابات"
+              value={stats?.users}
+            />
+            <Stat
+              c={c}
+              width={statWidth}
+              icon="✅"
+              color={PX.ok}
+              label="مشتركون نشطون"
+              value={stats?.subscribers}
+            />
+            <Stat
+              c={c}
+              width={statWidth}
+              icon="⛔"
+              color={PX.danger}
+              label="منتهون"
+              value={stats?.expired}
+            />
+            <Stat
+              c={c}
+              width={statWidth}
+              icon="🎁"
+              color={PX.accent}
+              label="تجربة"
+              value={stats?.trial}
+            />
+          </View>
         </>
       ) : null}
 

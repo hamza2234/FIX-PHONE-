@@ -2241,6 +2241,63 @@ async function handleOwner(
     })
   }
 
+  if (path === '/v1/owner/grant-all' && req.method === 'POST') {
+    const body = (await req.json().catch(() => ({}))) as {
+      days?: number
+      scope?: string
+      dryRun?: boolean
+    }
+    const days = Math.floor(Number(body.days ?? 0))
+    if (!Number.isFinite(days) || days < 1 || days > 365)
+      throw new HttpError(400, 'عدد الأيام يجب أن يكون بين 1 و 365')
+    const scope =
+      body.scope === 'active'
+        ? 'active'
+        : body.scope === 'expired'
+          ? 'expired'
+          : 'all'
+    const now = Date.now()
+    const span = days * DAY
+    const where =
+      scope === 'active'
+        ? 'WHERE expires_at > ? AND COALESCE(revoked,0)=0'
+        : scope === 'expired'
+          ? 'WHERE expires_at <= ? OR COALESCE(revoked,0)=1'
+          : ''
+    const filterArgs = scope === 'all' ? [] : [now]
+
+    if (body.dryRun) {
+      const n = await env.STORY_DB.prepare(
+        `SELECT COUNT(*) AS n FROM story_users ${where}`,
+      )
+        .bind(...filterArgs)
+        .first<{n: number}>()
+      return json({ok: true, dry_run: true, days, scope, affected: Number(n?.n || 0)})
+    }
+
+    /*
+     * الإضافة من الأبعد بين «الآن» و«تاريخ الانتهاء»: من بقي له 10 أيام يصبح
+     * 10+المدة، ومن انتهى يبدأ من الآن — فلا يخسر أحد ما تبقّى له.
+     *
+     * sig يُفرَّغ لا يُحسب: توقيعه HMAC على expires_at، فبقاؤه قديمًا كان
+     * سيُقرأ كتلاعب فيُحظر كل مستخدم. الكود الحالي يعيد توليده عند أول طلب
+     * (loadUserChecked) فلا حاجة لحساب آلاف التوقيعات هنا.
+     */
+    const res = await env.STORY_DB.prepare(
+      `UPDATE story_users SET expires_at = (CASE WHEN expires_at > ? THEN expires_at ELSE ? END) + ?, revoked = 0, sig = NULL, updated_at = ? ${where}`,
+    )
+      .bind(now, now, span, now, ...filterArgs)
+      .run()
+    const affected = Number(res.meta?.changes || 0)
+    await logEvent(
+      env,
+      'owner',
+      'grant-all',
+      JSON.stringify({days, scope, affected}),
+    )
+    return json({ok: true, days, scope, affected, at: now})
+  }
+
   if (path === '/v1/owner/grant' && req.method === 'POST') {
     const body = (await req.json().catch(() => ({}))) as {
       did?: string

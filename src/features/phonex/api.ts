@@ -521,6 +521,35 @@ export async function revokeHandle(
   })
 }
 
+export interface GrantAllResult {
+  ok: boolean
+  days: number
+  scope: GiftScope
+  affected: number
+  dry_run?: boolean
+  at?: number
+}
+
+export type GiftScope = 'all' | 'active' | 'expired'
+
+export async function grantAll(
+  did: string,
+  accessJwt: string,
+  days: number,
+  scope: GiftScope,
+  opts: {dryRun?: boolean} = {},
+  ownerKey?: string,
+): Promise<GrantAllResult> {
+  return req<GrantAllResult>('/v1/owner/grant-all', {
+    method: 'POST',
+    headers: {
+      ...ownerHeaders(did, accessJwt, ownerKey),
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({days, scope, dryRun: !!opts.dryRun}),
+  })
+}
+
 export async function claimOwner(
   did: string,
   accessJwt: string,
