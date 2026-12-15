@@ -456,8 +456,11 @@ export function SchematicsScreen({
           url={viewerUrl ?? ''}
           kind={viewerKind}
           title={viewerTitle}
-          /* لا علامة مائية فوق المخطط: المطلوب رؤية المخطط وحده. */
-          watermark=""
+          /*
+           * علامة مائية شفافة تحمل هوية من فتح الملف وتاريخه: لا تمنع النسخ
+           * لكنها تجعل أي تسريب منسوبًا لصاحبه، فيمتنع المشترك عن التوزيع.
+           */
+          watermark={`${handle ? '@' + handle : did.slice(0, 12)} · ${new Date().toISOString().slice(0, 10)}`}
           fileKey={viewerKey ?? ''}
           onClose={() => setViewerUrl(null)}
           onReloadUrl={async (variant: number) => {
