@@ -1,8 +1,10 @@
 import {useCallback, useState} from 'react'
+import {createPortal} from 'react-dom'
 import {Image, Pressable, StyleSheet, Text, View} from 'react-native'
 import {useSession} from '#/state/session'
 import {useLoggedOutViewControls} from '#/state/shell/logged-out'
-import {useTheme} from '#/alf'
+import {atoms as a, useTheme} from '#/alf'
+import {IS_WEB} from '#/env'
 import {palette, PX} from './theme'
 
 /** أيقونة فون إكس الرسمية كما تظهر على الهاتف. */
@@ -39,7 +41,7 @@ export function WebAuthGate() {
 
   if (hasSession || entered) return null
 
-  return (
+  const gate = (
     <View style={[styles.root, {backgroundColor: c.bg}]}>
       <View
         style={[
@@ -79,11 +81,18 @@ export function WebAuthGate() {
       </View>
     </View>
   )
+
+  // البوابة تُركّب في body مباشرة حتى تتقدّم على أي شاشة يفتحها التطبيق
+  // (مثل شاشة "استكشف التطبيق") بغض النظر عن ترتيب أو z-index الشجرة.
+  if (IS_WEB && typeof document !== 'undefined') {
+    return createPortal(gate, document.body)
+  }
+  return gate
 }
 
 const styles = StyleSheet.create({
   root: {
-    position: 'absolute',
+    ...a.fixed,
     top: 0,
     left: 0,
     right: 0,
@@ -91,7 +100,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
-    zIndex: 999,
+    zIndex: 2147483000,
   },
   card: {
     width: '100%',
