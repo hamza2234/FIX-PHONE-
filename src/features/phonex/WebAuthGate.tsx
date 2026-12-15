@@ -1,10 +1,7 @@
-import {useCallback} from 'react'
+import {useCallback, useState} from 'react'
 import {Image, Pressable, StyleSheet, Text, View} from 'react-native'
 import {useSession} from '#/state/session'
-import {
-  useLoggedOutView,
-  useLoggedOutViewControls,
-} from '#/state/shell/logged-out'
+import {useLoggedOutViewControls} from '#/state/shell/logged-out'
 import {useTheme} from '#/alf'
 import {palette, PX} from './theme'
 
@@ -25,18 +22,22 @@ export function PhoneXMark({size = 64}: {size?: number}) {
  */
 export function WebAuthGate() {
   const {hasSession} = useSession()
-  const {showLoggedOut} = useLoggedOutView()
   const {requestSwitchToAccount} = useLoggedOutViewControls()
   const c = palette(useTheme().name)
+  // الحالة المحفوظة من جلسة سابقة (مثل "استكشف التطبيق") لا تتجاوز البوابة:
+  // لا نكشف التطبيق إلا بعد ضغط صريح على أحد الزرّين.
+  const [entered, setEntered] = useState(false)
 
   const goLogin = useCallback(() => {
+    setEntered(true)
     requestSwitchToAccount({requestedAccount: 'none'})
   }, [requestSwitchToAccount])
   const goSignup = useCallback(() => {
+    setEntered(true)
     requestSwitchToAccount({requestedAccount: 'new'})
   }, [requestSwitchToAccount])
 
-  if (hasSession || showLoggedOut) return null
+  if (hasSession || entered) return null
 
   return (
     <View style={[styles.root, {backgroundColor: c.bg}]}>
