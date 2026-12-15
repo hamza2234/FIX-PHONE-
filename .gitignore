@@ -149,6 +149,3 @@ docs/superpowers/
 # Python tooling (tools/play)
 __pycache__/
 *.pyc
-
-# مفاتيح التوقيع لا تدخل المستودع (المستودع عام). تُمرَّر عبر Secrets في CI.
-/keystore/
