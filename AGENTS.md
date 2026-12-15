@@ -786,8 +786,8 @@ server-side DID binding.
 
 ## Signing keys and device hardening
 
-- `keystore/` is **never** committed: the repo is public. CI reads
-  `KEYSTORE_BASE64` + `KEYSTORE_PASS` secrets and fails if they are missing.
+- المفاتيح في `keystore/` تُترك كما هي بقرار المالك (التوزيع عبر Play فقط،
+  وتوقيع Play App Signing لدى جوجل) — لا تغيّر مسار CI أو توقيع الـ APK.
 - `plugins/withAndroidSecurityHardening.js` runs at prebuild and sets
   `allowBackup=false` (a restored backup would clone a valid session onto a new
   phone and skip DID/device binding) and removes `SYSTEM_ALERT_WINDOW`.
