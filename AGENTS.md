@@ -783,3 +783,14 @@ server-side DID binding.
 - Gate buttons call `useLoggedOutViewControls().requestSwitchToAccount({requestedAccount: 'none' | 'new'})`, i.e. the real app login/signup screens (no separate route names exist).
 - `src/view/com/util/layouts/LoggedOutLayout.tsx` uses the single-column (phone) branch on web so login/signup render as a centered card instead of the desktop split view.
 - Splash: `public/index.html` `#splash` and `src/Splash.web.tsx` show `public/phonex-icon.png` (copy of `assets/favicon.png`). No butterfly SVG.
+
+## Signing keys and device hardening
+
+- `keystore/` is **never** committed: the repo is public. CI reads
+  `KEYSTORE_BASE64` + `KEYSTORE_PASS` secrets and fails if they are missing.
+- `plugins/withAndroidSecurityHardening.js` runs at prebuild and sets
+  `allowBackup=false` (a restored backup would clone a valid session onto a new
+  phone and skip DID/device binding) and removes `SYSTEM_ALERT_WINDOW`.
+- Subscription, trial, quota and schematic access are decided only in
+  `story-api` (`requireActive`, `consumeQuota`, `/v1/file-token`). The client
+  renders state; it never decides entitlement.
