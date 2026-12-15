@@ -62,10 +62,17 @@ jobs:
 
       # نفس مفتاح التوقيع المستخدم في النسخ المثبّتة سابقًا (SHA-256
       # FA:C6:17:45…)، فتثبيت التحديث فوق التطبيق القائم يعمل بلا إزالة.
+      # مفتاح التوقيع لم يعد داخل المستودع (كان عامًا ومكشوفًا). يُقرأ من
+      # Secret باسم KEYSTORE_BASE64، وكرقم سره من KEYSTORE_PASS.
       - name: Restore signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
-          cp keystore/phonex-apk.keystore android/app/debug.keystore
-          keytool -list -keystore android/app/debug.keystore -storepass android | head -3
+          test -n "$KEYSTORE_B64" || {
+            echo "::error::السرّ KEYSTORE_BASE64 غائب — لا يمكن توقيع الـ APK."; exit 1; }
+          printf '%s' "$KEYSTORE_B64" | base64 -d > android/app/debug.keystore
+          keytool -list -keystore android/app/debug.keystore -storepass "${KEYSTORE_PASS:-android}" | head -3
 
       - name: Tune Gradle
         working-directory: android
