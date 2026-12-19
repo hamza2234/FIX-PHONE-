@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>تحميل فون إكس للحاسوب — PhoneX</title>
+    <meta
+      name="description"
+      content="حمّل فون إكس (PhoneX) للحاسوب: التوافقات، المخططات، الريلز والمحادثات في تطبيق واحد لويندوز."
+    />
+    <meta name="theme-color" content="#0a0e17" />
+    <meta property="og:title" content="تحميل فون إكس للحاسوب" />
+    <meta
+      property="og:description"
+      content="نسخة سطح المكتب من فون إكس — مثبّت أو ملف محمول واحد."
+    />
+    <meta property="og:type" content="website" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff7a1a'/%3E%3Cpath d='M20 20l24 24M44 20L20 44' stroke='%230a0e17' stroke-width='7' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        --bg: #0a0e17;
+        --panel: #121826;
+        --line: rgba(255, 255, 255, 0.08);
+        --text: #f2f5fb;
+        --muted: #93a0b8;
+        --accent: #ff7a1a;
+        --accent-2: #ffb03a;
+        --ok: #38d39f;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        min-height: 100dvh;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Segoe UI", "Noto Kufi Arabic", Tahoma, system-ui,
+          -apple-system, sans-serif;
+        line-height: 1.7;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+
+      body::before {
+        content: "";
+        position: fixed;
+        inset: -30% -10% auto;
+        height: 70vh;
+        background:
+          radial-gradient(
+            45% 55% at 78% 12%,
+            rgba(255, 122, 26, 0.22),
+            transparent 70%
+          ),
+          radial-gradient(
+            40% 50% at 18% 0%,
+            rgba(58, 134, 255, 0.18),
+            transparent 72%
+          );
+        filter: blur(10px);
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background-image:
+          linear-gradient(
+            to right,
+            rgba(255, 255, 255, 0.035) 1px,
+            transparent 1px
+          ),
+          linear-gradient(
+            to bottom,
+            rgba(255, 255, 255, 0.035) 1px,
+            transparent 1px
+          );
+        background-size: 64px 64px;
+        mask-image: radial-gradient(circle at 50% 0%, black, transparent 70%);
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      .shell {
+        position: relative;
+        z-index: 1;
+        width: min(980px, 100% - 40px);
+        margin: 0 auto;
+        padding: 28px 0 64px;
+      }
+
+      header.brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .logo {
+        width: 42px;
+        height: 42px;
+        border-radius: 13px;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(150deg, var(--accent-2), var(--accent));
+        box-shadow: 0 10px 30px -12px rgba(255, 122, 26, 0.9);
+      }
+
+      .logo svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      .brand strong {
+        display: block;
+        font-size: 1.05rem;
+        letter-spacing: 0.3px;
+      }
+
+      .brand span {
+        display: block;
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+
+      .hero {
+        padding: clamp(40px, 8vw, 84px) 0 8px;
+        text-align: center;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--ok);
+        box-shadow: 0 0 0 4px rgba(56, 211, 159, 0.15);
+      }
+
+      h1 {
+        margin: 18px 0 10px;
+        font-size: clamp(2rem, 5.6vw, 3.3rem);
+        line-height: 1.25;
+        letter-spacing: -0.5px;
+      }
+
+      h1 em {
+        font-style: normal;
+        background: linear-gradient(120deg, var(--accent-2), var(--accent));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+
+      .lead {
+        margin: 0 auto;
+        max-width: 46ch;
+        color: var(--muted);
+        font-size: clamp(0.98rem, 2.2vw, 1.1rem);
+      }
+
+      .actions {
+        display: grid;
+        gap: 14px;
+        margin: 34px auto 0;
+        max-width: 640px;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      }
+
+      .btn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        padding: 16px 20px;
+        border-radius: 18px;
+        text-decoration: none;
+        color: inherit;
+        border: 1px solid transparent;
+        transition:
+          transform 160ms ease,
+          box-shadow 200ms ease,
+          background 200ms ease;
+      }
+
+      .btn:hover {
+        transform: translateY(-2px);
+      }
+
+      .btn:focus-visible {
+        outline: 3px solid rgba(255, 176, 58, 0.55);
+        outline-offset: 3px;
+      }
+
+      .btn-title {
+        font-size: 1.06rem;
+        font-weight: 700;
+      }
+
+      .btn-sub {
+        font-size: 0.82rem;
+        opacity: 0.85;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .btn.primary {
+        background: linear-gradient(150deg, var(--accent-2), var(--accent));
+        color: #14100a;
+        box-shadow: 0 18px 40px -18px rgba(255, 122, 26, 0.85);
+      }
+
+      .btn.ghost {
+        background: rgba(255, 255, 255, 0.04);
+        border-color: var(--line);
+      }
+
+      .btn.ghost:hover {
+        background: rgba(255, 255, 255, 0.07);
+      }
+
+      .hint {
+        margin-top: 16px;
+        color: var(--muted);
+        font-size: 0.86rem;
+      }
+
+      .cards {
+        display: grid;
+        gap: 16px;
+        margin-top: 54px;
+        grid-template-columns: 1fr;
+      }
+
+      @media (min-width: 760px) {
+        .cards {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+
+      article {
+        background: linear-gradient(180deg, var(--panel), rgba(18, 24, 38, 0.6));
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 22px 22px 18px;
+      }
+
+      article h2 {
+        margin: 0 0 10px;
+        font-size: 1rem;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .icon {
+        width: 30px;
+        height: 30px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        background: rgba(255, 122, 26, 0.14);
+        color: var(--accent-2);
+        font-size: 0.95rem;
+        flex: none;
+      }
+
+      article p,
+      article li {
+        color: var(--muted);
+        font-size: 0.92rem;
+        margin: 0;
+      }
+
+      article ol {
+        margin: 10px 0 0;
+        padding-inline-start: 18px;
+        display: grid;
+        gap: 6px;
+      }
+
+      article strong {
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      footer {
+        margin-top: 46px;
+        padding-top: 22px;
+        border-top: 1px solid var(--line);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 22px;
+        align-items: center;
+        justify-content: space-between;
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+
+      footer a {
+        color: var(--text);
+        text-decoration: none;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        padding-bottom: 1px;
+      }
+
+      footer a:hover {
+        border-color: var(--accent);
+        color: var(--accent-2);
+      }
+
+      .links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .btn {
+          transition: none;
+        }
+        .btn:hover {
+          transform: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none">
+            <path
+              d="M20 20l24 24M44 20L20 44"
+              stroke="#0a0e17"
+              stroke-width="7"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <div>
+          <strong>PhoneX</strong>
+          <span>فون إكس للحاسوب</span>
+        </div>
+      </header>
+
+      <section class="hero">
+        <span class="pill" id="version">
+          <span class="dot"></span>
+          <span id="version-text">أحدث إصدار</span>
+        </span>
+        <h1>حمّل <em>فون إكس</em> على جهازك</h1>
+        <p class="lead">
+          التوافقات، المخططات، الريلز والمحادثات في نافذة واحدة على سطح المكتب
+          — بواجهة عربية أصلية تعمل من اليمين إلى اليسار.
+        </p>
+
+        <div class="actions">
+          <a
+            class="btn primary"
+            id="setup"
+            href="https://github.com/hamza2234/Bluesky/releases/download/phonex-exe-latest/PhoneX-Setup.exe"
+          >
+            <span class="btn-title">تحميل المثبّت</span>
+            <span class="btn-sub" id="setup-meta">Windows 10/11 · 64-bit</span>
+          </a>
+          <a
+            class="btn ghost"
+            id="portable"
+            href="https://github.com/hamza2234/Bluesky/releases/download/phonex-exe-latest/PhoneX-Portable.exe"
+          >
+            <span class="btn-title">النسخة المحمولة</span>
+            <span class="btn-sub" id="portable-meta">ملف واحد بلا تثبيت</span>
+          </a>
+        </div>
+
+        <p class="hint">سجّل بحسابك الحالي كما هو — لا حاجة إلى حساب جديد.</p>
+      </section>
+
+      <section class="cards">
+        <article>
+          <h2><span class="icon">①</span> أي نسخة أختار؟</h2>
+          <p>
+            <strong>المثبّت</strong> يضيف أيقونة في قائمة ابدأ ويظهر في «إزالة
+            البرامج»، وهو الأفضل للاستخدام اليومي.
+          </p>
+          <p style="margin-top: 10px">
+            <strong>المحمولة</strong> ملف واحد يعمل بمجرد الضغط عليه، مناسب
+            للفلاشة أو لجهاز لا تريد التثبيت عليه.
+          </p>
+        </article>
+
+        <article>
+          <h2><span class="icon">!</span> تحذير ويندوز عند التشغيل</h2>
+          <p>
+            البرنامج غير موقّع رقميًا، لذا قد يظهر تحذير SmartScreen في أول
+            تشغيل:
+          </p>
+          <ol>
+            <li>اضغط <strong>More info</strong>.</li>
+            <li>ثم <strong>Run anyway</strong>.</li>
+          </ol>
+          <p style="margin-top: 10px">
+            يحدث هذا مرة واحدة فقط، ولا يعني وجود مشكلة في الملف.
+          </p>
+        </article>
+
+        <article>
+          <h2><span class="icon">↻</span> التحديثات</h2>
+          <p>
+            زر التحميل هنا يشير دائمًا إلى <strong>أحدث إصدار</strong>؛ حمّل من
+            جديد عند صدور تحديث، ويحتفظ التطبيق بجلستك وبياناتك.
+          </p>
+        </article>
+
+        <article>
+          <h2><span class="icon">⌘</span> المتطلبات</h2>
+          <p>
+            ويندوز 10 أو 11 بنسخة 64-bit، واتصال بالإنترنت. لا يحتاج التطبيق
+            إلى تثبيت أي شيء إضافي.
+          </p>
+        </article>
+      </section>
+
+      <footer>
+        <span id="updated">آخر تحديث: —</span>
+        <span class="links">
+          <a href="https://phonex-web.pages.dev">نسخة الويب</a>
+          <a href="https://github.com/hamza2234/Bluesky/releases">كل الإصدارات</a>
+        </span>
+      </footer>
+    </div>
+
+    <script>
+      const REPO = 'hamza2234/Bluesky'
+      const TAG = 'phonex-exe-latest'
+
+      function formatBytes(bytes) {
+        if (!bytes) return ''
+        const mb = bytes / (1024 * 1024)
+        return mb >= 1024
+          ? (mb / 1024).toFixed(1) + ' GB'
+          : Math.round(mb) + ' ميجابايت'
+      }
+
+      function formatDate(iso) {
+        try {
+          return new Intl.DateTimeFormat('ar', {dateStyle: 'long'}).format(
+            new Date(iso),
+          )
+        } catch {
+          return ''
+        }
+      }
+
+      fetch('https://api.github.com/repos/' + REPO + '/releases/tags/' + TAG)
+        .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+        .then(release => {
+          const version = (release.name || '').match(/\d+\.\d+\.\d+/)
+          if (version) {
+            document.getElementById('version-text').textContent =
+              'الإصدار ' + version[0]
+          }
+
+          const assets = release.assets || []
+          const setup = assets.find(a => a.name === 'PhoneX-Setup.exe')
+          const portable = assets.find(a => a.name === 'PhoneX-Portable.exe')
+
+          if (setup) {
+            document.getElementById('setup-meta').textContent =
+              'Windows 10/11 · ' + formatBytes(setup.size)
+          }
+          if (portable) {
+            document.getElementById('portable-meta').textContent =
+              'ملف واحد · ' + formatBytes(portable.size)
+          }
+          if (release.published_at) {
+            document.getElementById('updated').textContent =
+              'آخر تحديث: ' + formatDate(release.published_at)
+          }
+        })
+        .catch(() => {
+          /* الروابط الثابتة تعمل حتى لو تعذّر جلب بيانات الإصدار */
+        })
+    </script>
+  </body>
+</html>

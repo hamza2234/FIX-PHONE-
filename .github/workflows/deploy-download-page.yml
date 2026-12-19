@@ -1,0 +1,36 @@
+name: Deploy download page
+
+on:
+  push:
+    branches:
+      - phonex-isolated
+      - main
+    paths:
+      - 'site/**'
+      - '.github/workflows/deploy-download-page.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: wrangler pages deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: ⬇️ Check out Git repository
+        uses: actions/checkout@v4
+
+      - name: 🚀 Publish site/ to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 906ff45b1e21cc77acea88c7780c262c
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN غير مضبوط — تم تجاوز النشر."
+            exit 0
+          fi
+          npx --yes wrangler@4 pages deploy site \
+            --project-name phonex-download \
+            --branch main \
+            --commit-dirty=true

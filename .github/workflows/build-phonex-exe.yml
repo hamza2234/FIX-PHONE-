@@ -130,3 +130,31 @@ jobs:
             desktop/release/PhoneX-Setup-*.exe
             desktop/release/PhoneX-Portable-*.exe
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Refresh the always-latest release
+        # The download page links to phonex-exe-latest with fixed file names,
+        # so those two URLs never change between builds.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./desktop/package.json').version")
+          out="$RUNNER_TEMP/latest"
+          mkdir -p "$out"
+          cp desktop/release/PhoneX-Setup-*.exe "$out/PhoneX-Setup.exe"
+          cp desktop/release/PhoneX-Portable-*.exe "$out/PhoneX-Portable.exe"
+
+          if ! gh release view phonex-exe-latest >/dev/null 2>&1; then
+            gh release create phonex-exe-latest \
+              --title "PhoneX for Windows — $version" \
+              --notes "أحدث نسخة من فون إكس للحاسوب."
+          fi
+
+          gh release upload phonex-exe-latest \
+            "$out/PhoneX-Setup.exe" "$out/PhoneX-Portable.exe" --clobber
+
+          notes=$(printf 'أحدث نسخة من فون إكس للحاسوب (%s).\n\nيُحدَّث هذا الإصدار تلقائيًا مع كل بناء، وروابط التحميل ثابتة:\n\n- PhoneX-Setup.exe — المثبّت (يظهر في إزالة البرامج)\n- PhoneX-Portable.exe — نسخة محمولة بملف واحد\n' "$version")
+          gh release edit phonex-exe-latest \
+            --title "PhoneX for Windows — $version" \
+            --notes "$notes"
