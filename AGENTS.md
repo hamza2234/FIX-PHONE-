@@ -821,3 +821,20 @@ Local shell smoke test without Electron:
 ```
 node -e 'require("./desktop/server").listen("./desktop/web", 0).then(s => console.log(s.address().port))'
 ```
+
+Worker deploy: `Deploy story-api worker` runs on pushes touching
+`story-api/**`, but it **skips silently** when the repo secret
+`CLOUDFLARE_API_TOKEN` is missing (`::notice::` in the log, job still
+reports success). Check the step log, not the run conclusion, before
+assuming a server change is live. `wrangler deploy --dry-run` validates
+the bundle without credentials, and `wrangler d1 execute story-db --local`
+validates SQL against a throwaway local D1.
+
+Commits: `.husky/pre-commit` calls `pnpm exec lint-staged`. When pnpm is
+not installed the hook fails with code 127 — run `oxlint --fix` +
+`prettier --write` on the changed files yourself, then commit with
+`--no-verify`.
+
+Desktop rebuilds are only triggered by `desktop/**` or the workflow file,
+so bumping `desktop/package.json` version is the cheapest way to ship a
+fresh web bundle (src changes alone do not rebuild the EXE).
