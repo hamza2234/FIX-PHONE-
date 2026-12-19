@@ -95,7 +95,7 @@ jobs:
             const files = asar
               .listPackage("release/win-unpacked/resources/app.asar")
               .map(f => f.replace(/^[\\/]+/, "").replace(/\\/g, "/"));
-            for (const f of ["main.js", "preload.js", "web/index.html"]) {
+            for (const f of ["main.js", "server.js", "preload.js", "web/index.html"]) {
               if (!files.includes(f)) {
                 console.error("missing from asar:", f);
                 process.exit(1);

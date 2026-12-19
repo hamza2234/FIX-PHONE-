@@ -22,7 +22,7 @@
       "output": "release",
       "buildResources": "build"
     },
-    "files": ["main.js", "preload.js", "web/**/*", "build/icon.ico"],
+    "files": ["main.js", "server.js", "preload.js", "web/**/*", "build/icon.ico"],
     "asar": true,
     "compression": "maximum",
     "win": {
