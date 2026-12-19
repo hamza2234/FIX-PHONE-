@@ -794,3 +794,30 @@ server-side DID binding.
 - Subscription, trial, quota and schematic access are decided only in
   `story-api` (`requireActive`, `consumeQuota`, `/v1/file-token`). The client
   renders state; it never decides entitlement.
+
+## Windows desktop build (`desktop/`)
+
+The Windows app is the web export wrapped in Electron: `desktop/main.js` starts
+a loopback static server over `desktop/web` (a copy of `dist/`) and loads it in
+a BrowserWindow. `desktop/server.js` holds the file server so it can be tested
+with plain node.
+
+Two things break the window if they regress:
+
+- The export uses `experiments.baseUrl=/static`, so `index.html` requests
+  `/static/_expo/...` while the files sit at the bundle root. `server.js`
+  strips that prefix; without it every asset 404s and the window stays blank.
+- The origin is `http://127.0.0.1:47321`, a fixed port. It is the storage key
+  for the session, so a random port would log the user out on every launch.
+
+Build: push to `desktop/**` (or run the workflow manually) — the
+`Build PhoneX Windows EXE` workflow exports the web bundle, runs
+`electron-builder --win` on `windows-latest`, checks the asar contains
+`main.js`, `preload.js` and `web/index.html`, and publishes
+`PhoneX-Setup-*.exe` + `PhoneX-Portable-*.exe` to a `phonex-exe-N` release.
+
+Local shell smoke test without Electron:
+
+```
+node -e 'require("./desktop/server").listen("./desktop/web", 0).then(s => console.log(s.address().port))'
+```
