@@ -140,7 +140,7 @@ jobs:
         run: |
           set -euo pipefail
           version=$(node -p "require('./desktop/package.json').version")
-          out="$RUNNER_TEMP/latest"
+          out="desktop/release/latest"
           mkdir -p "$out"
           cp desktop/release/PhoneX-Setup-*.exe "$out/PhoneX-Setup.exe"
           cp desktop/release/PhoneX-Portable-*.exe "$out/PhoneX-Portable.exe"
