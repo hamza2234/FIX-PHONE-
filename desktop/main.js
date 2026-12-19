@@ -1,75 +1,26 @@
 const {app, BrowserWindow, Menu, shell, session} = require('electron')
-const http = require('http')
-const fs = require('fs')
 const path = require('path')
+const {listen} = require('./server')
 
 const WEB_ROOT = path.join(__dirname, 'web')
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.cjs': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.map': 'application/json; charset=utf-8',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf',
-  '.otf': 'font/otf',
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm',
-  '.mp3': 'audio/mpeg',
-  '.pdf': 'application/pdf',
-  '.wasm': 'application/wasm',
-}
-
 const FIXED_PORT = 47321
 
 let server = null
 let origin = ''
 
-function handleRequest(req, res) {
-  const urlPath = decodeURIComponent((req.url || '/').split('?')[0])
-  let file = path.join(WEB_ROOT, urlPath)
-  if (!file.startsWith(WEB_ROOT)) {
-    res.writeHead(403).end()
-    return
-  }
-  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-    file = path.join(WEB_ROOT, 'index.html')
-  }
-  const ext = path.extname(file).toLowerCase()
-  res.writeHead(200, {
-    'Content-Type': MIME[ext] || 'application/octet-stream',
-    'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=31536000, immutable',
-    'X-Content-Type-Options': 'nosniff',
-  })
-  fs.createReadStream(file).pipe(res)
-}
-
-function listen(port) {
-  return new Promise((resolve, reject) => {
-    const s = http.createServer(handleRequest)
-    s.once('error', reject)
-    s.listen(port, '127.0.0.1', () => resolve(s))
-  })
-}
-
 async function serve() {
   let s
   try {
-    s = await listen(FIXED_PORT)
+    s = await listen(WEB_ROOT, FIXED_PORT)
   } catch {
     // المنفذ مشغول بتطبيق آخر: نرضى بمنفذ عشوائي ولو فقدنا الجلسة المحفوظة.
-    s = await listen(0)
+    s = await listen(WEB_ROOT, 0)
   }
   server = s
+  /*
+   * أصل ثابت هو مفتاح localStorage والجلسة؛ تغيّر رقم المنفذ في كل تشغيل
+   * يعني خسارة تسجيل الدخول مع كل إعادة فتح.
+   */
   origin = `http://127.0.0.1:${s.address().port}`
   return origin
 }
