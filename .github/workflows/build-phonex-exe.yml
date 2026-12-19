@@ -41,6 +41,13 @@ jobs:
         shell: bash
         run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
 
+      - name: Regenerate lexicon index
+        # postinstall runs through cmd.exe on Windows, where the empty-string
+        # argument in "lex build --import-ext ''" arrives literally as "''"
+        # and emits broken imports such as from './app'''.
+        shell: bash
+        run: node node_modules/@atproto/lex/bin/lex build --clear --index-file --import-ext ''
+
       - name: Compile translations
         shell: bash
         run: pnpm intl:compile
