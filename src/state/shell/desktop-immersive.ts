@@ -6,13 +6,15 @@ import {useIsFocused} from '@react-navigation/native'
  * shell to drop both sidebars while they are focused. A module-level store
  * keeps the request out of the navigation tree, so any screen can raise it
  * without threading props through every navigator.
+ *
+ * The count, not a boolean, because switching between two boards blurs one
+ * screen and focuses the other: their effects can run in either order, and a
+ * boolean would let the late cleanup cancel the new screen's request.
  */
-let immersive = false
+let focusedScreens = 0
 const listeners = new Set<() => void>()
 
-function setImmersive(value: boolean) {
-  if (immersive === value) return
-  immersive = value
+function emit() {
   listeners.forEach(listener => listener())
 }
 
@@ -26,7 +28,7 @@ function subscribe(listener: () => void) {
 export function useDesktopImmersive(): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => immersive,
+    () => focusedScreens > 0,
     () => false,
   )
 }
@@ -36,7 +38,11 @@ export function useDesktopImmersiveScreen() {
   const isFocused = useIsFocused()
   useEffect(() => {
     if (!isFocused) return
-    setImmersive(true)
-    return () => setImmersive(false)
+    focusedScreens++
+    emit()
+    return () => {
+      focusedScreens--
+      emit()
+    }
   }, [isFocused])
 }
