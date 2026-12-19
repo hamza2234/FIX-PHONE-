@@ -47,6 +47,7 @@ import {searchCompatPool} from '#/features/phonex/compat-search'
 import {highlightParts} from '#/features/phonex/search'
 import {SupportFab} from '#/features/phonex/SupportFab'
 import {TablerIcon} from '#/features/phonex/TablerIcons'
+import {PxPressable} from '#/features/phonex/PxPressable'
 import {accentColor, palette, PX} from '#/features/phonex/theme'
 import {
   CompatConfirmModal,
@@ -761,18 +762,18 @@ export function CompatScreen({
           columnWrapperStyle={{gap: 12}}
           ListHeaderComponent={<AnnouncementsBanner />}
           renderItem={({item}) => (
-            <Pressable
+            <PxPressable
               accessibilityRole="button"
               onPress={() => openBrand(item)}
-              style={({pressed}) => [
+              style={[
                 styles.brandCard,
                 {
                   width: cardW,
                   backgroundColor: c.surface,
                   borderColor: c.surface2,
-                  opacity: pressed ? 0.85 : 1,
                 },
-              ]}>
+              ]}
+              hoverStyle={styles.brandCardHover}>
               <View
                 style={[
                   styles.logoWrap,
@@ -828,7 +829,7 @@ export function CompatScreen({
                   ) : null}
                 </View>
               ) : null}
-            </Pressable>
+            </PxPressable>
           )}
         />
       )}
@@ -991,6 +992,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 10,
     alignItems: 'center',
+  },
+  /* على الحاسوب: البطاقة تصعد قليلًا ويتوهّج إطارها تحت المؤشر. */
+  brandCardHover: {
+    transform: [{translateY: -2}],
+    shadowColor: '#000',
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    shadowOffset: {width: 0, height: 4},
+    elevation: 4,
   },
   logoWrap: {
     width: 64,

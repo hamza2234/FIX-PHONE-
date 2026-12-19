@@ -1,0 +1,97 @@
+name: Build PhoneX Windows EXE
+
+# Builds the Windows desktop app: the same Expo web bundle wrapped in an
+# Electron shell with a local static server, packaged by electron-builder into
+# an NSIS installer and a portable single-file exe. Both are attached to a
+# GitHub Release for a direct download link.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: phonex-exe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Enable pnpm
+        shell: bash
+        run: |
+          corepack enable
+          corepack prepare pnpm@10 --activate || npm i -g pnpm@10
+          pnpm --version
+
+      - name: Install dependencies
+        shell: bash
+        run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
+
+      - name: Compile translations
+        shell: bash
+        run: pnpm intl:compile
+
+      - name: Build web bundle
+        shell: bash
+        run: npm run build-web
+
+      - name: Copy web bundle into the desktop shell
+        shell: bash
+        run: |
+          rm -rf desktop/web
+          mkdir -p desktop/web
+          cp -r dist/. desktop/web/
+          du -sh desktop/web
+
+      - name: Install Electron toolchain
+        shell: bash
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: Package Windows installer and portable exe
+        shell: bash
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win --publish never
+
+      - name: List build output
+        shell: bash
+        run: ls -lh desktop/release/*.exe
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhoneX-Windows
+          path: |
+            desktop/release/PhoneX-Setup-*.exe
+            desktop/release/PhoneX-Portable-*.exe
+          retention-days: 90
+
+      - name: Publish release with EXE
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: phonex-exe-${{ github.run_number }}
+          name: PhoneX Windows #${{ github.run_number }}
+          body: |
+            PhoneX for Windows, built from `${{ github.sha }}` on branch `${{ github.ref_name }}`.
+
+            - `PhoneX-Setup-*.exe` — installer (adds a Start menu shortcut, can be uninstalled from Settings).
+            - `PhoneX-Portable-*.exe` — single file, runs without installing.
+
+            The build is unsigned, so Windows SmartScreen may warn on first launch:
+            choose "More info" then "Run anyway".
+          files: |
+            desktop/release/PhoneX-Setup-*.exe
+            desktop/release/PhoneX-Portable-*.exe
+          token: ${{ secrets.GITHUB_TOKEN }}

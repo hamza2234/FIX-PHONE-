@@ -25,6 +25,7 @@ import {BrandLogo} from '#/features/phonex/BrandLogo'
 import {PX_MAX_CONTENT, usePxLayout} from '#/features/phonex/layout'
 import {SchematicViewer} from '#/features/phonex/SchematicViewer'
 import {SupportFab} from '#/features/phonex/SupportFab'
+import {PxPressable} from '#/features/phonex/PxPressable'
 import {accentColor, palette, PX} from '#/features/phonex/theme'
 
 /**
@@ -518,18 +519,18 @@ export function SchematicsScreen({
           contentContainerStyle={[styles.grid, desktop && styles.gridWide]}
           columnWrapperStyle={{gap: 12}}
           renderItem={({item}) => (
-            <Pressable
+            <PxPressable
               accessibilityRole="button"
               onPress={() => openBrand(item)}
-              style={({pressed}) => [
+              style={[
                 styles.brandCard,
                 {
                   width: cardW,
                   backgroundColor: c.surface,
                   borderColor: c.surface2,
-                  opacity: pressed ? 0.85 : 1,
                 },
-              ]}>
+              ]}
+              hoverStyle={styles.brandCardHover}>
               <View
                 style={[
                   styles.logoWrap,
@@ -546,7 +547,7 @@ export function SchematicsScreen({
                 numberOfLines={1}>
                 {prettyBrand(item.key)}
               </Text>
-            </Pressable>
+            </PxPressable>
           )}
         />
       )}
@@ -575,6 +576,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 10,
     alignItems: 'center',
+  },
+  /* على الحاسوب: البطاقة تصعد قليلًا ويتوهّج إطارها تحت المؤشر. */
+  brandCardHover: {
+    transform: [{translateY: -2}],
+    shadowColor: '#000',
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    shadowOffset: {width: 0, height: 4},
+    elevation: 4,
   },
   logoWrap: {
     width: 64,

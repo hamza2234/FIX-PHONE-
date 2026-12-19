@@ -169,6 +169,46 @@ const ENGINE = `
   document.getElementById('in').onclick=function(){zoomAt(1.4,W/2,availH()/2);onZoomEnd();};
   document.getElementById('out').onclick=function(){zoomAt(1/1.4,W/2,availH()/2);onZoomEnd();};
   document.getElementById('fit').onclick=function(){doFit();onZoomEnd();};
+
+  /* ---------- فأرة ولوحة مفاتيح: سطح المكتب ووندوز ---------- */
+  var mDown=false, mLast=null;
+  stage.style.cursor='grab';
+  stage.addEventListener('mousedown',function(e){
+    if(e.button!==0) return;
+    mDown=true; mLast={x:e.clientX,y:e.clientY};
+    stage.style.cursor='grabbing'; e.preventDefault();
+  });
+  window.addEventListener('mousemove',function(e){
+    if(!mDown||!mLast) return;
+    interacted=true;
+    tx+=e.clientX-mLast.x; ty+=e.clientY-mLast.y;
+    mLast={x:e.clientX,y:e.clientY}; apply();
+  });
+  window.addEventListener('mouseup',function(){
+    if(!mDown) return;
+    mDown=false; mLast=null; stage.style.cursor='grab'; onZoomEnd();
+  });
+  /* عجلة الفأرة تُكبّر عند مؤشر الفأرة نفسه، وShift+العجلة تُمرّر أفقيًا. */
+  stage.addEventListener('wheel',function(e){
+    e.preventDefault();
+    if(e.shiftKey && !e.ctrlKey){
+      tx-=e.deltaY; apply();
+    } else {
+      zoomAt(Math.pow(1.0015,-e.deltaY), e.clientX, e.clientY);
+      onZoomEnd();
+    }
+  },{passive:false});
+  window.addEventListener('keydown',function(e){
+    var k=e.key;
+    if(k==='Escape'){ post('close'); return; }
+    if(k==='+'||k==='='){ zoomAt(1.25,W/2,availH()/2); onZoomEnd(); e.preventDefault(); return; }
+    if(k==='-'||k==='_'){ zoomAt(1/1.25,W/2,availH()/2); onZoomEnd(); e.preventDefault(); return; }
+    if(k==='0'){ doFit(); onZoomEnd(); e.preventDefault(); return; }
+    if(k==='ArrowUp'){ ty+=40; apply(); e.preventDefault(); return; }
+    if(k==='ArrowDown'){ ty-=40; apply(); e.preventDefault(); return; }
+    if(k==='ArrowLeft'){ tx+=40; apply(); e.preventDefault(); return; }
+    if(k==='ArrowRight'){ tx-=40; apply(); e.preventDefault(); return; }
+  });
   /* لا نعرض نص الخطأ التقني ولا الرابط للمستخدم أبدًا. */
   function fail(){ failText('تعذّر فتح المخطط الآن. أعد المحاولة بعد قليل.'); }
   function failText(t){ msg.style.display='flex'; msg.textContent=t; }

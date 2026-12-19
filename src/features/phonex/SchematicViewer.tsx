@@ -52,6 +52,10 @@ export function SchematicViewer({
       setDiag(raw)
       return
     }
+    if (raw === 'close') {
+      onClose()
+      return
+    }
     if (raw !== 'retry' && raw !== 'missing') return
     const missing = raw === 'missing'
     if (retries.current >= 1 || !onReloadUrl) {

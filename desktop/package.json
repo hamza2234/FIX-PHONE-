@@ -1,0 +1,48 @@
+{
+  "name": "phonex-desktop",
+  "version": "1.140.0",
+  "description": "PhoneX for Windows",
+  "main": "main.js",
+  "author": "PhoneX",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.xapphamza.phonex.desktop",
+    "productName": "PhoneX",
+    "copyright": "PhoneX",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": ["main.js", "preload.js", "web/**/*"],
+    "asar": true,
+    "compression": "maximum",
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {"target": "nsis", "arch": ["x64"]},
+        {"target": "portable", "arch": ["x64"]}
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PhoneX",
+      "artifactName": "PhoneX-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "PhoneX-Portable-${version}.${ext}"
+    }
+  }
+}

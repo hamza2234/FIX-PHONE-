@@ -7,6 +7,7 @@ import {
   ScrollView,
   type StyleProp,
   type TextStyle,
+  useWindowDimensions,
   View,
 } from 'react-native'
 import {
@@ -301,6 +302,23 @@ function Feed({reelsTab = 'you'}: {reelsTab?: 'you' | 'discover'}) {
   isFocusedRef.current = isFocused
   const {hasSession} = useSession()
   const {height} = useSafeAreaFrame()
+  /*
+   * على شاشة عريضة يمتد الفيديو إلى عرض النافذة كله فتصبح التعليقات والأزرار
+   * متباعدة بلا معنى. نحصره في عمود بعرض الهاتف ونوسّطه، كما تفعل تطبيقات
+   * الريلز على الحاسوب.
+   */
+  const {width: windowWidth} = useWindowDimensions()
+  const wideStage = windowWidth >= 900
+  const stageStyle = wideStage
+    ? {
+        width: Math.min(windowWidth - 48, 460),
+        alignSelf: 'center' as const,
+        borderRadius: 20,
+        overflow: 'hidden' as const,
+        borderWidth: 1,
+        borderColor: 'rgba(255,255,255,0.08)',
+      }
+    : undefined
 
   const feedDesc = useMemo(() => {
     switch (params.type) {
@@ -729,6 +747,7 @@ function Feed({reelsTab = 'you'}: {reelsTab?: 'you' | 'discover'}) {
       <GestureDetector gesture={scrollGesture}>
         <List
           ref={listRef}
+          style={stageStyle}
           disableTabletLayout
           data={videos}
           renderItem={renderItem}
