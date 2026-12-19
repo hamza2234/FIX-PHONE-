@@ -29,35 +29,49 @@ const MIME = {
   '.wasm': 'application/wasm',
 }
 
+const FIXED_PORT = 47321
+
 let server = null
 let origin = ''
 
-function serve() {
-  return new Promise((resolve, reject) => {
-    server = http.createServer((req, res) => {
-      const urlPath = decodeURIComponent((req.url || '/').split('?')[0])
-      let file = path.join(WEB_ROOT, urlPath)
-      if (!file.startsWith(WEB_ROOT)) {
-        res.writeHead(403).end()
-        return
-      }
-      if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-        file = path.join(WEB_ROOT, 'index.html')
-      }
-      const ext = path.extname(file).toLowerCase()
-      res.writeHead(200, {
-        'Content-Type': MIME[ext] || 'application/octet-stream',
-        'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=31536000, immutable',
-        'X-Content-Type-Options': 'nosniff',
-      })
-      fs.createReadStream(file).pipe(res)
-    })
-    server.on('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      origin = `http://127.0.0.1:${server.address().port}`
-      resolve(origin)
-    })
+function handleRequest(req, res) {
+  const urlPath = decodeURIComponent((req.url || '/').split('?')[0])
+  let file = path.join(WEB_ROOT, urlPath)
+  if (!file.startsWith(WEB_ROOT)) {
+    res.writeHead(403).end()
+    return
+  }
+  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    file = path.join(WEB_ROOT, 'index.html')
+  }
+  const ext = path.extname(file).toLowerCase()
+  res.writeHead(200, {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
   })
+  fs.createReadStream(file).pipe(res)
+}
+
+function listen(port) {
+  return new Promise((resolve, reject) => {
+    const s = http.createServer(handleRequest)
+    s.once('error', reject)
+    s.listen(port, '127.0.0.1', () => resolve(s))
+  })
+}
+
+async function serve() {
+  let s
+  try {
+    s = await listen(FIXED_PORT)
+  } catch {
+    // المنفذ مشغول بتطبيق آخر: نرضى بمنفذ عشوائي ولو فقدنا الجلسة المحفوظة.
+    s = await listen(0)
+  }
+  server = s
+  origin = `http://127.0.0.1:${s.address().port}`
+  return origin
 }
 
 function buildMenu(win) {
@@ -90,7 +104,7 @@ function buildMenu(win) {
     {
       label: 'عرض',
       submenu: [
-        {label: 'تكبير النافذة', role: 'maximize'},
+        {label: 'تكبير النافذة', click: () => win.maximize()},
         {label: 'أدوات المطوّر', role: 'toggleDevTools'},
       ],
     },
