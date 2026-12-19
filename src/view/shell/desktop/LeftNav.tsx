@@ -57,6 +57,7 @@ import {BetaTag} from '#/components/BetaTag'
 import {Button, ButtonIcon, ButtonText} from '#/components/Button'
 import {type DialogControlProps} from '#/components/Dialog'
 import {ArrowBoxLeft_Stroke2_Corner0_Rounded as LeaveIcon} from '#/components/icons/Arrow'
+import {Beaker_Stroke2_Corner2_Rounded as BeakerIcon} from '#/components/icons/Beaker'
 import {
   Bell_Filled_Corner0_Rounded as BellFilledIcon,
   Bell_Stroke2_Corner0_Rounded as BellIcon,
@@ -70,8 +71,6 @@ import {
   BulletList_Stroke2_Corner0_Rounded as ListIcon,
 } from '#/components/icons/BulletList'
 import {type Props as SVGIconProps} from '#/components/icons/common'
-import {Beaker_Stroke2_Corner2_Rounded as BeakerIcon} from '#/components/icons/Beaker'
-import {Window_Stroke2_Corner2_Rounded as WindowIcon} from '#/components/icons/Window'
 import {DotGrid3x1_Stroke2_Corner0_Rounded as EllipsisIcon} from '#/components/icons/DotGrid'
 import {Earth_Stroke2_Corner0_Rounded as EarthIcon} from '#/components/icons/Earth'
 import {EditBig_Stroke2_Corner2_Rounded as EditBigIcon} from '#/components/icons/EditBig'
@@ -104,6 +103,7 @@ import {
   UserCircle_Filled_Corner0_Rounded as UserCircleFilledIcon,
   UserCircle_Stroke2_Corner0_Rounded as UserCircleIcon,
 } from '#/components/icons/UserCircle'
+import {Window_Stroke2_Corner2_Rounded as WindowIcon} from '#/components/icons/Window'
 import {
   CENTER_COLUMN_OFFSET,
   CENTER_COLUMN_WIDTH,
@@ -117,6 +117,7 @@ import {type Events} from '#/analytics/metrics/types'
 import {IS_IOS, IS_NATIVE, IS_WEB} from '#/env'
 import {isFollowingV2HomeDotEnabled} from '#/features/followingV2/eligibility'
 import {useActorStatus} from '#/features/liveNow'
+import {phoneXText} from '#/features/phonex/i18n'
 import {type app} from '#/lexicons'
 import {router} from '#/routes'
 import {getComposeButtonLayout} from './composeButtonLayout'
@@ -684,8 +685,9 @@ export function DesktopLeftNav({
   const {hasSession, currentAccount} = useSession()
   const {i18n, t: l} = useLingui()
   const ax = useAnalytics()
-  const {gtMobile} = useBreakpoints()
+  const {gtMobile, gtTablet} = useBreakpoints()
   const isRTL = useIsRTL()
+  const T = phoneXText()
 
   const aa = useAgeAssurance()
   // splitview uses the minimal variant of the leftnav. unfortunately there's no easy
@@ -766,7 +768,7 @@ export function DesktopLeftNav({
             icons={{inactive: ReelsIcon, active: ReelsFilledIcon}}
           />
           <NavItem
-            label={l`التوافقات`}
+            label={T.compat}
             href="/phonex?tab=compat"
             navItem="phonex"
             onNavigateTab={onNavigateTab}
@@ -774,7 +776,7 @@ export function DesktopLeftNav({
             icons={{inactive: BeakerIcon, active: BeakerIcon}}
           />
           <NavItem
-            label={l`المخططات`}
+            label={T.schem}
             href="/phonex?tab=schem"
             navItem="phonex"
             onNavigateTab={onNavigateTab}
@@ -893,9 +895,10 @@ export function DesktopLeftNav({
                   !leftNavMinimalBreakpoint
                     ? LEFT_NAV_MINIMAL_WIDTH - LEFT_NAV_STANDARD_WIDTH
                     : 0
+                const gap = gtTablet ? 48 : 24
                 return isRTL
-                  ? CENTER_COLUMN_WIDTH / 2 - offset - messagesAdjust
-                  : -(CENTER_COLUMN_WIDTH / 2) + offset + messagesAdjust
+                  ? CENTER_COLUMN_WIDTH / 2 + gap - offset - messagesAdjust
+                  : -(CENTER_COLUMN_WIDTH / 2) - gap + offset + messagesAdjust
               })(),
             },
             {translateX: isRTL ? 0 : '-100%'},

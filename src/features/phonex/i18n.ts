@@ -4,6 +4,8 @@ const AR = {
   brand: 'فون إكس',
   subtitle: 'توافقات ومخططات',
   compat: 'التوافقات',
+  back: 'رجوع',
+  owner: 'لوحة التحكم',
   schem: 'المخططات',
   loginPrompt: 'سجّل الدخول بحسابك للمتابعة.',
   retry: 'إعادة المحاولة',
@@ -18,12 +20,15 @@ const AR = {
   schematic: 'المخطط',
   loading: 'جارٍ التحميل…',
   loadError: 'تعذّر فتح المخطط. تحقق من الاتصال.',
+  reelsEmpty: 'لا توجد مقاطع فيديو بعد.',
 }
 
 const EN: typeof AR = {
   brand: 'Phone X',
   subtitle: 'Compatibilities & Schematics',
   compat: 'Compatibilities',
+  back: 'Back',
+  owner: 'Owner panel',
   schem: 'Schematics',
   loginPrompt: 'Sign in to your account to continue.',
   retry: 'Retry',
@@ -38,6 +43,7 @@ const EN: typeof AR = {
   schematic: 'Schematic',
   loading: 'Loading…',
   loadError: 'Could not open the schematic. Check your connection.',
+  reelsEmpty: 'No reels yet.',
 }
 
 export type PhoneXText = typeof AR

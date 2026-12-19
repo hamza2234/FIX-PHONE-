@@ -6,7 +6,6 @@ import {Trans} from '@lingui/react/macro'
 import {useNavigation} from '@react-navigation/native'
 
 import {FEEDBACK_FORM_URL} from '#/lib/constants'
-import {useSupportUrl} from '#/features/phonex/support'
 import {useIsRTL} from '#/lib/rtl'
 import {useSession} from '#/state/session'
 import {useLogoVariant} from '#/view/icons/useLogoVariant'
@@ -15,6 +14,7 @@ import {DesktopSearch} from '#/view/shell/desktop/Search'
 import {SidebarTrendingTopics} from '#/view/shell/desktop/SidebarTrendingTopics'
 import {
   atoms as a,
+  useBreakpoints,
   useGutters,
   useLayoutBreakpoints,
   useTheme,
@@ -26,6 +26,7 @@ import {InlineLinkText} from '#/components/Link'
 import {ProgressGuideList} from '#/components/ProgressGuide/List'
 import {Text} from '#/components/Typography'
 import {SidebarLiveEventFeedsBanner} from '#/features/liveEvents/components/SidebarLiveEventFeedsBanner'
+import {useSupportUrl} from '#/features/phonex/support'
 
 function useWebQueryParams() {
   const navigation = useNavigation()
@@ -60,6 +61,8 @@ export function DesktopRightNav({routeName}: {routeName: string}) {
     !isSearchScreen || (isSearchScreen && !!searchQuery)
   const {rightNavVisible, centerColumnOffset, leftNavMinimal} =
     useLayoutBreakpoints()
+  const {gtTablet} = useBreakpoints()
+  const navGap = gtTablet ? 48 : 24
 
   if (!rightNavVisible || isMessagesRelatedScreen) {
     return null
@@ -79,8 +82,14 @@ export function DesktopRightNav({routeName}: {routeName: string}) {
           transform: [
             {
               translateX: isRTL
-                ? -(300 + (centerColumnOffset ? CENTER_COLUMN_OFFSET : 0))
-                : 300 + (centerColumnOffset ? CENTER_COLUMN_OFFSET : 0),
+                ? -(
+                    300 +
+                    navGap +
+                    (centerColumnOffset ? CENTER_COLUMN_OFFSET : 0)
+                  )
+                : 300 +
+                  navGap +
+                  (centerColumnOffset ? CENTER_COLUMN_OFFSET : 0),
             },
             {translateX: isRTL ? '-100%' : 0},
             ...a.scrollbar_offset.transform,

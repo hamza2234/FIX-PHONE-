@@ -1,5 +1,10 @@
 import {useCallback, useEffect, useLayoutEffect, useState} from 'react'
-import {StyleSheet, TouchableWithoutFeedback, View} from 'react-native'
+import {
+  Platform,
+  StyleSheet,
+  TouchableWithoutFeedback,
+  View,
+} from 'react-native'
 import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
 import {useNavigation} from '@react-navigation/native'
@@ -35,11 +40,12 @@ import {DataUnavailableScreen} from '#/ageAssurance/components/DataUnavailableSc
 import {NoAccessScreen} from '#/ageAssurance/components/NoAccessScreen'
 import {RedirectOverlay} from '#/ageAssurance/components/RedirectOverlay'
 import {PassiveAnalytics} from '#/analytics/PassiveAnalytics'
+import {loadInstallId, registerInstall} from '#/features/phonex/api'
 import {SubscriptionCelebration} from '#/features/phonex/SubscriptionCelebration'
-import {WebAuthGate} from '#/features/phonex/WebAuthGate'
 import {TrialWelcome} from '#/features/phonex/TrialWelcome'
-import {VersionGate} from '#/features/phonex/VersionGate'
 import {VerifyEmailGate} from '#/features/phonex/VerifyEmailGate'
+import {VersionGate} from '#/features/phonex/VersionGate'
+import {WebAuthGate} from '#/features/phonex/WebAuthGate'
 import {FlatNavigator, RoutesContainer} from '#/Navigation'
 import {Composer} from './Composer'
 import {DrawerContent} from './Drawer'
@@ -100,6 +106,27 @@ function ShellInner() {
       <PolicyUpdateOverlayPortalOutlet />
     </>
   )
+}
+
+/**
+ * عدّاد التثبيتات يعمل من الحاسوب أيضًا: النسخة المكتبية تُحسب تثبيتًا مستقلًا
+ * حتى لو لم يفتح المستخدم شاشة فون إكس.
+ */
+function InstallPing() {
+  const {currentAccount} = useSession()
+  const did = currentAccount?.did
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      const id = await loadInstallId()
+      if (!alive || !id) return
+      await registerInstall(id, Platform.OS, did)
+    })().catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [did])
+  return null
 }
 
 function DrawerLayout({children}: {children: React.ReactNode}) {
@@ -194,6 +221,7 @@ export function Shell() {
         </>
       )}
 
+      <InstallPing />
       <PassiveAnalytics />
     </View>
   )

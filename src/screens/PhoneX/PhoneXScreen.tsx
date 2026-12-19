@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react'
+import {useCallback, useState} from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -7,13 +7,20 @@ import {
   View,
 } from 'react-native'
 import Animated, {useAnimatedStyle} from 'react-native-reanimated'
-import {useFocusEffect, useRoute} from '@react-navigation/native'
+import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native'
 
+import {getHomeNavigationAction} from '#/lib/routes/navigation'
+import {useIsRTL} from '#/lib/rtl'
+import {useDesktopImmersiveScreen} from '#/state/shell/desktop-immersive'
 import {useShellLayout} from '#/state/shell/shell-layout'
 import {useTheme} from '#/alf'
+import {
+  ChevronLeft_Stroke2_Corner0_Rounded as ChevronLeftIcon,
+  ChevronRight_Stroke2_Corner0_Rounded as ChevronRightIcon,
+} from '#/components/icons/Chevron'
 import {useAppTheme} from '#/features/phonex/appTheme'
-import {PX_MAX_CONTENT, usePxLayout} from '#/features/phonex/layout'
 import {phoneXText} from '#/features/phonex/i18n'
+import {PX_MAX_CONTENT, usePxLayout} from '#/features/phonex/layout'
 import {SubscriptionIcon} from '#/features/phonex/SubscriptionIcon'
 import {accentColor, palette, PX} from '#/features/phonex/theme'
 import {usePhoneX} from '#/features/phonex/usePhoneX'
@@ -42,6 +49,9 @@ export function PhoneXScreen() {
   // داخل شركة: نُخفي شريط فون إكس العلوي ومبدّل الشاشتين كي تتسع النتائج.
   const [inDetail, setInDetail] = useState(false)
   const {desktop} = usePxLayout()
+  const navigation = useNavigation()
+  const isRTL = useIsRTL()
+  useDesktopImmersiveScreen()
   const {theme} = useAppTheme()
   const themed = theme.id !== 'default'
   const accent = themed ? theme.accent : accentColor()
@@ -62,6 +72,23 @@ export function PhoneXScreen() {
     <View style={[styles.root, {backgroundColor: c.bg}]}>
       {!inDetail ? (
         <View style={[styles.header, desktop && styles.headerWide]}>
+          {desktop ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={T.back}
+              accessibilityHint=""
+              onPress={() => navigation.dispatch(getHomeNavigationAction())}
+              style={({pressed}) => [
+                styles.backBtn,
+                {backgroundColor: c.surface2, opacity: pressed ? 0.6 : 1},
+              ]}>
+              {isRTL ? (
+                <ChevronRightIcon size="md" fill={c.text} />
+              ) : (
+                <ChevronLeftIcon size="md" fill={c.text} />
+              )}
+            </Pressable>
+          ) : null}
           <View style={styles.headerText}>
             <Text
               style={[styles.brand, {color: themed ? theme.accent : c.text}]}>
@@ -224,7 +251,14 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     gap: 10,
   },
-  headerText: {flexShrink: 1},
+  headerText: {flexShrink: 1, flexGrow: 1},
+  backBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   brand: {fontSize: 22, fontWeight: '900'},
   brandSub: {fontSize: 12.5, marginTop: 2},
   segment: {

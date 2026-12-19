@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {Alert, LayoutAnimation, Linking, Pressable, View} from 'react-native'
+import {Alert, LayoutAnimation, Pressable, View} from 'react-native'
 import {useReducedMotion} from 'react-native-reanimated'
 import {removeNuxs} from '@bsky/sdk'
 import {moderateProfile} from '@bsky/sdk/moderation'
@@ -9,9 +9,6 @@ import {useNavigation} from '@react-navigation/native'
 import {type NativeStackScreenProps} from '@react-navigation/native-stack'
 
 import {HITSLOP_10} from '#/lib/constants'
-import {openSupport} from '#/features/phonex/support'
-import {ThemePicker} from '#/features/phonex/ThemePicker'
-import {usePhoneX} from '#/features/phonex/usePhoneX'
 import {useAccountSwitcher} from '#/lib/hooks/useAccountSwitcher'
 import {useApplyPullRequestOTAUpdate} from '#/lib/hooks/useOTAUpdates'
 import {getHomeNavigationAction} from '#/lib/routes/navigation'
@@ -78,6 +75,10 @@ import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_INTERNAL, IS_IOS, IS_NATIVE} from '#/env'
 import {useActorStatus} from '#/features/liveNow'
+import {phoneXText} from '#/features/phonex/i18n'
+import {openSupport} from '#/features/phonex/support'
+import {ThemePicker} from '#/features/phonex/ThemePicker'
+import {usePhoneX} from '#/features/phonex/usePhoneX'
 import {type app} from '#/lexicons'
 import {device, useStorage} from '#/storage'
 import {useActivitySubscriptionsNudged} from '#/storage/hooks/activity-subscriptions-nudged'
@@ -193,13 +194,15 @@ export function SettingsScreen({}: Props) {
               <Trans>Account</Trans>
             </SettingsList.ItemText>
           </SettingsList.LinkItem>
-          <SettingsList.LinkItem to="/phonex" label={l`فون إكس`}>
+          <SettingsList.LinkItem to="/phonex" label={phoneXText().brand}>
             <SettingsList.ItemIcon icon={BeakerIcon} />
             <SettingsList.ItemText>فون إكس</SettingsList.ItemText>
           </SettingsList.LinkItem>
           <ThemePicker />
           {isOwner ? (
-            <SettingsList.LinkItem to="/phonex/owner" label={l`لوحة التحكم`}>
+            <SettingsList.LinkItem
+              to="/phonex/owner"
+              label={phoneXText().owner}>
               <SettingsList.ItemIcon icon={BeakerIcon} />
               <SettingsList.ItemText>لوحة التحكم</SettingsList.ItemText>
             </SettingsList.LinkItem>

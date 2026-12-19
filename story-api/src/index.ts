@@ -132,8 +132,14 @@ class HttpError extends Error {
 
 const CORS: Record<string, string> = {
   'access-control-allow-origin': '*',
+  /*
+   * x-install-id و x-app-version يُرسلان مع كل طلب، وبدون ذكرهما هنا يرفض
+   * المتصفح الطلب كله قبل إرساله (Failed to fetch) — يعمل على الجوال فقط
+   * لأنه لا يطبّق CORS.
+   */
   'access-control-allow-headers':
-    'authorization,content-type,x-did,x-owner-key',
+    'authorization,content-type,x-did,x-owner-key,x-install-id,x-app-version',
+  'access-control-max-age': '86400',
   'access-control-allow-methods': 'GET,POST,OPTIONS',
   'cache-control': 'no-store',
   'x-content-type-options': 'nosniff',
@@ -659,6 +665,11 @@ async function ensureDevicesTable(env: Env): Promise<void> {
   return devicesReady
 }
 
+/*
+ * حساب واحد يخدم جهازين في آن واحد: الهاتف والحاسوب. الجهاز الثالث يطرد
+ * أقدم جهاز بعد مهلة النقل نفسها، فلا يصير الحد عائقًا أمام استخدام عادي.
+ */
+const MAX_DEVICES_PER_ACCOUNT = 2
 const DEVICE_MOVE_LIMIT = 3
 
 async function loadUserChecked(
@@ -687,19 +698,18 @@ async function loadUserChecked(
   if (!user)
     user = await ensureUser(env, did, handle, knownDevice ? 0 : trialDays)
 
-  if (!user.device_id) {
-    await env.STORY_DB.prepare(
-      'UPDATE story_users SET device_id=?, device_at=? WHERE did=?',
-    )
-      .bind(installId, Date.now(), did)
-      .run()
-    await logEvent(env, did, 'device-bind', installId)
-    user = {...user, device_id: installId, device_at: Date.now()}
-  } else if (user.device_id !== installId) {
+  const boundDevices = await env.STORY_DB.prepare(
+    'SELECT install_id FROM story_devices WHERE did=? ORDER BY last_at DESC',
+  )
+    .bind(did)
+    .all<{install_id: string}>()
+  const boundIds = (boundDevices.results ?? []).map(row => row.install_id)
+  const isKnownDevice = boundIds.includes(installId)
+
+  if (!isKnownDevice && boundIds.length >= MAX_DEVICES_PER_ACCOUNT) {
     /*
-     * الربط يمنع مشاركة الاشتراك. النقل مسموح بعد 24 ساعة لتفادي قفل الحساب
-     * عند تغيير الهاتف أو إعادة التثبيت، ومهلة الانتظار تُطبَّق على كل
-     * المعرّفات بلا استثناء بحسب بادئتها.
+     * الجهاز الزائد عن الحد يطرد أقدم جهاز. الانتظار 24 ساعة يمنع مشاركة
+     * الاشتراك بين الأصدقاء، وعدّاد النقل يوقف من يبدّل الأجهزة بلا توقف.
      * حساب المالك مستثنى: تغيّر install_id على الجهاز نفسه (إعادة تثبيت أو
      * مسح بيانات) ليس نقل جهاز، فلا يُحظر ولا ينتظر.
      */
@@ -711,7 +721,7 @@ async function loadUserChecked(
         await logEvent(env, did, 'device-mismatch', installId)
         throw new HttpError(
           403,
-          'الحساب مربوط بهاتف آخر — يمكن نقل الربط بعد 24 ساعة',
+          'الحساب مربوط بجهازين — يمكن ربط جهاز جديد بعد 24 ساعة',
           {
             device_bound: true,
           },
@@ -737,17 +747,28 @@ async function loadUserChecked(
         )
       }
     }
+    const evicted = boundIds[boundIds.length - 1]
     await env.STORY_DB.prepare(
-      'UPDATE story_users SET device_id=?, device_at=? WHERE did=?',
+      'DELETE FROM story_devices WHERE install_id=? AND did=?',
     )
-      .bind(installId, Date.now(), did)
+      .bind(evicted, did)
       .run()
     await logEvent(
       env,
       did,
       'device-migrate',
-      JSON.stringify({from: user.device_id, to: installId}),
+      JSON.stringify({from: evicted, to: installId}),
     )
+  }
+
+  if (user.device_id !== installId) {
+    const kind = user.device_id ? 'device-switch' : 'device-bind'
+    await env.STORY_DB.prepare(
+      'UPDATE story_users SET device_id=?, device_at=? WHERE did=?',
+    )
+      .bind(installId, Date.now(), did)
+      .run()
+    await logEvent(env, did, kind, installId)
     user = {...user, device_id: installId, device_at: Date.now()}
   }
 
@@ -2272,7 +2293,13 @@ async function handleOwner(
       )
         .bind(...filterArgs)
         .first<{n: number}>()
-      return json({ok: true, dry_run: true, days, scope, affected: Number(n?.n || 0)})
+      return json({
+        ok: true,
+        dry_run: true,
+        days,
+        scope,
+        affected: Number(n?.n || 0),
+      })
     }
 
     /*

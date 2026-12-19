@@ -28,6 +28,7 @@ import {
 import {useWebMediaQueries} from '#/lib/hooks/useWebMediaQueries'
 import {useSession} from '#/state/session'
 import {useOnboardingState} from '#/state/shell'
+import {useDesktopImmersive} from '#/state/shell/desktop-immersive'
 import {
   useLoggedOutView,
   useLoggedOutViewControls,
@@ -121,6 +122,7 @@ function NativeStackNavigator({
   const {setShowLoggedOut} = useLoggedOutViewControls()
   const {isMobile} = useWebMediaQueries()
   const {leftNavMinimal} = useLayoutBreakpoints()
+  const immersive = useDesktopImmersive()
   if (!hasSession && (activeRouteRequiresAuth || IS_NATIVE)) {
     return <LoggedOut />
   }
@@ -199,7 +201,7 @@ function NativeStackNavigator({
           describe={describe}
         />
       </View>
-      {IS_WEB && (
+      {IS_WEB && !immersive && (
         <>
           {showBottomBar ? (
             <BottomBarWeb />
