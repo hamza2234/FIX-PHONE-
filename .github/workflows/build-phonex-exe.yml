@@ -47,7 +47,12 @@ jobs:
 
       - name: Build web bundle
         shell: bash
-        run: npm run build-web
+        env:
+          EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH: '1'
+          EXPO_UNSTABLE_TREE_SHAKING: '1'
+        run: |
+          npx expo export --platform web --source-maps
+          node ./scripts/post-web-build.js
 
       - name: Copy web bundle into the desktop shell
         shell: bash
