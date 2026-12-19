@@ -153,6 +153,7 @@ export function VideoFeed() {
           <div
             style={{
               height: '100%',
+              boxSizing: 'border-box',
               scrollSnapAlign: 'start',
               display: 'flex',
               alignItems: 'center',
@@ -183,6 +184,7 @@ function ReelSlide({
     <div
       style={{
         height: '100%',
+        boxSizing: 'border-box',
         scrollSnapAlign: 'start',
         display: 'flex',
         alignItems: 'center',
