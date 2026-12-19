@@ -51,7 +51,8 @@ jobs:
           EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH: '1'
           EXPO_UNSTABLE_TREE_SHAKING: '1'
         run: |
-          npx expo export --platform web --source-maps
+          # npx mis-resolves the hoisted expo shim on Windows; pnpm exec does not.
+          pnpm exec expo export --platform web --source-maps
           node ./scripts/post-web-build.js
 
       - name: Copy web bundle into the desktop shell
