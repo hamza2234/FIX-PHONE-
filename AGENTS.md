@@ -838,3 +838,13 @@ not installed the hook fails with code 127 — run `oxlint --fix` +
 Desktop rebuilds are only triggered by `desktop/**` or the workflow file,
 so bumping `desktop/package.json` version is the cheapest way to ship a
 fresh web bundle (src changes alone do not rebuild the EXE).
+
+Desktop download page: `site/index.html` is published to Cloudflare Pages
+project `phonex-download` (`https://phonex-download.pages.dev`) by
+`Deploy download page` on changes under `site/**`; it skips without
+`CLOUDFLARE_API_TOKEN`. Both buttons point at the release tag
+`phonex-exe-latest`, whose assets are re-uploaded under the fixed names
+`PhoneX-Setup.exe` / `PhoneX-Portable.exe` after every EXE build, so the
+URLs never change. The same build mirrors both files to R2
+(`download/PhoneX-*.exe` in `s-finder`), served as standby links at
+`/dl/windows/setup` and `/dl/windows/portable` on the API worker.

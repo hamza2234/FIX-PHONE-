@@ -153,6 +153,30 @@ function json(data: unknown, status = 200): Response {
   })
 }
 
+/**
+ * Streams a build artifact from R2. The desktop installers are ~96MB, so the
+ * body goes out as a stream and never lands in worker memory.
+ */
+async function r2Download(
+  req: Request,
+  env: Env,
+  key: string,
+  filename: string,
+  contentType: string,
+): Promise<Response> {
+  const obj = await env.STORY_SCHEMATICS.get(key)
+  if (!obj) throw new HttpError(404, 'الملف غير موجود')
+  const headers = new Headers()
+  obj.writeHttpMetadata(headers)
+  headers.set('content-type', contentType)
+  headers.set('content-disposition', `attachment; filename="${filename}"`)
+  headers.set('cache-control', 'public, max-age=300')
+  headers.set('etag', obj.httpEtag)
+  headers.set('content-length', String(obj.size))
+  headers.set('access-control-allow-origin', '*')
+  return new Response(req.method === 'HEAD' ? null : obj.body, {headers})
+}
+
 function daysLeft(expiresAt: number): number {
   if (!expiresAt || expiresAt <= 0) return 0
   return Math.max(0, Math.ceil((expiresAt - Date.now()) / DAY))
@@ -1283,17 +1307,35 @@ async function handle(req: Request, env: Env): Promise<Response> {
   }
 
   if (path === '/download/PhoneX.apk') {
-    const obj = await env.STORY_SCHEMATICS.get('download/PhoneX.apk')
-    if (!obj) throw new HttpError(404, 'الملف غير موجود')
-    const headers = new Headers()
-    obj.writeHttpMetadata(headers)
-    headers.set('content-type', 'application/vnd.android.package-archive')
-    headers.set('content-disposition', 'attachment; filename="PhoneX.apk"')
-    headers.set('cache-control', 'public, max-age=300')
-    headers.set('etag', obj.httpEtag)
-    headers.set('content-length', String(obj.size))
-    headers.set('access-control-allow-origin', '*')
-    return new Response(req.method === 'HEAD' ? null : obj.body, {headers})
+    return r2Download(
+      req,
+      env,
+      'download/PhoneX.apk',
+      'PhoneX.apk',
+      'application/vnd.android.package-archive',
+    )
+  }
+
+  // Standby copy of the desktop installers, used when the GitHub release link
+  // is unreachable. Same names as the release assets so the page can swap them.
+  if (path === '/dl/windows/setup') {
+    return r2Download(
+      req,
+      env,
+      'download/PhoneX-Setup.exe',
+      'PhoneX-Setup.exe',
+      'application/octet-stream',
+    )
+  }
+
+  if (path === '/dl/windows/portable') {
+    return r2Download(
+      req,
+      env,
+      'download/PhoneX-Portable.exe',
+      'PhoneX-Portable.exe',
+      'application/octet-stream',
+    )
   }
 
   const legal = legalResponse(path)
