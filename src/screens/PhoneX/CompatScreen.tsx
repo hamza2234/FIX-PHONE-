@@ -50,7 +50,7 @@ import {
 } from '#/features/phonex/compat-search'
 import {highlightParts} from '#/features/phonex/search'
 import {SupportFab} from '#/features/phonex/SupportFab'
-import {TablerIcon} from '#/features/phonex/TablerIcons'
+import {TablerIcon, type TablerName} from '#/features/phonex/TablerIcons'
 import {PxPressable} from '#/features/phonex/PxPressable'
 import {accentColor, palette, PX} from '#/features/phonex/theme'
 import {
@@ -109,6 +109,7 @@ export function CompatScreen({
   const [selected, setSelected] = useState<Brand | null>(null)
   const [type, setType] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [focused, setFocused] = useState(false)
   /*
    * كل صفوف الشركة/النوع تُنزَّل إلى الجهاز مرة واحدة وتُخزَّن محليًا، فالبحث
    * يقع على الذاكرة فورًا مع كل حرف بلا انتظار الشبكة.
@@ -382,6 +383,17 @@ export function CompatScreen({
     [isOwner, matches],
   )
 
+  /* أمثلة حقيقية من صفوف الشركة تظهر عند الفراغ، فلا يخمّن المستخدم صيغة الاسم. */
+  const suggestions = useMemo(() => {
+    const out: string[] = []
+    for (const r of pool) {
+      const m = r.models[0]
+      if (m && !out.includes(m)) out.push(m)
+      if (out.length >= 4) break
+    }
+    return out
+  }, [pool])
+
   const applyPatched = useCallback(
     (rec: OwnerCompatRecord) => {
       setOwnerRecords(prev => {
@@ -530,150 +542,240 @@ export function CompatScreen({
 
   if (selected) {
     const meta = type ? typeMeta(type) : null
+    const accent = accentColor()
     return (
-      <View
-        style={[
-          styles.root,
-          {backgroundColor: c.bg, paddingTop: insets.top + 4},
-        ]}>
+      <View style={[styles.root, {backgroundColor: c.bg}]}>
         <SupportFab bottom={24} />
-        <View style={styles.detailHeader}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setSelected(null)}>
-            <Text style={[styles.backText, {color: accentColor()}]}>
-              ‹ رجوع
-            </Text>
-          </Pressable>
-          <View style={styles.detailTitleRow}>
-            <BrandLogo name={selected.key || selected.label} size={34} />
-            <Text style={[styles.detailTitle, {color: c.text}]}>
-              {selected.name || selected.label}
-            </Text>
+        <View
+          style={[
+            styles.detailTop,
+            {paddingTop: insets.top + 8},
+            desktop && styles.gridWide,
+          ]}>
+          <View style={styles.titleRow}>
+            <PxPressable
+              accessibilityRole="button"
+              accessibilityLabel="رجوع إلى قائمة الشركات"
+              onPress={() => setSelected(null)}
+              style={[
+                styles.backBtn,
+                {backgroundColor: c.surface, borderColor: c.surface2},
+              ]}
+              hoverStyle={{borderColor: accent + '66'}}>
+              <TablerIcon
+                name="chevron-right"
+                size={16}
+                color={c.text}
+                strokeWidth={2.6}
+              />
+            </PxPressable>
+            <View
+              style={[
+                styles.brandTile,
+                {
+                  backgroundColor:
+                    scheme === 'light' ? '#fff' : 'rgba(255,255,255,0.06)',
+                  borderColor: c.dim + '22',
+                },
+              ]}>
+              <BrandLogo name={selected.key || selected.label} size={26} />
+            </View>
+            <View style={styles.titleTexts}>
+              <Text
+                numberOfLines={1}
+                style={[styles.brandTitle, {color: c.text}]}>
+                {selected.name || selected.label}
+              </Text>
+              <Text numberOfLines={1} style={[styles.brandSub, {color: c.dim}]}>
+                {meta ? `توافقات ${meta.label}` : 'اختر نوع القطعة للبحث'}
+              </Text>
+            </View>
           </View>
-        </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.typeRow}>
-          {TYPES.map(t => {
-            const active = type === t.key
-            return (
+          <View
+            style={[
+              styles.segmented,
+              {backgroundColor: c.surface, borderColor: c.surface2},
+            ]}>
+            {TYPES.map(t => {
+              const active = type === t.key
+              return (
+                <PxPressable
+                  accessibilityRole="button"
+                  accessibilityState={{selected: active}}
+                  key={t.key}
+                  onPress={() => selectType(t.key)}
+                  style={[
+                    styles.segment,
+                    active && {
+                      backgroundColor: t.color + '1C',
+                      borderColor: t.color + '5C',
+                    },
+                  ]}>
+                  <TablerIcon
+                    name={t.icon}
+                    size={15}
+                    color={active ? t.color : c.dim}
+                    strokeWidth={2}
+                  />
+                  <Text
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1}
+                    style={[
+                      styles.segmentText,
+                      {color: active ? t.color : c.dim},
+                    ]}>
+                    {t.label}
+                  </Text>
+                </PxPressable>
+              )
+            })}
+          </View>
+
+          <View
+            style={[
+              styles.searchBox,
+              {
+                backgroundColor: focused ? accent + '0F' : c.surface,
+                borderColor: focused ? accent : c.surface2,
+                shadowColor: accent,
+                shadowOpacity: focused ? 0.35 : 0,
+              },
+            ]}>
+            <View
+              style={[
+                styles.searchBadge,
+                {backgroundColor: accent + (focused ? '26' : '12')},
+              ]}>
+              <TablerIcon
+                name="search"
+                size={16}
+                color={focused ? accent : c.dim}
+                strokeWidth={2.2}
+              />
+            </View>
+            <TextInput
+              accessibilityLabel="بحث في التوافقات"
+              accessibilityHint="اكتب موديل الجهاز، حرفان على الأقل"
+              value={query}
+              onChangeText={onChangeQuery}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              placeholder={
+                meta
+                  ? `ابحث في ${meta.label}… مثال: smart 5`
+                  : 'اختر النوع أولًا ثم ابحث'
+              }
+              placeholderTextColor={c.dim}
+              editable={!!type}
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              style={[styles.searchInput, {color: c.text}]}
+            />
+            {query ? (
               <Pressable
                 accessibilityRole="button"
-                key={t.key}
-                onPress={() => selectType(t.key)}
+                accessibilityLabel="مسح البحث"
+                hitSlop={8}
+                onPress={() => onChangeQuery('')}
+                style={[styles.clearBtn, {backgroundColor: c.surface2}]}>
+                <TablerIcon name="x" size={11} color={c.text} strokeWidth={3} />
+              </Pressable>
+            ) : null}
+          </View>
+
+          {type && !query.trim() && suggestions.length ? (
+            <View style={styles.suggestRow}>
+              <Text style={[styles.suggestLabel, {color: c.dim}]}>جرّب</Text>
+              {suggestions.map(s => (
+                <Pressable
+                  accessibilityRole="button"
+                  key={s}
+                  onPress={() => onChangeQuery(s)}
+                  style={[
+                    styles.suggestChip,
+                    {backgroundColor: c.surface, borderColor: c.surface2},
+                  ]}>
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.suggestText, {color: c.text}]}>
+                    {s}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+
+          {isOwner && type ? (
+            <View style={styles.ownerBar}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  setRowDraft({mode: 'add', models: [], sub: '', type})
+                }
                 style={[
-                  styles.typeChip,
+                  styles.ownerAdd,
                   {
-                    backgroundColor: active ? t.color + '33' : c.surface,
-                    borderColor: active ? t.color : c.dim + '2A',
-                    borderWidth: active ? 1.5 : 1,
+                    backgroundColor: accent + '18',
+                    borderColor: accent + '55',
                   },
                 ]}>
                 <TablerIcon
-                  name={t.icon}
-                  size={15}
-                  color={active ? t.color : c.dim}
-                  strokeWidth={2}
+                  name="plus"
+                  size={12}
+                  color={accent}
+                  strokeWidth={2.8}
                 />
-                <Text
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={1}
-                  style={[
-                    styles.typeLabel,
-                    {color: active ? t.color : c.text},
-                  ]}>
-                  {t.label}
+                <Text style={[styles.ownerAddText, {color: accent}]}>
+                  إضافة صفّ
                 </Text>
               </Pressable>
-            )
-          })}
-        </ScrollView>
-
-        <View
-          style={[
-            styles.searchRow,
-            {
-              backgroundColor: c.surface,
-              borderColor: query.trim() ? accentColor() + '80' : c.surface2,
-            },
-          ]}>
-          <TablerIcon
-            name="search"
-            size={17}
-            color={query.trim() ? accentColor() : c.dim}
-            strokeWidth={2}
-          />
-          <TextInput
-            accessibilityLabel="بحث في التوافقات"
-            accessibilityHint="اكتب موديل الجهاز، حرفان على الأقل"
-            value={query}
-            onChangeText={onChangeQuery}
-            placeholder={
-              meta ? `ابحث في ${meta.label}…` : 'اختر النوع أولًا ثم ابحث'
-            }
-            placeholderTextColor={c.dim}
-            editable={!!type}
-            autoCorrect={false}
-            autoCapitalize="none"
-            returnKeyType="search"
-            style={[styles.searchInput, {color: c.text}]}
-          />
-          {query ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="مسح البحث"
-              hitSlop={8}
-              onPress={() => onChangeQuery('')}
-              style={styles.searchClear}>
-              <TablerIcon name="x" size={14} color={c.dim} strokeWidth={2.5} />
-            </Pressable>
-          ) : null}
-          {query.trim().length >= MIN_QUERY && matches.length ? (
-            <Text style={[styles.searchCount, {color: c.dim}]}>
-              {matches.length}
-            </Text>
+              <Text style={[styles.ownerHint, {color: c.dim}]}>
+                تعديل مباشر داخل الصفوف
+              </Text>
+            </View>
           ) : null}
         </View>
 
-        {isOwner && type ? (
-          <View style={styles.ownerBar}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                setRowDraft({mode: 'add', models: [], sub: '', type})
-              }
-              style={[styles.ownerAdd, {borderColor: accentColor()}]}>
-              <Text style={styles.ownerAddText}>＋ إضافة صفّ</Text>
-            </Pressable>
-            <Text style={[styles.ownerHint, {color: c.dim}]}>
-              تعديل مباشر داخل الصفوف
-            </Text>
-          </View>
-        ) : null}
-
         {!type ? (
-          <Center
-            color={c.dim}
-            text="اختر نوع القطعة أولًا — شاشات أو بطاريات أو زجاج"
+          <EmptyState
+            c={c}
+            icon="device-mobile"
+            title="اختر نوع القطعة"
+            body="شاشات أو بطاريات أو زجاج — ثم ابحث باسم الموديل."
           />
         ) : poolLoading || remoteSearching ? (
           <View style={styles.center}>
-            <ActivityIndicator color={accentColor()} />
+            <ActivityIndicator color={accent} />
+            <Text style={[styles.loadingText, {color: c.dim}]}>
+              جارٍ تحميل التوافقات…
+            </Text>
           </View>
         ) : shown.length === 0 ? (
-          <Center
-            color={c.dim}
-            text={
+          <EmptyState
+            c={c}
+            icon={query.trim().length >= MIN_QUERY ? 'search' : 'device-mobile'}
+            title={
+              !query.trim()
+                ? 'ابحث باسم الموديل'
+                : query.trim().length < MIN_QUERY
+                  ? 'حرفان على الأقل'
+                  : 'لا توجد نتائج'
+            }
+            body={
               !query.trim()
                 ? isOwner
-                  ? `اكتب اسم الموديل للبحث داخل ${meta?.label} — الصفوف لا تُعرض كلها`
-                  : `اكتب اسم الموديل للبحث داخل ${meta?.label}`
+                  ? `اكتب اسم الموديل للبحث داخل ${meta?.label}. الصفوف لا تُعرض كلها.`
+                  : `اكتب اسم الموديل للبحث داخل ${meta?.label}.`
                 : query.trim().length < MIN_QUERY
-                  ? `اكتب حرفين على الأقل للبحث في ${meta?.label}`
-                  : `لا توجد توافقات مطابقة لـ«${query.trim()}» في ${meta?.label}`
+                  ? `أكمل الكتابة — البحث يبدأ من حرفين في ${meta?.label}.`
+                  : `لا توافق لـ«${query.trim()}» في ${meta?.label}. جرّب اسمًا أقصر أو راجع الشركة.`
+            }
+            action={
+              query.trim()
+                ? {label: 'مسح البحث', onPress: () => onChangeQuery('')}
+                : undefined
             }
           />
         ) : (
@@ -684,17 +786,14 @@ export function CompatScreen({
             numColumns={resultCols}
             columnWrapperStyle={resultCols > 1 ? styles.resultRow : undefined}
             contentContainerStyle={[styles.list, desktop && styles.gridWide]}
+            keyboardShouldPersistTaps="handled"
             ListHeaderComponent={
               <View style={styles.resultsHead}>
-                <Text style={[styles.count, {color: c.text}]}>
-                  {isOwner
-                    ? `${matches.length} صفّ`
-                    : matches.length === 1
-                      ? 'نتيجة واحدة'
-                      : `${matches.length} نتيجة`}
+                <Text style={[styles.countNum, {color: c.text}]}>
+                  {matches.length}
                 </Text>
-                <Text style={[styles.countSub, {color: c.dim}]}>
-                  {meta?.label}
+                <Text style={[styles.countLabel, {color: c.dim}]}>
+                  {isOwner ? 'صفّ' : resultWord(matches.length)}
                 </Text>
                 <View style={{flex: 1}} />
                 <View
@@ -705,7 +804,7 @@ export function CompatScreen({
                   <TablerIcon
                     name="bolt"
                     size={10}
-                    color={accentColor()}
+                    color={accent}
                     strokeWidth={2.2}
                   />
                   <Text style={[styles.sortText, {color: c.dim}]}>
@@ -719,7 +818,7 @@ export function CompatScreen({
                 <Text style={[styles.listNote, {color: c.dim}]}>
                   {`تُعرض الأولى ${shown.length} من ${matches.length} — أضف حرفًا أو رقمًا لتضييق البحث`}
                 </Text>
-              ) : null
+              ) : undefined
             }
             renderItem={({item, index}) => (
               <ResultCard
@@ -800,8 +899,17 @@ export function CompatScreen({
       <View
         style={[
           styles.searchRow,
-          {backgroundColor: c.surface, borderColor: c.surface2},
+          {
+            backgroundColor: c.surface,
+            borderColor: filter.trim() ? accentColor() + '80' : c.surface2,
+          },
         ]}>
+        <TablerIcon
+          name="search"
+          size={16}
+          color={filter.trim() ? accentColor() : c.dim}
+          strokeWidth={2.2}
+        />
         <TextInput
           accessibilityLabel="بحث عن شركة"
           accessibilityHint="يكتب جزءًا من اسم الشركة لتصفية القائمة"
@@ -809,8 +917,20 @@ export function CompatScreen({
           onChangeText={setFilter}
           placeholder="ابحث عن شركة…"
           placeholderTextColor={c.dim}
+          autoCorrect={false}
+          autoCapitalize="none"
           style={[styles.searchInput, {color: c.text}]}
         />
+        {filter ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="مسح البحث"
+            hitSlop={8}
+            onPress={() => setFilter('')}
+            style={[styles.clearBtn, {backgroundColor: c.surface2}]}>
+            <TablerIcon name="x" size={11} color={c.text} strokeWidth={3} />
+          </Pressable>
+        ) : null}
       </View>
 
       {loading && brands.length === 0 ? (
@@ -943,13 +1063,11 @@ function ResultCard({
   /*
    * أثناء البحث تُعرض الموديلات المطابقة وحدها: الصفّ يجمع موديلات كثيرة،
    * فإظهارها كلها كان يجعل نتيجة «smart 5» تبدو كأنها كل أجهزة سمارت.
-   * الزر «+N أخرى» يفتح بقية الصفّ لمن يريد رؤيتها.
+   * الزر «N أخرى» يفتح بقية الصفّ لمن يريد رؤيتها.
    */
   const {shown: chips, hidden} = useMemo(
     () =>
-      owner
-        ? {shown: item.models, hidden: 0}
-        : matchingModels(item, query),
+      owner ? {shown: item.models, hidden: 0} : matchingModels(item, query),
     [item, query, owner],
   )
   const [expanded, setExpanded] = useState(false)
@@ -961,7 +1079,7 @@ function ResultCard({
   return (
     <View
       style={[
-        styles.resultCard,
+        styles.card,
         fill && styles.resultCardFill,
         {
           backgroundColor: c.surface,
@@ -969,91 +1087,105 @@ function ResultCard({
           borderLeftColor: meta.color,
         },
       ]}>
-      <View style={styles.cardHead}>
+      <View style={styles.cardTop}>
         <View
           style={[
-            styles.cardIcon,
+            styles.cardType,
             {
-              backgroundColor: meta.color + '22',
-              borderColor: meta.color + '55',
+              backgroundColor: meta.color + '18',
+              borderColor: meta.color + '3A',
             },
           ]}>
           <TablerIcon
             name={meta.icon}
-            size={13}
+            size={11}
             color={meta.color}
-            strokeWidth={2}
+            strokeWidth={2.2}
           />
+          <Text style={[styles.cardTypeText, {color: meta.color}]}>
+            {meta.label}
+          </Text>
         </View>
         {item.sub ? (
           <Highlight
             text={item.sub}
             query={query}
-            style={[styles.subText, {color: PX.cyan}]}
+            style={[styles.subText, {color: c.text}]}
           />
-        ) : (
-          <Text
-            numberOfLines={1}
-            style={[styles.subText, {color: c.dim}]}>
-            {meta.label}
-          </Text>
-        )}
+        ) : null}
         <View style={{flex: 1}} />
         {searching && rank === 0 ? (
           <View
             style={[
               styles.bestBadge,
               {
-                backgroundColor: meta.color + '22',
-                borderColor: meta.color + '66',
+                backgroundColor: meta.color + '1A',
+                borderColor: meta.color + '55',
               },
             ]}>
-            <TablerIcon name="star" size={9} color={meta.color} strokeWidth={2.4} />
+            <TablerIcon
+              name="star"
+              size={9}
+              color={meta.color}
+              strokeWidth={2.4}
+            />
             <Text style={[styles.bestText, {color: meta.color}]}>الأقرب</Text>
           </View>
         ) : null}
       </View>
       <View style={styles.chips}>
-        {visibleChips.map((m, i) => (
-          <View
-            key={`${m}-${i}`}
-            style={[
-              styles.chip,
-              {
-                backgroundColor: meta.color + '1F',
-                borderColor: meta.color + '55',
-              },
-            ]}>
-            <Highlight
-              text={m}
-              query={query}
-              style={[styles.chipText, {color: meta.color}]}
-            />
-            {owner ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`حذف ${m} من الصفّ`}
-                accessibilityHint="يُحذف هذا النصّ وحده من الصفّ"
-                disabled={owner.saving}
-                onPress={() => owner.onRemoveModel(m)}
-                style={styles.chipX}>
-                <Text style={[styles.chipXText, {color: meta.color}]}>×</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ))}
+        {visibleChips.map((m, i) => {
+          const lead = searching && i === 0
+          return (
+            <View
+              key={`${m}-${i}`}
+              style={[
+                styles.chip,
+                lead
+                  ? {
+                      backgroundColor: meta.color + '24',
+                      borderColor: meta.color + '70',
+                    }
+                  : {
+                      backgroundColor: 'transparent',
+                      borderColor: meta.color + '33',
+                    },
+              ]}>
+              <Highlight
+                text={m}
+                query={query}
+                style={[
+                  styles.chipText,
+                  lead && styles.chipTextLead,
+                  {color: meta.color},
+                ]}
+              />
+              {owner ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`حذف ${m} من الصفّ`}
+                  accessibilityHint="يُحذف هذا النصّ وحده من الصفّ"
+                  disabled={owner.saving}
+                  onPress={() => owner.onRemoveModel(m)}
+                  style={styles.chipX}>
+                  <Text style={[styles.chipXText, {color: meta.color}]}>×</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          )
+        })}
         {!expanded && hidden > 0 ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`إظهار ${hidden} موديلًا آخر في هذا الصفّ`}
             onPress={() => setExpanded(true)}
             style={[
-              styles.chip,
-              styles.chipMore,
-              {borderColor: meta.color + '55'},
+              styles.moreBtn,
+              {backgroundColor: c.bg, borderColor: c.surface2},
             ]}>
-            <Text style={[styles.chipText, {color: meta.color}]}>
-              {`+${hidden} أخرى`}
+            <TablerIcon name="plus" size={10} color={c.dim} strokeWidth={2.6} />
+            <Text style={[styles.moreText, {color: c.dim}]}>
+              {`${hidden} أخرى`}
             </Text>
           </Pressable>
         ) : null}
@@ -1115,173 +1247,216 @@ function Highlight({
   )
 }
 
-function Center({color, text}: {color: string; text: string}) {
+function EmptyState({
+  c,
+  icon,
+  title,
+  body,
+  action,
+}: {
+  c: ReturnType<typeof palette>
+  icon: TablerName
+  title: string
+  body: string
+  action?: {label: string; onPress: () => void}
+}) {
   return (
-    <View style={styles.center}>
-      <Text style={[styles.stateText, {color}]}>{text}</Text>
+    <View style={styles.emptyWrap}>
+      <View
+        style={[
+          styles.emptyIcon,
+          {backgroundColor: c.surface, borderColor: c.surface2},
+        ]}>
+        <TablerIcon name={icon} size={24} color={c.dim} strokeWidth={1.8} />
+      </View>
+      <Text style={[styles.emptyTitle, {color: c.text}]}>{title}</Text>
+      <Text style={[styles.emptyBody, {color: c.dim}]}>{body}</Text>
+      {action ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={action.onPress}
+          style={[styles.emptyAction, {borderColor: accentColor()}]}>
+          <Text style={[styles.emptyActionText, {color: accentColor()}]}>
+            {action.label}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   )
 }
 
+/** صيغة الجمع العربية للعدد المعروض بجانب النتائج. */
+function resultWord(n: number) {
+  if (n >= 3 && n <= 10) return 'نتائج'
+  return 'نتيجة'
+}
+
 const styles = StyleSheet.create({
   root: {flex: 1},
+
+  /* ---------- قائمة الشركات ---------- */
   searchRow: {
     marginHorizontal: 14,
-    marginTop: 10,
-    borderRadius: PX.r.md,
+    marginTop: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    minHeight: 48,
   },
   searchInput: {paddingVertical: 12, fontSize: 14, flex: 1},
-  searchClear: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchCount: {
-    fontSize: 12,
-    fontVariant: ['tabular-nums'],
-    paddingHorizontal: 2,
-  },
-  grid: {padding: 14, paddingBottom: 30, gap: 12},
+  grid: {padding: 14, paddingBottom: 40, gap: 12},
   brandCard: {
-    borderRadius: PX.r.lg,
+    borderRadius: 20,
     borderWidth: 1,
-    padding: 10,
+    padding: 12,
     alignItems: 'center',
   },
-  /* على الحاسوب: البطاقة تصعد قليلًا ويتوهّج إطارها تحت المؤشر. */
   brandCardHover: {
     transform: [{translateY: -2}],
     shadowColor: '#000',
-    shadowOpacity: 0.22,
+    shadowOpacity: 0.18,
     shadowRadius: 10,
-    shadowOffset: {width: 0, height: 4},
+    shadowOffset: {width: 0, height: 6},
     elevation: 4,
   },
   logoWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 62,
+    height: 62,
+    borderRadius: 18,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
   },
   brandName: {fontSize: 12.5, fontWeight: '800', marginTop: 8},
   memberChips: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
     gap: 4,
     marginTop: 6,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
   },
   memberChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    borderWidth: 1,
     borderRadius: 999,
+    borderWidth: 1,
     paddingHorizontal: 5,
     paddingVertical: 2,
-    maxWidth: '100%',
   },
   memberChipText: {fontSize: 8.5, fontWeight: '800'},
-  center: {
-    flex: 1,
+
+  /* ---------- شاشة البحث داخل الشركة ---------- */
+  detailTop: {paddingHorizontal: 14, paddingBottom: 10, gap: 10},
+  titleRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
   },
-  stateText: {fontSize: 14, textAlign: 'center'},
-  retry: {
-    marginTop: 14,
-    borderWidth: 1.4,
-    borderRadius: PX.r.sm,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  detailHeader: {paddingHorizontal: 14, paddingTop: 10, gap: 8},
-  backText: {fontSize: 14, fontWeight: '800'},
-  detailTitleRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
-  detailTitle: {fontSize: 18, fontWeight: '900'},
-  typeRow: {
-    flexDirection: 'row',
+  brandTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    borderWidth: 1,
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingTop: 8,
-    paddingBottom: 2,
-    height: 44,
-    flexGrow: 0,
+    justifyContent: 'center',
   },
-  typeChip: {
+  titleTexts: {flex: 1, minWidth: 0, gap: 2},
+  brandTitle: {fontSize: 18, fontWeight: '900', letterSpacing: 0.2},
+  brandSub: {fontSize: 11.5, fontWeight: '600'},
+
+  segmented: {
+    flexDirection: 'row',
+    gap: 6,
+    padding: 4,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  segment: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    height: 32,
-    borderRadius: 30,
+    paddingVertical: 9,
+    paddingHorizontal: 4,
+    borderRadius: 12,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 0,
+    borderColor: 'transparent',
   },
-  typeLabel: {fontSize: 11.5, lineHeight: 15, fontWeight: '800'},
-  list: {padding: 14, gap: 10, paddingBottom: 30},
-  resultRow: {gap: 10},
-  resultCardFill: {flex: 1},
-  gridWide: {alignSelf: 'center', width: '100%', maxWidth: PX_MAX_CONTENT},
-  ownerBar: {
+  segmentText: {fontSize: 11.5, fontWeight: '700'},
+
+  searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingTop: 8,
+    gap: 9,
+    paddingHorizontal: 8,
+    minHeight: 52,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    shadowRadius: 14,
+    shadowOffset: {width: 0, height: 6},
+    elevation: 0,
   },
-  ownerAdd: {
-    borderWidth: 1.2,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  ownerAddText: {color: accentColor(), fontSize: 12.5, fontWeight: '800'},
-  ownerHint: {fontSize: 11},
-  ownerRow: {
-    flexDirection: 'row',
+  searchBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
     alignItems: 'center',
-    gap: 4,
-    marginTop: 10,
+    justifyContent: 'center',
   },
-  ownerBtn: {paddingHorizontal: 8, paddingVertical: 4},
-  ownerBtnText: {fontSize: 12, fontWeight: '800'},
-  chipX: {paddingHorizontal: 4, paddingVertical: 1},
-  chipXText: {fontSize: 13, fontWeight: '900'},
-  toastWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 24,
-    alignItems: 'center',
-  },
-  toast: {
+  clearBtn: {
+    width: 24,
+    height: 24,
     borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  toastText: {color: '#04121A', fontSize: 12.5, fontWeight: '900'},
-  count: {fontSize: 13, fontWeight: '800'},
-  countSub: {fontSize: 11.5},
+
+  suggestRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  suggestLabel: {fontSize: 11, fontWeight: '700'},
+  suggestChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    maxWidth: 150,
+  },
+  suggestText: {fontSize: 11.5, fontWeight: '600'},
+
+  ownerBar: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  ownerAdd: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  ownerAddText: {fontSize: 12, fontWeight: '800'},
+  ownerHint: {fontSize: 10.5},
+
   resultsHead: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    marginBottom: 6,
+    alignItems: 'baseline',
+    gap: 6,
+    marginBottom: 4,
   },
+  countNum: {fontSize: 20, fontWeight: '900'},
+  countLabel: {fontSize: 12, fontWeight: '700'},
   sortChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1290,17 +1465,35 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: 8,
     paddingVertical: 3,
+    alignSelf: 'center',
   },
-  sortText: {fontSize: 10.5, fontWeight: '700'},
-  cardHead: {flexDirection: 'row', alignItems: 'center', gap: 7},
-  cardIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
+  sortText: {fontSize: 10, fontWeight: '700'},
+
+  list: {paddingHorizontal: 14, paddingTop: 4, gap: 10, paddingBottom: 40},
+  resultRow: {gap: 10},
+  gridWide: {alignSelf: 'center', width: '100%', maxWidth: PX_MAX_CONTENT},
+
+  card: {
+    borderRadius: 16,
     borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderLeftWidth: 3,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 9,
   },
+  resultCardFill: {flex: 1},
+  cardTop: {flexDirection: 'row', alignItems: 'center', gap: 7},
+  cardType: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  cardTypeText: {fontSize: 9.5, fontWeight: '800'},
+  subText: {fontSize: 12.5, fontWeight: '800', flexShrink: 1},
   bestBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1310,27 +1503,95 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
-  bestText: {fontSize: 10, fontWeight: '800'},
-  resultCard: {
-    borderRadius: PX.r.md,
-    borderWidth: 1,
-    borderLeftWidth: 4,
-    padding: 14,
-    gap: 8,
-  },
-  subRow: {flexDirection: 'row', alignItems: 'center', gap: 7},
-  subBar: {width: 3, height: 14, borderRadius: 2},
-  subText: {fontSize: 12, fontWeight: '800'},
-  chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 7},
+  bestText: {fontSize: 9.5, fontWeight: '800'},
+
+  chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
   chip: {
-    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 9,
     borderWidth: 1,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
-  chipText: {fontSize: 12, fontWeight: '700'},
-  /* حبّة «+N أخرى»: بلا خلفية كي لا تُقرأ كموديل آخر مطابق. */
-  chipMore: {borderStyle: 'dashed', backgroundColor: 'transparent'},
-  listNote: {fontSize: 12, textAlign: 'center', paddingVertical: 12},
+  chipText: {fontSize: 12, fontWeight: '600'},
+  chipTextLead: {fontWeight: '900'},
+  chipX: {paddingHorizontal: 4, paddingVertical: 1},
+  chipXText: {fontSize: 13, fontWeight: '900'},
+  moreBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    borderRadius: 9,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  moreText: {fontSize: 11, fontWeight: '700'},
+
+  ownerRow: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2},
+  ownerBtn: {paddingHorizontal: 6, paddingVertical: 4},
+  ownerBtnText: {fontSize: 11.5, fontWeight: '800'},
+
+  emptyWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+    paddingVertical: 40,
+    gap: 10,
+  },
+  emptyIcon: {
+    width: 62,
+    height: 62,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  emptyTitle: {fontSize: 15.5, fontWeight: '900', textAlign: 'center'},
+  emptyBody: {
+    fontSize: 12.5,
+    lineHeight: 19,
+    textAlign: 'center',
+    maxWidth: 420,
+  },
+  emptyAction: {
+    marginTop: 6,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  emptyActionText: {fontSize: 12.5, fontWeight: '800'},
+
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    padding: 24,
+  },
+  loadingText: {fontSize: 12.5, fontWeight: '600'},
+  stateText: {fontSize: 14, textAlign: 'center'},
+  retry: {
+    marginTop: 10,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+
   note: {textAlign: 'center', padding: 10, fontSize: 13},
+  listNote: {fontSize: 12, textAlign: 'center', paddingVertical: 12},
+  toastWrap: {
+    position: 'absolute',
+    bottom: 24,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  toast: {borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8},
+  toastText: {color: '#04121A', fontSize: 12.5, fontWeight: '900'},
 })
