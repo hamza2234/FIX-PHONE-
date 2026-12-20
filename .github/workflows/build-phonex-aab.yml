@@ -16,6 +16,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
+                      /usr/share/swift /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -48,6 +54,7 @@ jobs:
 
       - name: Cache Gradle
         uses: actions/cache@v4
+        continue-on-error: true
         with:
           path: |
             ~/.gradle/caches
@@ -62,8 +69,9 @@ jobs:
       - name: Build AAB
         working-directory: android
         env:
-          GRADLE_OPTS: '-Xmx6g -XX:MaxMetaspaceSize=1g -Dorg.gradle.daemon=false'
-          NODE_OPTIONS: '--max-old-space-size=4096'
+          # المستودع خاص ⇒ المشغّل 7GB رام: 6g/4g كان يُقتل بـOOM.
+          GRADLE_OPTS: '-Xmx4g -XX:MaxMetaspaceSize=768m -Dorg.gradle.daemon=false'
+          NODE_OPTIONS: '--max-old-space-size=3072'
         run: |
           chmod +x gradlew
           ./gradlew :app:bundleRelease --no-daemon --build-cache -x lint -x test \
