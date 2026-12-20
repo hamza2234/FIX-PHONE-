@@ -662,9 +662,12 @@ Never upload to Google Play without explicit approval. Never modify
    `META-INF/ANDROIDD.RSA` and `META-INF/MANIFEST.MF`, repack, then
    `jarsigner -keystore /workspace/keys/upload.jks -storepass … -keypass …    -sigalg SHA256withRSA -digestalg SHA-256 signed.aab upload`
    (alias `upload`, passphrase `PhoneX-Upload-2026`). The signer must be
-   SHA1 `70:E3:94:17:60:69:8B:54:CF:3D:1F:8C:62:82:09:C3:09:61:CF:F8`;
-   `keystore/PhoneX-keep.zip.enc` also holds it but the archive passphrase is
-   not the keystore one.
+   SHA1 `70:E3:94:17:60:69:8B:54:CF:3D:1F:8C:62:82:09:C3:09:61:CF:F8`
+   (SHA-256 `44:DB:68:4D:29:BC:6A:AE:16:C7:A0:D0:D2:3B:84:9B:89:E4:73:BA:78:4D:83:17:7E:60:46:CA:4F:AD:70:7B`).
+   `keystore/PhoneX-keep.zip.enc` holds `PhoneX-keep/upload.jks` and opens with
+   **200000 PBKDF2 iterations** — the iteration count is the part that is easy
+   to get wrong, plain `-pbkdf2` (10000) fails with "bad decrypt":
+   `openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in keystore/PhoneX-keep.zip.enc -out /tmp/keep.zip -pass pass:PhoneX-Upload-2026`
 4. `X_PLAY_SA_JSON=/tmp/play-sa.json python3 tools/play/play_upload.py    --aab signed.aab --track production --status completed --notes "…"`
    (`--dry-run` only authenticates).
 
