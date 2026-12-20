@@ -1084,7 +1084,7 @@ function ResultCard({
         {
           backgroundColor: c.surface,
           borderColor: c.surface2,
-          borderLeftColor: meta.color,
+          borderStartColor: meta.color,
         },
       ]}>
       <View style={styles.cardTop}>
@@ -1476,7 +1476,7 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 16,
     borderWidth: 1,
-    borderLeftWidth: 3,
+    borderStartWidth: 3,
     paddingHorizontal: 12,
     paddingVertical: 11,
     gap: 9,
