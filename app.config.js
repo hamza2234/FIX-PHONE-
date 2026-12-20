@@ -208,9 +208,9 @@ module.exports = function (_config) {
          * أندرويد يرفض تركيب نسخة versionCode أخفض من المثبّتة، فيبقى المستخدم
          * على بناء قديم بصمت. CI يضبط PHONEX_VERSION_CODE من رقم التشغيل،
          * فيتزايد تلقائيًا مع كل بناء. الافتراضي يخصّ حزمة Play (AAB) ويرتفع
-         * يدويًا قبل كل رفع: آخر نسخة منشورة على Play كانت 50.
+         * يدويًا قبل كل رفع: آخر نسخة منشورة على Play كانت 1059.
          */
-        versionCode: Number(process.env.PHONEX_VERSION_CODE ?? 1059),
+        versionCode: Number(process.env.PHONEX_VERSION_CODE ?? 1065),
         blockedPermissions: [
           'android.permission.ACCESS_FINE_LOCATION',
           // Play's photo/video policy requires a declaration for broad media
