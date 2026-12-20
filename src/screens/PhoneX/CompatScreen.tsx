@@ -43,7 +43,11 @@ import {
   removeModel,
   splitModelLines,
 } from '#/features/phonex/compat-edit'
-import {searchCompatPool} from '#/features/phonex/compat-search'
+import {
+  MIN_QUERY,
+  matchingModels,
+  searchCompatPool,
+} from '#/features/phonex/compat-search'
 import {highlightParts} from '#/features/phonex/search'
 import {SupportFab} from '#/features/phonex/SupportFab'
 import {TablerIcon} from '#/features/phonex/TablerIcons'
@@ -54,6 +58,9 @@ import {
   CompatRowModal,
   CompatTextModal,
 } from './CompatEditor'
+
+/** أقصى عدد بطاقات تُعرض للمستخدم في البحث الواسع. */
+const MAX_ROWS = 80
 
 const TYPES = [
   {key: 'SCREEN', label: 'شاشات', icon: 'device-mobile', color: '#4D8DFF'},
@@ -273,8 +280,8 @@ export function CompatScreen({
   }, [pool, remote])
 
   const results = useMemo(
-    () => (type ? searchCompatPool(merged, query) : []),
-    [merged, query, type],
+    () => (type ? searchCompatPool(merged, query, {dedupe: !isOwner}) : []),
+    [merged, query, type, isOwner],
   )
 
   /*
@@ -359,11 +366,21 @@ export function CompatScreen({
     void reloadOwner()
   }, [reloadOwner, ownerTick])
 
-  const shown = useMemo(() => {
+  const matches = useMemo(() => {
     // وضع المالك أيضًا لا يعرض شيئًا قبل البحث: الصفوف مادة بحث لا قائمة.
     if (!isOwner) return results
-    return searchCompatPool(ownerRecords, query)
+    return searchCompatPool(ownerRecords, query, {dedupe: false})
   }, [isOwner, results, ownerRecords, query])
+
+  /*
+   * للمستخدم العادي تُعرض أول MAX_ROWS فقط: البحث الواسع («smart») قد يعطي
+   * مئات الصفوف، والقائمة التي لا تنتهي أسوأ من رسالة تدعو لتضييق البحث.
+   * المالك يرى الكل كي يصل إلى أي صفّ يريد تعديله.
+   */
+  const shown = useMemo(
+    () => (isOwner ? matches : matches.slice(0, MAX_ROWS)),
+    [isOwner, matches],
+  )
 
   const applyPatched = useCallback(
     (rec: OwnerCompatRecord) => {
@@ -578,8 +595,17 @@ export function CompatScreen({
         <View
           style={[
             styles.searchRow,
-            {backgroundColor: c.surface, borderColor: c.surface2},
+            {
+              backgroundColor: c.surface,
+              borderColor: query.trim() ? accentColor() + '80' : c.surface2,
+            },
           ]}>
+          <TablerIcon
+            name="search"
+            size={17}
+            color={query.trim() ? accentColor() : c.dim}
+            strokeWidth={2}
+          />
           <TextInput
             accessibilityLabel="بحث في التوافقات"
             accessibilityHint="اكتب موديل الجهاز، حرفان على الأقل"
@@ -590,8 +616,26 @@ export function CompatScreen({
             }
             placeholderTextColor={c.dim}
             editable={!!type}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
             style={[styles.searchInput, {color: c.text}]}
           />
+          {query ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="مسح البحث"
+              hitSlop={8}
+              onPress={() => onChangeQuery('')}
+              style={styles.searchClear}>
+              <TablerIcon name="x" size={14} color={c.dim} strokeWidth={2.5} />
+            </Pressable>
+          ) : null}
+          {query.trim().length >= MIN_QUERY && matches.length ? (
+            <Text style={[styles.searchCount, {color: c.dim}]}>
+              {matches.length}
+            </Text>
+          ) : null}
         </View>
 
         {isOwner && type ? (
@@ -627,7 +671,9 @@ export function CompatScreen({
                 ? isOwner
                   ? `اكتب اسم الموديل للبحث داخل ${meta?.label} — الصفوف لا تُعرض كلها`
                   : `اكتب اسم الموديل للبحث داخل ${meta?.label}`
-                : `لا توجد توافقات مطابقة في ${meta?.label}`
+                : query.trim().length < MIN_QUERY
+                  ? `اكتب حرفين على الأقل للبحث في ${meta?.label}`
+                  : `لا توجد توافقات مطابقة لـ«${query.trim()}» في ${meta?.label}`
             }
           />
         ) : (
@@ -639,18 +685,49 @@ export function CompatScreen({
             columnWrapperStyle={resultCols > 1 ? styles.resultRow : undefined}
             contentContainerStyle={[styles.list, desktop && styles.gridWide]}
             ListHeaderComponent={
-              <Text style={[styles.count, {color: c.dim}]}>
-                {isOwner
-                  ? `${shown.length} صفّ في ${meta?.label}`
-                  : `${shown.length} نتيجة في ${meta?.label}`}
-              </Text>
+              <View style={styles.resultsHead}>
+                <Text style={[styles.count, {color: c.text}]}>
+                  {isOwner
+                    ? `${matches.length} صفّ`
+                    : matches.length === 1
+                      ? 'نتيجة واحدة'
+                      : `${matches.length} نتيجة`}
+                </Text>
+                <Text style={[styles.countSub, {color: c.dim}]}>
+                  {meta?.label}
+                </Text>
+                <View style={{flex: 1}} />
+                <View
+                  style={[
+                    styles.sortChip,
+                    {backgroundColor: c.surface, borderColor: c.surface2},
+                  ]}>
+                  <TablerIcon
+                    name="bolt"
+                    size={10}
+                    color={accentColor()}
+                    strokeWidth={2.2}
+                  />
+                  <Text style={[styles.sortText, {color: c.dim}]}>
+                    الأقرب أولًا
+                  </Text>
+                </View>
+              </View>
             }
-            renderItem={({item}) => (
+            ListFooterComponent={
+              matches.length > shown.length ? (
+                <Text style={[styles.listNote, {color: c.dim}]}>
+                  {`تُعرض الأولى ${shown.length} من ${matches.length} — أضف حرفًا أو رقمًا لتضييق البحث`}
+                </Text>
+              ) : null
+            }
+            renderItem={({item, index}) => (
               <ResultCard
                 item={item}
                 c={c}
                 fill={resultCols > 1}
                 query={query}
+                rank={index}
                 owner={
                   isOwner
                     ? {
@@ -851,6 +928,7 @@ function ResultCard({
   query,
   owner,
   fill,
+  rank,
 }: {
   item: CompatResult
   c: ReturnType<typeof palette>
@@ -858,8 +936,28 @@ function ResultCard({
   owner?: OwnerActions
   /** داخل شبكة الحاسوب: تتقاسم البطاقات عرض الصف. */
   fill?: boolean
+  /** ترتيب البطاقة في النتائج — الأولى تُوسم «الأقرب». */
+  rank?: number
 }) {
   const meta = typeMeta(item.type)
+  /*
+   * أثناء البحث تُعرض الموديلات المطابقة وحدها: الصفّ يجمع موديلات كثيرة،
+   * فإظهارها كلها كان يجعل نتيجة «smart 5» تبدو كأنها كل أجهزة سمارت.
+   * الزر «+N أخرى» يفتح بقية الصفّ لمن يريد رؤيتها.
+   */
+  const {shown: chips, hidden} = useMemo(
+    () =>
+      owner
+        ? {shown: item.models, hidden: 0}
+        : matchingModels(item, query),
+    [item, query, owner],
+  )
+  const [expanded, setExpanded] = useState(false)
+  useEffect(() => {
+    setExpanded(false)
+  }, [query])
+  const visibleChips = expanded ? item.models : chips
+  const searching = query.trim().length >= MIN_QUERY
   return (
     <View
       style={[
@@ -871,18 +969,52 @@ function ResultCard({
           borderLeftColor: meta.color,
         },
       ]}>
-      {item.sub ? (
-        <View style={styles.subRow}>
-          <View style={[styles.subBar, {backgroundColor: meta.color}]} />
+      <View style={styles.cardHead}>
+        <View
+          style={[
+            styles.cardIcon,
+            {
+              backgroundColor: meta.color + '22',
+              borderColor: meta.color + '55',
+            },
+          ]}>
+          <TablerIcon
+            name={meta.icon}
+            size={13}
+            color={meta.color}
+            strokeWidth={2}
+          />
+        </View>
+        {item.sub ? (
           <Highlight
             text={item.sub}
             query={query}
             style={[styles.subText, {color: PX.cyan}]}
           />
-        </View>
-      ) : null}
+        ) : (
+          <Text
+            numberOfLines={1}
+            style={[styles.subText, {color: c.dim}]}>
+            {meta.label}
+          </Text>
+        )}
+        <View style={{flex: 1}} />
+        {searching && rank === 0 ? (
+          <View
+            style={[
+              styles.bestBadge,
+              {
+                backgroundColor: meta.color + '22',
+                borderColor: meta.color + '66',
+              },
+            ]}>
+            <TablerIcon name="star" size={9} color={meta.color} strokeWidth={2.4} />
+            <Text style={[styles.bestText, {color: meta.color}]}>الأقرب</Text>
+          </View>
+        ) : null}
+      </View>
       <View style={styles.chips}>
-        {item.models.map((m, i) => (
+        {visibleChips.map((m, i) => (
           <View
             key={`${m}-${i}`}
             style={[
@@ -910,6 +1042,21 @@ function ResultCard({
             ) : null}
           </View>
         ))}
+        {!expanded && hidden > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`إظهار ${hidden} موديلًا آخر في هذا الصفّ`}
+            onPress={() => setExpanded(true)}
+            style={[
+              styles.chip,
+              styles.chipMore,
+              {borderColor: meta.color + '55'},
+            ]}>
+            <Text style={[styles.chipText, {color: meta.color}]}>
+              {`+${hidden} أخرى`}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
       {owner ? (
         <View style={styles.ownerRow}>
@@ -983,9 +1130,24 @@ const styles = StyleSheet.create({
     marginTop: 10,
     borderRadius: PX.r.md,
     borderWidth: 1,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  searchInput: {paddingVertical: 12, fontSize: 14},
+  searchInput: {paddingVertical: 12, fontSize: 14, flex: 1},
+  searchClear: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchCount: {
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+    paddingHorizontal: 2,
+  },
   grid: {padding: 14, paddingBottom: 30, gap: 12},
   brandCard: {
     borderRadius: PX.r.lg,
@@ -1112,7 +1274,43 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   toastText: {color: '#04121A', fontSize: 12.5, fontWeight: '900'},
-  count: {fontSize: 12.5, marginBottom: 4},
+  count: {fontSize: 13, fontWeight: '800'},
+  countSub: {fontSize: 11.5},
+  resultsHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginBottom: 6,
+  },
+  sortChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  sortText: {fontSize: 10.5, fontWeight: '700'},
+  cardHead: {flexDirection: 'row', alignItems: 'center', gap: 7},
+  cardIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bestBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  bestText: {fontSize: 10, fontWeight: '800'},
   resultCard: {
     borderRadius: PX.r.md,
     borderWidth: 1,
@@ -1131,5 +1329,8 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   chipText: {fontSize: 12, fontWeight: '700'},
+  /* حبّة «+N أخرى»: بلا خلفية كي لا تُقرأ كموديل آخر مطابق. */
+  chipMore: {borderStyle: 'dashed', backgroundColor: 'transparent'},
+  listNote: {fontSize: 12, textAlign: 'center', paddingVertical: 12},
   note: {textAlign: 'center', padding: 10, fontSize: 13},
 })
