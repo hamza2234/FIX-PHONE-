@@ -22,6 +22,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # مساحة القرص على مشغّل GitHub ~14GB والبناء بلا كاش يحتاج أكثر،
+      # فيفشل Gradle بـ«No space left on device» بلا سبب ظاهر.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
+                      /usr/share/swift /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -78,12 +86,26 @@ jobs:
       - name: Build APK
         working-directory: android
         env:
-          GRADLE_OPTS: '-Xmx6g -XX:MaxMetaspaceSize=1g -Dorg.gradle.daemon=false'
-          NODE_OPTIONS: '--max-old-space-size=4096'
+          # المستودع خاص ⇒ المشغّل 7GB رام. 6g لـGradle + 4g لـNode كان
+          # يُقتل بـOOM عند البناء بلا كاش.
+          GRADLE_OPTS: '-Xmx4g -XX:MaxMetaspaceSize=768m -Dorg.gradle.daemon=false'
+          NODE_OPTIONS: '--max-old-space-size=3072'
         run: |
           chmod +x gradlew
+          set -o pipefail
           ./gradlew :app:assembleRelease --no-daemon --build-cache -x lint -x test \
-            -PreactNativeArchitectures=arm64-v8a
+            --console=plain --stacktrace \
+            -PreactNativeArchitectures=arm64-v8a 2>&1 | tee /tmp/gradle.log
+
+      # سجلّ البناء لا يُقرأ من الواجهة عند فشل خطوة، فيُرفَع كأثر للتنزيل.
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-log
+          path: /tmp/gradle.log
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Collect APK
         run: |
