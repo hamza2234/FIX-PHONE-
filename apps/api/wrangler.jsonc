@@ -2,6 +2,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "phonex-api",
   "main": "src/index.ts",
+  "assets": {
+    "directory": "../web",
+    "not_found_handling": "single-page-application"
+  },
   "compatibility_date": "2026-01-03",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },

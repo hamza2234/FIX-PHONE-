@@ -1,0 +1,41 @@
+{
+  // Isolated production stack for PhoneX. Every name below is new, so this
+  // deployment cannot read, bind to or affect any other Worker, D1 or R2
+  // bucket in the account.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "phonex-gate",
+  "main": "src/index.ts",
+  "assets": {
+    "directory": "../web",
+    "not_found_handling": "single-page-application"
+  },
+  "compatibility_date": "2026-01-03",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "migrations_dir": "migrations",
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "phonex-gate-db",
+      "database_id": "REPLACE_WITH_D1_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  "r2_buckets": [
+    {
+      "binding": "CONTENT",
+      "bucket_name": "phonex-gate-content"
+    }
+  ],
+
+  "durable_objects": {
+    "bindings": [{ "name": "QUOTA", "class_name": "QuotaObject" }]
+  },
+
+  "vars": {
+    "ENVIRONMENT": "production",
+    "BETTER_AUTH_URL": "https://phonex-gate.<YOUR-SUBDOMAIN>.workers.dev"
+  }
+}

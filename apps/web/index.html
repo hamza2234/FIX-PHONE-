@@ -531,8 +531,14 @@
     return false;
   };
 
-  var saved = localStorage.getItem("px_server");
-  if (saved) $("in-server").value = saved;
+  var sameOrigin = location.protocol === "https:" || location.protocol === "http:";
+  if (sameOrigin && location.host && location.host !== "app.phonex.local") {
+    state.server = location.origin;
+    $("in-server").value = location.origin;
+  } else {
+    var saved = localStorage.getItem("px_server");
+    if (saved) $("in-server").value = saved;
+  }
   show("login");
 })();
 </script>

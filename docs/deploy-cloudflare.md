@@ -86,3 +86,41 @@ Cloudflare Zero Trust → Access → Applications → Self-hosted:
 | Zero Trust Access | 50 مستخدم | — |
 
 Durable Objects للمخطط SQLite يتطلب خطة Workers Paid ($5/شهر) — وهو البند الوحيد الإلزامي المدفوع.
+
+
+## نشر معزول تماماً (بدون أي تأثير على التطبيقات الأخرى)
+
+هذا النشر يستخدم أسماءً جديدة بالكامل، فلا يتصل بأي Worker أو D1 أو R2 قائم:
+
+| المورد | الاسم |
+|---|---|
+| Worker | `phonex-gate` |
+| D1 | `phonex-gate-db` |
+| R2 | `phonex-gate-content` |
+
+```bash
+cd apps/api
+export CLOUDFLARE_API_TOKEN=...      # توكن جديد مقيّد لهذا العمل
+export CLOUDFLARE_ACCOUNT_ID=...
+./scripts/provision-cloudflare.sh    # ينشئ D1 وR2 فقط
+# انسخ database_id إلى wrangler.prod.jsonc ثم:
+npx wrangler d1 migrations apply phonex-gate-db --remote --config wrangler.prod.jsonc
+npx wrangler secret put BETTER_AUTH_SECRET --config wrangler.prod.jsonc
+npx wrangler secret put CONTENT_KEK --config wrangler.prod.jsonc
+npx wrangler secret put INTERNAL_TOKEN --config wrangler.prod.jsonc
+npx wrangler deploy --config wrangler.prod.jsonc
+```
+
+`CONTENT_KEK` يجب أن يكون 32 بايت base64: `openssl rand -base64 32`.
+
+الواجهة تُخدم من نفس الـ Worker على `/` (Workers Static Assets)، فيعمل المتصفح
+والتطبيق على نفس الأصل دون أي إعداد CORS إضافي.
+
+### ربط المكتبة الحالية دون تعديلها
+
+البيانات الحالية (المخططات والتوافقات) تبقى كما هي. الطريق الآمن:
+
+1. تصدير للقراءة فقط من المصدر (نسخة SQL أو ملفات R2) — لا كتابة إطلاقاً.
+2. استيرادها إلى `phonex-gate-db` و`phonex-gate-content` عبر `POST /v1/admin/items`
+   الذي يشفّر كل ملف قبل تخزينه.
+3. لا يوجد أي binding مباشر بين الـ Worker الجديد وقواعدك الحالية.
