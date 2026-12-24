@@ -9,6 +9,12 @@
 - Device binding: the hook in `src/auth.ts` reads `x-device-id` first, then the body. better-auth strips unknown keys from the sign-in body, so clients must send the header there.
 - Media never exposes `r2_key` or keys to clients; `/v1/media/:itemId` decrypts server-side with `CONTENT_KEK`.
 - Owners and admins bypass quota limits; everyone else is bounded by `quota_policies` via the `QuotaObject` Durable Object.
+- Device slots are per-plan (`plans.max_devices`); staff get 10 so the owner can stay signed in on the dashboard and a phone at once. Failing that check returns `403 device_already_bound`.
+
+## Production stack (live)
+- Worker `fixphone-gate` → `https://fixphone-gate.hmzzhproxy29127.workers.dev`; config `apps/api/wrangler.prod.jsonc`.
+- D1 `story-db`, R2 `fixphone-gate-content` (`CONTENT`, encrypted writes) and `s-finder` (`CONTENT_LEGACY`, read-only legacy library).
+- The real library lives under the `clean/` prefix of `s-finder`: 16,626 files / ~106 GB, imported into `items` with `storage='legacy'`. Everything else in that bucket is unindexed junk.
 
 ## Tests
 - `npm test` runs unit tests plus real Worker integration tests (`test/api.integration.test.ts`) through `@cloudflare/vitest-pool-workers`.
