@@ -1,0 +1,283 @@
+const CSP = [
+  "default-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+  "font-src 'self' https://cdn.jsdelivr.net",
+  "script-src 'self'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+].join("; ");
+
+export const dashboardCsp = CSP;
+
+export const dashboardHtml = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة مالك PhoneX</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.0.0-beta20/dist/css/tabler.rtl.min.css">
+</head>
+<body class="antialiased">
+<div class="page">
+  <header class="navbar navbar-expand-md d-print-none">
+    <div class="container-xl">
+      <span class="navbar-brand">PhoneX — لوحة المالك</span>
+      <div class="navbar-nav flex-row order-md-last">
+        <button class="btn btn-sm btn-outline-secondary" id="signout" hidden>خروج</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page-wrapper">
+    <div class="page-body">
+      <div class="container-xl">
+
+        <section id="login-card" class="card card-md mx-auto" style="max-width:26rem">
+          <div class="card-body">
+            <h2 class="h3 text-center mb-3">دخول المالك</h2>
+            <div class="mb-3">
+              <label class="form-label">البريد</label>
+              <input class="form-control" id="email" type="email" autocomplete="username">
+            </div>
+            <div class="mb-3">
+              <label class="form-label">كلمة المرور</label>
+              <input class="form-control" id="password" type="password" autocomplete="current-password">
+            </div>
+            <div class="alert alert-danger d-none" id="login-error"></div>
+            <button class="btn btn-primary w-100" id="login">دخول</button>
+          </div>
+        </section>
+
+        <div id="app" hidden>
+          <div class="row row-cards">
+            <div class="col-sm-6 col-lg-3"><div class="card"><div class="card-body">
+              <div class="text-secondary">المستخدمون</div>
+              <div class="h1 m-0" id="stat-users">-</div>
+            </div></div></div>
+            <div class="col-sm-6 col-lg-3"><div class="card"><div class="card-body">
+              <div class="text-secondary">الجلسات</div>
+              <div class="h1 m-0" id="stat-sessions">-</div>
+            </div></div></div>
+            <div class="col-sm-6 col-lg-3"><div class="card"><div class="card-body">
+              <div class="text-secondary">الملفات</div>
+              <div class="h1 m-0" id="stat-items">-</div>
+            </div></div></div>
+            <div class="col-sm-6 col-lg-3"><div class="card"><div class="card-body">
+              <div class="text-secondary">تنبيهات مفتوحة</div>
+              <div class="h1 m-0 text-danger" id="stat-alerts">-</div>
+            </div></div></div>
+          </div>
+
+          <div class="card mt-3">
+            <div class="card-header"><h3 class="card-title">المستخدمون</h3>
+              <div class="card-actions">
+                <input class="form-control form-control-sm" id="user-search" placeholder="بحث بالبريد">
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-vcenter card-table">
+                <thead><tr><th>البريد</th><th>الدور</th><th>محظور</th><th>إجراءات</th></tr></thead>
+                <tbody id="users"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-3">
+            <div class="card-header"><h3 class="card-title">رفع مخطط جديد</h3></div>
+            <div class="card-body">
+              <div class="row">
+                <div class="col-md-4 mb-2">
+                  <label class="form-label">القسم</label>
+                  <select class="form-select" id="upload-section"></select>
+                </div>
+                <div class="col-md-4 mb-2">
+                  <label class="form-label">العنوان</label>
+                  <input class="form-control" id="upload-title">
+                </div>
+                <div class="col-md-4 mb-2">
+                  <label class="form-label">الملف</label>
+                  <input class="form-control" id="upload-file" type="file">
+                </div>
+              </div>
+              <button class="btn btn-primary" id="upload">تشفير ورفع</button>
+              <div class="mt-2 small" id="upload-result"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/admin/app.js"></script>
+</body>
+</html>`;
+
+export const dashboardJs = `
+(function () {
+  var deviceKey = 'phonex.owner.device';
+  var deviceId = localStorage.getItem(deviceKey);
+  if (!deviceId) {
+    deviceId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+    localStorage.setItem(deviceKey, deviceId);
+  }
+
+  function el(id) { return document.getElementById(id); }
+
+  function api(path, options) {
+    var opts = options || {};
+    opts.credentials = 'same-origin';
+    return fetch(path, opts).then(function (res) {
+      if (res.status === 401 || res.status === 403) {
+        var err = new Error('forbidden');
+        err.status = res.status;
+        throw err;
+      }
+      if (!res.ok) { throw new Error('http_' + res.status); }
+      if (res.status === 204) { return null; }
+      return res.json();
+    });
+  }
+
+  function showLogin() {
+    el('app').hidden = true;
+    el('login-card').hidden = false;
+    el('signout').hidden = true;
+  }
+
+  function showApp() {
+    el('login-card').hidden = true;
+    el('app').hidden = false;
+    el('signout').hidden = false;
+    loadAll();
+  }
+
+  function loadAll() {
+    api('/v1/admin/overview').then(function (s) {
+      el('stat-users').textContent = s.users;
+      el('stat-sessions').textContent = s.sessions;
+      el('stat-items').textContent = s.items;
+      el('stat-alerts').textContent = s.openAlerts;
+    }).catch(showLogin);
+    loadUsers('');
+    loadSections();
+  }
+
+  function loadUsers(q) {
+    api('/v1/admin/users?q=' + encodeURIComponent(q || '')).then(function (data) {
+      var body = el('users');
+      body.innerHTML = '';
+      (data.users || []).forEach(function (u) {
+        var tr = document.createElement('tr');
+        var email = document.createElement('td');
+        email.textContent = u.email;
+        var role = document.createElement('td');
+        role.textContent = u.role || 'user';
+        var banned = document.createElement('td');
+        banned.textContent = u.banned ? 'نعم' : 'لا';
+        var actions = document.createElement('td');
+
+        var toggle = document.createElement('button');
+        toggle.className = 'btn btn-sm btn-outline-' + (u.banned ? 'success' : 'danger') + ' me-1';
+        toggle.textContent = u.banned ? 'رفع الحظر' : 'حظر';
+        toggle.onclick = function () {
+          api('/v1/admin/users/' + u.id + (u.banned ? '/unban' : '/ban'), { method: 'POST' })
+            .then(function () { loadUsers(el('user-search').value); });
+        };
+
+        var release = document.createElement('button');
+        release.className = 'btn btn-sm btn-outline-secondary';
+        release.textContent = 'تحرير الجهاز';
+        release.onclick = function () {
+          api('/v1/admin/users/' + u.id + '/revoke-sessions', { method: 'POST' })
+            .then(function () { loadUsers(el('user-search').value); });
+        };
+
+        actions.appendChild(toggle);
+        actions.appendChild(release);
+        tr.appendChild(email);
+        tr.appendChild(role);
+        tr.appendChild(banned);
+        tr.appendChild(actions);
+        body.appendChild(tr);
+      });
+    }).catch(showLogin);
+  }
+
+  function loadSections() {
+    api('/v1/catalog/sections').then(function (data) {
+      var select = el('upload-section');
+      select.innerHTML = '';
+      (data.sections || []).forEach(function (s) {
+        var option = document.createElement('option');
+        option.value = s.id;
+        option.textContent = s.title;
+        select.appendChild(option);
+      });
+    }).catch(function () {});
+  }
+
+  el('login').onclick = function () {
+    var error = el('login-error');
+    error.classList.add('d-none');
+    api('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: el('email').value,
+        password: el('password').value,
+        deviceId: deviceId,
+      }),
+    }).then(function () {
+      el('password').value = '';
+      return api('/api/auth/get-session');
+    }).then(function (session) {
+      if (!session || !session.user || session.user.role !== 'owner') {
+        error.textContent = 'هذا الحساب ليس المالك.';
+        error.classList.remove('d-none');
+        return api('/api/auth/sign-out', { method: 'POST' }).catch(function () {});
+      }
+      showApp();
+    }).catch(function (err) {
+      error.textContent = err.status === 401 ? 'بيانات الدخول غير صحيحة.' : 'تعذّر الدخول (قد يكون الحساب مرتبطاً بجهاز آخر).';
+      error.classList.remove('d-none');
+    });
+  };
+
+  el('signout').onclick = function () {
+    api('/api/auth/sign-out', { method: 'POST' }).catch(function () {}).then(showLogin);
+  };
+
+  el('user-search').oninput = function (event) {
+    loadUsers(event.target.value);
+  };
+
+  el('upload').onclick = function () {
+    var file = el('upload-file').files[0];
+    var title = el('upload-title').value.trim();
+    var section = el('upload-section').value;
+    var out = el('upload-result');
+    if (!file || !title || !section) {
+      out.textContent = 'اختر القسم والعنوان والملف.';
+      return;
+    }
+    var form = new FormData();
+    form.append('sectionId', section);
+    form.append('title', title);
+    form.append('file', file);
+    out.textContent = 'جارٍ التشفير والرفع...';
+    api('/v1/admin/items', { method: 'POST', body: form }).then(function (res) {
+      out.textContent = 'تم: ' + res.chunks + ' قطعة مشفّرة، ' + res.bytes + ' بايت.';
+      el('upload-title').value = '';
+      el('upload-file').value = '';
+    }).catch(function () { out.textContent = 'فشل الرفع.'; });
+  };
+
+  api('/api/auth/get-session').then(function (session) {
+    if (session && session.user && session.user.role === 'owner') { showApp(); } else { showLogin(); }
+  }).catch(showLogin);
+})();
+`;

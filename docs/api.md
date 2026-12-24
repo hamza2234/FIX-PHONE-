@@ -62,6 +62,38 @@ npx wrangler d1 execute phonex --remote \
 
 القوائم محدودة: 50 افتراضياً و200 كحد أقصى.
 
+## بوابة الميديا — `/v1/media/:itemId`
+
+مسار واحد فقط، يتطلب جلسة صالحة:
+
+1. يتحقق من الاستحقاق (الاشتراك + القسم + الاستثناءات). الرفض `403 not_entitled` مع `reason`:
+   `no_subscription` / `section_not_in_plan` / `explicit_deny`.
+2. يحجز حصة من Durable Object (ملفات مختلفة/يوم، تغطية القسم، تزامن، بايتات). الرفض `429 quota_exceeded` مع `reason`.
+3. يفكّ تغليف الـ DEK داخل الـ Worker، يقرأ القطع المشفّرة من R2، يفكّ تشفيرها ويرسل المدى المطلوب فقط.
+4. يسجّل الوصول في `access_events` ويحرّر الجلسة بعد انتهاء البثّ.
+
+- يدعم `Range: bytes=…` ويرد `206` مع `content-range`.
+- `Accept-Ranges: bytes`، `cache-control: no-store`، لا روابط R2 ولا مفاتيح في الاستجابة.
+- **Honeytoken**: أي وصول لصف مُعلَّم → تنبيه `critical` + حظر فوري.
+- **الحظر التلقائي**: 5 عمليات رفض في 24 ساعة → `banned = 1` وحذف كل الجلسات وتنبيه `bulk_extraction_suspected`.
+
+## لوحة المالك
+
+`GET /admin` — صفحة واحدة (Tabler، MIT) يخدمها الـ Worker نفسه:
+
+- دخول بالبريد وكلمة المرور، وتُقبل فقط جلسة دورها `owner`.
+- إحصاءات، جدول مستخدمين (حظر/رفع حظر/تحرير جهاز)، ورفع مخططات مباشرة.
+- CSP صارم: لا سكربتات خارجية، والمصادر محصورة بالنطاق نفسه عدا CSS من CDN.
+
+إضافات المالك:
+
+| المسار | الوظيفة |
+|---|---|
+| `POST /v1/admin/items` | رفع multipart (`sectionId`, `title`, `file`) → تشفير مقطّع + R2 + صفوف D1 |
+| `DELETE /v1/admin/items/:id` | حذف الملف وكل قطعه من R2 |
+| `GET /v1/admin/plans` | الخطط المتاحة |
+| `POST /v1/admin/users/:id/subscription` | `{ planId, periodDays }` لتفعيل/تغيير الاشتراك |
+
 ## داخلي
 
 `POST /internal/quota/reserve` — يتطلب `x-internal-token`، ويحوّل الطلب إلى Durable Object للحصص.

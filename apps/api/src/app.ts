@@ -5,6 +5,8 @@ import { timingSafeEqualString } from "./lib/timing-safe";
 import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { catalogRoutes } from "./routes/catalog";
+import { dashboardRoutes } from "./routes/dashboard";
+import { mediaRoutes } from "./routes/media";
 
 export const app = new Hono<AppEnv>();
 
@@ -20,6 +22,8 @@ app.get("/health", (c) => c.json({ ok: true, environment: c.env.ENVIRONMENT }));
 app.route("/api/auth", authRoutes);
 app.route("/v1/admin", adminRoutes);
 app.route("/v1", catalogRoutes);
+app.route("/v1/media", mediaRoutes);
+app.route("/admin", dashboardRoutes);
 
 interface ReservePayload {
   userId: string;
