@@ -97,12 +97,23 @@ public class CatalogActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
+        if (Session.demo) show("نسخة تجريبية — بيانات وهمية");
         loadSections();
     }
 
     private void loadSections() {
         mode = MODE_SECTIONS;
         searchField.setVisibility(EditText.GONE);
+        if (Session.demo) {
+            List<String> names = new ArrayList<>();
+            List<String> values = new ArrayList<>();
+            for (Demo.Row row : Demo.sections()) {
+                values.add(row.id);
+                names.add(row.title);
+            }
+            render(names, values, "لا توجد أقسام");
+            return;
+        }
         show("جارٍ التحميل…");
         Api.run(
                 () -> Api.getJson(Session.baseUrl, "/v1/catalog/sections", Session.token),
@@ -134,6 +145,16 @@ public class CatalogActivity extends Activity {
 
     private void loadItems(String sectionId) {
         mode = MODE_ITEMS;
+        if (Session.demo) {
+            List<String> names = new ArrayList<>();
+            List<String> values = new ArrayList<>();
+            for (Demo.Row row : Demo.items(sectionId)) {
+                values.add(row.id);
+                names.add(row.title);
+            }
+            render(names, values, "لا توجد ملفات في هذا القسم");
+            return;
+        }
         show("جارٍ التحميل…");
         String path = "/v1/library/items?limit=100&sectionId=" + encode(sectionId);
         Api.run(
@@ -166,6 +187,18 @@ public class CatalogActivity extends Activity {
     }
 
     private void loadModels(String query) {
+        if (Session.demo) {
+            List<String> names = new ArrayList<>();
+            List<String> values = new ArrayList<>();
+            String needle = query == null ? "" : query.toLowerCase();
+            for (Demo.Row row : Demo.models()) {
+                if (!needle.isEmpty() && !row.title.toLowerCase().contains(needle)) continue;
+                values.add(row.id);
+                names.add(row.title);
+            }
+            render(names, values, "لا نتائج");
+            return;
+        }
         show("جارٍ التحميل…");
         String path = "/v1/catalog/models?limit=100&q=" + encode(query);
         Api.run(
@@ -198,6 +231,16 @@ public class CatalogActivity extends Activity {
 
     private void loadCompatibility(String modelId) {
         mode = MODE_COMPAT;
+        if (Session.demo) {
+            List<String> names = new ArrayList<>();
+            List<String> values = new ArrayList<>();
+            for (Demo.Row row : Demo.compat(modelId)) {
+                values.add(row.id);
+                names.add(row.title);
+            }
+            render(names, values, "لا توجد توافقات مسجّلة");
+            return;
+        }
         show("جارٍ التحميل…");
         String path = "/v1/catalog/compatibility?modelId=" + encode(modelId);
         Api.run(

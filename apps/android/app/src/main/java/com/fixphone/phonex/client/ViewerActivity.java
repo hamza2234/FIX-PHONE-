@@ -43,6 +43,14 @@ public class ViewerActivity extends Activity {
 
         setContentView(root);
 
+        if (Session.demo) {
+            int width = 1080;
+            int height = 720;
+            imageView.setImageBitmap(Demo.schematic(this, title, width, height));
+            statusView.setText("نسخة تجريبية — مخطط وهمي");
+            return;
+        }
+
         if (itemId == null || Session.token.isEmpty()) {
             statusView.setText("جلسة غير صالحة");
             return;

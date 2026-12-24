@@ -11,6 +11,7 @@ final class Session {
 
     static String token = "";
     static String baseUrl = "";
+    static boolean demo = false;
 
     private Session() {
     }
@@ -30,5 +31,6 @@ final class Session {
 
     static void clear() {
         token = "";
+        demo = false;
     }
 }

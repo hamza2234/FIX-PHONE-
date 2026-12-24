@@ -57,6 +57,21 @@ public class LoginActivity extends Activity {
         login.setOnClickListener(view -> signIn());
         root.addView(login, matchWidth());
 
+        Button demo = new Button(this);
+        demo.setText("عرض تجريبي بدون حساب");
+        demo.setOnClickListener(view -> {
+            Session.demo = true;
+            Session.token = "demo";
+            startActivity(new Intent(LoginActivity.this, CatalogActivity.class));
+            finish();
+        });
+        root.addView(demo, matchWidth());
+
+        TextView note = new TextView(this);
+        note.setText("الوضع التجريبي يعرض شاشات التطبيق ببيانات وهمية دون اتصال بالخادم.");
+        note.setPadding(0, dp(8), 0, 0);
+        root.addView(note, matchWidth());
+
         statusView = new TextView(this);
         statusView.setPadding(0, dp(12), 0, 0);
         root.addView(statusView, matchWidth());
