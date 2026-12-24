@@ -32,3 +32,5 @@ local.properties
 .idea/
 .vscode/
 *.log
+.dev.vars
+.wrangler/

@@ -67,7 +67,9 @@ function build(env: Env) {
               throw new APIError("BAD_REQUEST", { message: "device_id_required" });
             }
 
-            const maxDevices = await maxDevicesFor(env.DB, session.userId);
+            // Strict binding: one phone per account regardless of plan. The owner
+            // frees the device from the dashboard when a technician changes phone.
+            const maxDevices = 1;
             const { results } = await env.DB.prepare(
               'SELECT DISTINCT "deviceId" FROM "session" WHERE "userId" = ? AND "deviceId" IS NOT NULL',
             )
@@ -87,20 +89,3 @@ function build(env: Env) {
   });
 }
 
-async function maxDevicesFor(db: D1Database, userId: string): Promise<number> {
-  const now = Date.now();
-  const row = await db
-    .prepare(
-      `SELECT p.max_devices AS max_devices
-         FROM subscriptions s
-         JOIN plans p ON p.id = s.plan_id
-        WHERE s.user_id = ?
-          AND s.status = 'active'
-          AND (s.period_end IS NULL OR s.period_end > ?)
-        ORDER BY s.period_end DESC
-        LIMIT 1`,
-    )
-    .bind(userId, now)
-    .first<{ max_devices: number }>();
-  return row?.max_devices ?? 1;
-}

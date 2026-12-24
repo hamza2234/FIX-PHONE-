@@ -36,4 +36,4 @@ VALUES
 INSERT INTO plans (id, name, max_devices, quota_policy_id, is_active, created_at)
 VALUES
   ('free', 'Free', 1, 'free', 1, 0),
-  ('pro', 'Pro', 3, 'pro', 1, 0);
+  ('pro', 'Pro', 1, 'pro', 1, 0);
