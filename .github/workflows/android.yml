@@ -1,0 +1,80 @@
+name: android
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish
+        required: false
+        default: android-v1.0.0
+  push:
+    tags:
+      - "android-v*"
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Prepare signing key
+        run: |
+          set -euo pipefail
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_B64 }}" ]; then
+            printf '%s' "${{ secrets.ANDROID_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=${{ secrets.ANDROID_STORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "signing: repository secret (stable upgrades)"
+          else
+            PASS="$(openssl rand -hex 16)"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/release.jks" -alias fixphone \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$PASS" \
+              -dname "CN=Fix Phone, OU=PhoneX, O=PhoneX, C=SA"
+            echo "STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=fixphone" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$PASS" >> "$GITHUB_ENV"
+            echo "signing: fresh CI key (this build only)"
+          fi
+
+      - name: Build release APK
+        working-directory: apps/android
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Rename and fingerprint
+        run: |
+          set -euo pipefail
+          APK="$(find apps/android/app/build/outputs/apk/release -name '*.apk' | head -1)"
+          cp "$APK" apps/android/app/build/outputs/apk/release/fix-phone-1.0.0.apk
+          echo "APK=$PWD/apps/android/app/build/outputs/apk/release/fix-phone-1.0.0.apk" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fix-phone-apk
+          path: apps/android/app/build/outputs/apk/release/fix-phone-1.0.0.apk
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+            --title "فكس فون $TAG" \
+            --notes "APK موقّع بحزمة com.fixphone.phonex.client وتوقيع مستقل عن تطبيق PhoneX الحالي."
+          gh release upload "$TAG" "$APK" --clobber

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">فكس فون</string>
+    <string name="server_hint">عنوان الخادم (https://…)</string>
+    <string name="email_hint">البريد الإلكتروني</string>
+    <string name="password_hint">كلمة المرور</string>
+    <string name="login">دخول</string>
+    <string name="sections">الأقسام</string>
+    <string name="models">الموديلات</string>
+    <string name="search_hint">بحث</string>
+</resources>
