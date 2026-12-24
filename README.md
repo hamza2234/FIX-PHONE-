@@ -26,7 +26,9 @@ admin ──CF Access──> admin Worker (لوحة الإدارة)
 - [x] التشفير المغلف المقطّع + تغليف المفاتيح + الفهرس الأعمى — `apps/api/src/lib/crypto.ts`
 - [x] محرّك الحصص + Durable Object — `apps/api/src/lib/quota.ts`، `apps/api/src/durable/quota-object.ts`
 - [x] Worker (Hono) + ربط D1/R2/DO — `apps/api/src/app.ts`
-- [ ] خدمة المصادقة والجلسات
+- [x] إنشاء الحسابات وتسجيل الدخول والجلسات + حد الأجهزة — `apps/api/src/routes/auth.ts`
+- [x] كتالوج الموديلات وقطع الغيار والتوافقات — `apps/api/src/routes/catalog.ts`
+- [ ] التحقق من البريد الإلكتروني وإعادة تعيين كلمة المرور
 - [ ] Gatekeeper لتمرير الوسائط من R2
 - [ ] نظام كشف السحب الجماعي والتصعيد التلقائي
 - [ ] لوحة الإدارة
@@ -50,3 +52,4 @@ cd apps/api && npm ci && npm test    # 20 اختبارًا
 - [docs/requirements.md](docs/requirements.md) — المتطلبات السبعة وحالة التغطية
 - [docs/architecture.md](docs/architecture.md) — التصميم التقني وقراراته
 - [docs/references.md](docs/references.md) — المشاريع مفتوحة المصدر المرجعية وملفاتها المفيدة
+- [docs/api.md](docs/api.md) — مسارات API وأخطاؤها وخطوات التشغيل

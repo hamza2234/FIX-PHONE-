@@ -1,8 +1,11 @@
 import { Hono } from "hono";
-import type { Env } from "./env";
+import type { AppEnv } from "./env";
 import type { QuotaPolicy, QuotaRequest } from "./lib/quota";
+import { timingSafeEqualString } from "./lib/timing-safe";
+import { authRoutes } from "./routes/auth";
+import { catalogRoutes } from "./routes/catalog";
 
-export const app = new Hono<{ Bindings: Env }>();
+export const app = new Hono<AppEnv>();
 
 app.use("*", async (c, next) => {
   await next();
@@ -13,6 +16,9 @@ app.use("*", async (c, next) => {
 
 app.get("/health", (c) => c.json({ ok: true, environment: c.env.ENVIRONMENT }));
 
+app.route("/v1/auth", authRoutes);
+app.route("/v1", catalogRoutes);
+
 interface ReservePayload {
   userId: string;
   day: string;
@@ -21,7 +27,7 @@ interface ReservePayload {
 }
 
 app.post("/internal/quota/reserve", async (c) => {
-  if (!isInternal(c.req.header("x-internal-token"), c.env.INTERNAL_TOKEN)) {
+  if (!timingSafeEqualString(c.req.header("x-internal-token"), c.env.INTERNAL_TOKEN)) {
     return c.json({ error: "forbidden" }, 403);
   }
 
@@ -46,13 +52,3 @@ app.post("/internal/quota/reserve", async (c) => {
     headers: { "content-type": "application/json" },
   });
 });
-
-function isInternal(provided: string | undefined, expected: string | undefined): boolean {
-  if (!provided || !expected) return false;
-  if (provided.length !== expected.length) return false;
-  let mismatch = 0;
-  for (let i = 0; i < provided.length; i += 1) {
-    mismatch |= provided.charCodeAt(i) ^ expected.charCodeAt(i);
-  }
-  return mismatch === 0;
-}
