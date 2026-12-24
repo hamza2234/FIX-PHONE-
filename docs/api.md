@@ -9,50 +9,69 @@ npx wrangler d1 create phonex                     # ضع database_id في wrangl
 npx wrangler r2 bucket create phonex-content
 npx wrangler d1 migrations apply phonex --local
 npx wrangler d1 execute phonex --local --file=seed/001_catalog.sql
-npx wrangler secret put AUTH_JWT_KEY               # openssl rand -base64 32
-npx wrangler secret put INTERNAL_TOKEN             # openssl rand -hex 32
+cp .dev.vars.example .dev.vars                   # ثم املأ القيم
 npm run dev
 ```
 
-## المصادقة
+## المصادقة — better-auth
 
-| المسار | الطلب | الاستجابة |
+كل مسارات better-auth تحت `/api/auth/*`. الأهم للتطبيق:
+
+| المسار | الطلب | ملاحظات |
 |---|---|---|
-| `POST /v1/auth/signup` | `{ email, password, deviceId }` | `201 { token, expiresIn, user }` |
-| `POST /v1/auth/login` | `{ email, password, deviceId }` | `200 { token, expiresIn, user }` |
-| `POST /v1/auth/refresh` | رأس `Authorization` | `200 { token, expiresIn }` |
-| `GET /v1/auth/session` | رأس `Authorization` | `200 { user, sid }` |
-| `POST /v1/auth/logout` | رأس `Authorization` | `200 { ok: true }` |
+| `POST /api/auth/sign-up/email` | `{ email, password, name, deviceId }` | ينشئ الحساب والجلسة ويعيد التوكن |
+| `POST /api/auth/sign-in/email` | `{ email, password, deviceId }` | يرفض الجهاز الثاني |
+| `GET /api/auth/get-session` | رأس `Authorization: Bearer …` | يعيد المستخدم والجلسة |
+| `POST /api/auth/sign-out` | رأس `Authorization` | يُبطل الجلسة |
+| `POST /api/auth/token` | رأس `Authorization` | توكن JWT قصير للاستخدام مع البوابة |
 
-- كلمة المرور: PBKDF2-SHA256 بـ 100,000 تكرار، ملح عشوائي 16 بايت لكل حساب.
-- الرمز: JWT HS256 صالح ساعة واحدة، ويحمل `sid` مربوطًا بجلسة في D1 → **إلغاء الجلسة يُبطل الرمز فورًا**.
-- `deviceId` إلزامي (4 أحرف على الأقل) لتطبيق حد الأجهزة حسب الخطة.
+- `deviceId` إلزامي. الحساب يُربط بجهاز واحد افتراضياً (`device_already_bound` عند غيره).
+- كلمة المرور: 10 أحرف على الأقل، والتجزئة يتولاها better-auth.
+- الدور (`user`/`admin`/`owner`) والحظر (`banned`) يديرهما إضافة `admin`.
 
-### أخطاء المصادقة
+## لوحة المالك — `/v1/admin` (owner فقط)
 
-| الرمز | HTTP | المعنى |
-|---|---|---|
-| `invalid_payload` / `invalid_email` | 400 | مدخلات ناقصة أو بريد غير صالح |
-| `password_too_short` / `password_too_weak` | 400 | أقل من 10 أحرف أو بلا حرف ورقم |
-| `device_id_required` | 400 | لم يُرسل معرّف الجهاز |
-| `email_taken` | 409 | البريد مسجّل |
-| `invalid_credentials` | 401 | بريد أو كلمة مرور خطأ (رسالة واحدة للحالتين) |
-| `account_disabled` | 403 | الحساب موقوف |
-| `device_limit_reached` | 403 | تجاوز عدد الأجهزة (`maxDevices`) |
-| `session_revoked` | 401 | الجلسة أُلغيت |
+| المسار | الوظيفة |
+|---|---|
+| `GET /v1/admin/overview` | عدد المستخدمين، الجلسات، الملفات، التنبيهات المفتوحة |
+| `GET /v1/admin/users?q=` | بحث في المستخدمين مع الدور والحظر |
+| `POST /v1/admin/users/:id/ban` | حظر فوري وإبطال الجلسات |
+| `POST /v1/admin/users/:id/unban` | رفع الحظر |
+| `POST /v1/admin/users/:id/revoke-sessions` | تحرير الجهاز المرتبط |
 
-## الكتالوج
+إنشاء حساب المالك:
+
+```bash
+curl -X POST https://<api>/api/auth/sign-up/email \
+  -H 'content-type: application/json' \
+  -d '{"email":"owner@phonex.app","password":"<strong>","name":"Owner","deviceId":"owner-device-1"}'
+
+npx wrangler d1 execute phonex --remote \
+  --command "UPDATE \"user\" SET role='owner' WHERE email='owner@phonex.app'"
+```
+
+## الكتالوج — يتطلب جلسة صالحة
 
 | المسار | المعاملات | المحتوى |
 |---|---|---|
 | `GET /v1/catalog/sections` | — | أقسام المكتبة |
 | `GET /v1/catalog/models` | `q`, `brand`, `limit` | موديلات الهواتف |
 | `GET /v1/catalog/parts` | `q`, `category`, `limit` | قطع الغيار |
-| `GET /v1/catalog/compatibility` | `partId` أو `modelId` | مصفوفة التوافق مع `fit`: `exact` / `compatible` / `requires_modification` |
-| `GET /v1/library/items` | `sectionId`, `limit` | بيانات وصفية للمخططات — **بلا `r2_key`** |
+| `GET /v1/catalog/compatibility` | `partId` أو `modelId` | التوافق: `exact` / `compatible` / `requires_modification` |
+| `GET /v1/library/items` | `sectionId`, `limit` | بيانات وصفية فقط — **بلا `r2_key`** |
 
-جميع مسارات `/v1/*` تتطلب `Authorization: Bearer <token>`.
+القوائم محدودة: 50 افتراضياً و200 كحد أقصى.
 
 ## داخلي
 
-`POST /internal/quota/reserve` — يتطلب رأس `x-internal-token`، ويمرّر الطلب إلى Durable Object للتحقق من الحصص.
+`POST /internal/quota/reserve` — يتطلب `x-internal-token`، ويحوّل الطلب إلى Durable Object للحصص.
+
+## أكواد الأخطاء
+
+| الرمز | HTTP | المعنى |
+|---|---|---|
+| `device_id_required` | 400 | لم يُرسل معرّف الجهاز |
+| `device_already_bound` | 403 | الحساب مرتبط بجهاز آخر — يحتاج تحريراً من المالك |
+| `account_disabled` | 403 | الحساب محظور |
+| `unauthorized` | 401 | لا جلسة صالحة |
+| `forbidden` | 403 | الدور ليس `owner` |

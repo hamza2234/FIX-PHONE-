@@ -3,9 +3,11 @@
   "name": "phonex-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   "vars": {
-    "ENVIRONMENT": "development"
+    "ENVIRONMENT": "production",
+    "BETTER_AUTH_URL": "https://api.phonex.example"
   },
   "d1_databases": [
     {

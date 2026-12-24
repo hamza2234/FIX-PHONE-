@@ -35,7 +35,7 @@ describe("envelope encryption", () => {
     const nonce = randomBytes(8);
     const ciphertext = await encryptChunk(dek, nonce, 0, randomBytes(64));
 
-    await expect(decryptChunk(dek, nonce, 1, ciphertext)).rejects.toThrow();
+    expect(() => decryptChunk(dek, nonce, 1, ciphertext)).toThrow();
   });
 
   it("rejects tampered ciphertext", async () => {
@@ -44,7 +44,7 @@ describe("envelope encryption", () => {
     const ciphertext = await encryptChunk(dek, nonce, 0, randomBytes(64));
     ciphertext[0] = (ciphertext[0] ?? 0) ^ 0xff;
 
-    await expect(decryptChunk(dek, nonce, 0, ciphertext)).rejects.toThrow();
+    expect(() => decryptChunk(dek, nonce, 0, ciphertext)).toThrow();
   });
 
   it("wraps and unwraps the DEK with the KEK", async () => {
@@ -67,11 +67,11 @@ describe("envelope encryption", () => {
     const otherKek = await importKek(kekBytes());
     const wrapped = await wrapDek(await generateDek(), kek, 1);
 
-    await expect(unwrapDek(wrapped, otherKek)).rejects.toThrow();
+    expect(() => unwrapDek(wrapped, otherKek)).toThrow();
   });
 
   it("rejects a KEK that is not 32 bytes", async () => {
-    await expect(importKek(bytesToBase64(randomBytes(16)))).rejects.toThrow();
+    expect(() => importKek(bytesToBase64(randomBytes(16)))).toThrow();
   });
 });
 

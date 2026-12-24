@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "./env";
 import type { QuotaPolicy, QuotaRequest } from "./lib/quota";
 import { timingSafeEqualString } from "./lib/timing-safe";
+import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { catalogRoutes } from "./routes/catalog";
 
@@ -16,7 +17,8 @@ app.use("*", async (c, next) => {
 
 app.get("/health", (c) => c.json({ ok: true, environment: c.env.ENVIRONMENT }));
 
-app.route("/v1/auth", authRoutes);
+app.route("/api/auth", authRoutes);
+app.route("/v1/admin", adminRoutes);
 app.route("/v1", catalogRoutes);
 
 interface ReservePayload {

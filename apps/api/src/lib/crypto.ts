@@ -1,8 +1,12 @@
+import { gcm } from "@noble/ciphers/aes.js";
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+
 const CHUNK_SIZE = 1024 * 1024;
 const IV_BYTES = 12;
 const NONCE_PREFIX_BYTES = 8;
-const TAG_BITS = 128;
-const TAG_BYTES = TAG_BITS / 8;
+const TAG_BYTES = 16;
+const KEY_BYTES = 32;
 
 export { CHUNK_SIZE };
 
@@ -31,49 +35,29 @@ export function base64ToBytes(value: string): Uint8Array {
   return bytes;
 }
 
-export async function importKek(base64Key: string): Promise<CryptoKey> {
+export function importKek(base64Key: string): Uint8Array {
   const raw = base64ToBytes(base64Key);
-  if (raw.byteLength !== 32) {
+  if (raw.byteLength !== KEY_BYTES) {
     throw new Error("KEK must be 32 raw bytes (AES-256)");
   }
-  return crypto.subtle.importKey("raw", raw as BufferSource, { name: "AES-GCM" }, false, [
-    "encrypt",
-    "decrypt",
-  ]);
+  return raw;
 }
 
-export async function generateDek(): Promise<CryptoKey> {
-  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, [
-    "encrypt",
-    "decrypt",
-  ]);
-  return key as CryptoKey;
+export function generateDek(): Uint8Array {
+  return randomBytes(KEY_BYTES);
 }
 
-export async function wrapDek(
-  dek: CryptoKey,
-  kek: CryptoKey,
-  kekVersion: number,
-): Promise<WrappedDek> {
-  const raw = new Uint8Array((await crypto.subtle.exportKey("raw", dek)) as ArrayBuffer);
+export function wrapDek(dek: Uint8Array, kek: Uint8Array, kekVersion: number): WrappedDek {
+  if (dek.byteLength !== KEY_BYTES) throw new Error("DEK must be 32 bytes");
   const iv = randomBytes(IV_BYTES);
-  const wrapped = new Uint8Array(
-    await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv as BufferSource, tagLength: TAG_BITS }, kek, raw as BufferSource),
-  );
+  const wrapped = gcm(kek, iv).encrypt(dek);
   return { kekVersion, iv: bytesToBase64(iv), data: bytesToBase64(wrapped) };
 }
 
-export async function unwrapDek(wrapped: WrappedDek, kek: CryptoKey): Promise<CryptoKey> {
-  const iv = base64ToBytes(wrapped.iv);
-  const raw = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: iv as BufferSource, tagLength: TAG_BITS },
-    kek,
-    base64ToBytes(wrapped.data) as BufferSource,
-  );
-  return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, [
-    "encrypt",
-    "decrypt",
-  ]);
+export function unwrapDek(wrapped: WrappedDek, kek: Uint8Array): Uint8Array {
+  const dek = gcm(kek, base64ToBytes(wrapped.iv)).decrypt(base64ToBytes(wrapped.data));
+  if (dek.byteLength !== KEY_BYTES) throw new Error("unwrapped DEK has the wrong length");
+  return dek;
 }
 
 export function chunkNonce(fileNonce: Uint8Array, index: number): Uint8Array {
@@ -99,34 +83,22 @@ export function chunkIndexOf(offset: number): number {
   return Math.floor(offset / CHUNK_SIZE);
 }
 
-export async function encryptChunk(
-  dek: CryptoKey,
+export function encryptChunk(
+  dek: Uint8Array,
   fileNonce: Uint8Array,
   index: number,
   plaintext: Uint8Array,
-): Promise<Uint8Array> {
-  const iv = chunkNonce(fileNonce, index);
-  const out = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: iv as BufferSource, tagLength: TAG_BITS },
-    dek,
-    plaintext as BufferSource,
-  );
-  return new Uint8Array(out);
+): Uint8Array {
+  return gcm(dek, chunkNonce(fileNonce, index)).encrypt(plaintext);
 }
 
-export async function decryptChunk(
-  dek: CryptoKey,
+export function decryptChunk(
+  dek: Uint8Array,
   fileNonce: Uint8Array,
   index: number,
   ciphertext: Uint8Array,
-): Promise<Uint8Array> {
-  const iv = chunkNonce(fileNonce, index);
-  const out = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: iv as BufferSource, tagLength: TAG_BITS },
-    dek,
-    ciphertext as BufferSource,
-  );
-  return new Uint8Array(out);
+): Uint8Array {
+  return gcm(dek, chunkNonce(fileNonce, index)).decrypt(ciphertext);
 }
 
 export function chunkPlaintextLength(chunkSizeSoFar: number): number {
@@ -137,25 +109,15 @@ export function ciphertextLength(plaintextLength: number): number {
   return plaintextLength + TAG_BYTES;
 }
 
-export async function importBlindIndexKey(base64Key: string): Promise<CryptoKey> {
+export function importBlindIndexKey(base64Key: string): Uint8Array {
   const raw = base64ToBytes(base64Key);
-  if (raw.byteLength < 32) {
+  if (raw.byteLength < KEY_BYTES) {
     throw new Error("blind index key must be at least 32 bytes");
   }
-  return crypto.subtle.importKey(
-    "raw",
-    raw as BufferSource,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
+  return raw;
 }
 
-export async function blindIndex(key: CryptoKey, value: string): Promise<string> {
-  const mac = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    encoder.encode(value.trim().toLowerCase()),
-  );
-  return bytesToBase64(new Uint8Array(mac));
+export function blindIndex(key: Uint8Array, value: string): string {
+  const mac = hmac(sha256, key, encoder.encode(value.trim().toLowerCase()));
+  return bytesToBase64(mac);
 }

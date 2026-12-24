@@ -1,39 +1,9 @@
 -- PhoneX core schema (D1 / SQLite)
 -- Timestamps are unix milliseconds (INTEGER).
-
-CREATE TABLE users (
-  id            TEXT PRIMARY KEY,
-  email         TEXT NOT NULL,
-  email_verified_at INTEGER,
-  password_hash TEXT NOT NULL,
-  role          TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'editor', 'admin')),
-  status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'deleted')),
-  created_at    INTEGER NOT NULL,
-  updated_at    INTEGER NOT NULL
-);
-CREATE UNIQUE INDEX users_email_idx ON users (lower(email));
-
-CREATE TABLE sessions (
-  sid          TEXT PRIMARY KEY,
-  user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-  device_id    TEXT,
-  ip           TEXT,
-  user_agent   TEXT,
-  created_at   INTEGER NOT NULL,
-  last_seen_at INTEGER NOT NULL,
-  revoked_at   INTEGER
-);
-CREATE INDEX sessions_user_idx ON sessions (user_id, revoked_at);
-
-CREATE TABLE devices (
-  id               TEXT PRIMARY KEY,
-  user_id          TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-  fingerprint_hash TEXT NOT NULL,
-  integrity_verdict TEXT,
-  created_at       INTEGER NOT NULL,
-  last_seen_at     INTEGER NOT NULL
-);
-CREATE UNIQUE INDEX devices_fingerprint_idx ON devices (user_id, fingerprint_hash);
+--
+-- Identity lives in better-auth's own tables (`user`, `session`, `account`,
+-- `verification`, `jwks`), created by migration 0003. Columns pointing at a
+-- user are plain TEXT ids so the auth schema can be regenerated independently.
 
 CREATE TABLE plans (
   id            TEXT PRIMARY KEY,
@@ -46,7 +16,7 @@ CREATE TABLE plans (
 
 CREATE TABLE subscriptions (
   id         TEXT PRIMARY KEY,
-  user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  user_id    TEXT NOT NULL,
   plan_id    TEXT NOT NULL REFERENCES plans (id),
   status     TEXT NOT NULL CHECK (status IN ('active', 'past_due', 'canceled', 'expired')),
   period_end INTEGER,
@@ -84,7 +54,7 @@ CREATE TABLE plan_sections (
 );
 
 CREATE TABLE item_grants (
-  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
   item_id TEXT NOT NULL REFERENCES items (id) ON DELETE CASCADE,
   effect  TEXT NOT NULL CHECK (effect IN ('allow', 'deny')),
   PRIMARY KEY (user_id, item_id)

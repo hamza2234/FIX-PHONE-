@@ -4,7 +4,9 @@ export interface Env {
   QUOTA: DurableObjectNamespace;
   ENVIRONMENT: string;
   INTERNAL_TOKEN: string;
-  AUTH_JWT_KEY: string;
+  BETTER_AUTH_SECRET: string;
+  BETTER_AUTH_URL: string;
+  CONTENT_KEK: string;
 }
 
 export interface AuthUser {

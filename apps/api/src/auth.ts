@@ -1,0 +1,96 @@
+import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
+import { admin, bearer, jwt } from "better-auth/plugins";
+import { kyselyAdapter } from "@better-auth/kysely-adapter";
+import { Kysely } from "kysely";
+import { D1Dialect } from "kysely-d1";
+import type { Env } from "./env";
+
+type Auth = ReturnType<typeof build>;
+
+const instances = new WeakMap<D1Database, Auth>();
+
+export function getAuth(env: Env): Auth {
+  let instance = instances.get(env.DB);
+  if (!instance) {
+    instance = build(env);
+    instances.set(env.DB, instance);
+  }
+  return instance;
+}
+
+function build(env: Env) {
+  const db = new Kysely({ dialect: new D1Dialect({ database: env.DB }) });
+
+  return betterAuth({
+    appName: "PhoneX",
+    secret: env.BETTER_AUTH_SECRET,
+    baseURL: env.BETTER_AUTH_URL,
+    database: kyselyAdapter(db, { type: "sqlite" }),
+    trustedOrigins: [env.BETTER_AUTH_URL],
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 10,
+      maxPasswordLength: 256,
+    },
+    session: {
+      expiresIn: 60 * 60 * 24 * 30,
+      updateAge: 60 * 60 * 24,
+      additionalFields: {
+        deviceId: { type: "string", required: false, input: true },
+      },
+    },
+    rateLimit: {
+      enabled: true,
+      window: 60,
+      max: 30,
+    },
+    advanced: {
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+    },
+    plugins: [bearer(), admin(), jwt()],
+    databaseHooks: {
+      session: {
+        create: {
+          before: async (session) => {
+            const candidate = session as typeof session & { deviceId?: string | null };
+            const deviceId = candidate.deviceId;
+            if (!deviceId) {
+              throw new APIError("BAD_REQUEST", { message: "device_id_required" });
+            }
+
+            const maxDevices = await maxDevicesFor(env.DB, session.userId);
+            const { results } = await env.DB.prepare(
+              'SELECT DISTINCT "deviceId" FROM "session" WHERE "userId" = ? AND "deviceId" IS NOT NULL',
+            )
+              .bind(session.userId)
+              .all<{ deviceId: string }>();
+
+            const bound = (results ?? []).map((row) => row.deviceId);
+            if (!bound.includes(deviceId) && bound.length >= maxDevices) {
+              throw new APIError("FORBIDDEN", { message: "device_already_bound" });
+            }
+          },
+        },
+      },
+    },
+  });
+}
+
+async function maxDevicesFor(db: D1Database, userId: string): Promise<number> {
+  const now = Date.now();
+  const row = await db
+    .prepare(
+      `SELECT p.max_devices AS max_devices
+         FROM subscriptions s
+         JOIN plans p ON p.id = s.plan_id
+        WHERE s.user_id = ?
+          AND s.status = 'active'
+          AND (s.period_end IS NULL OR s.period_end > ?)
+        ORDER BY s.period_end DESC
+        LIMIT 1`,
+    )
+    .bind(userId, now)
+    .first<{ max_devices: number }>();
+  return row?.max_devices ?? 1;
+}

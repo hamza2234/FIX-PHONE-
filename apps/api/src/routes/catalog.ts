@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
-import { requireAuth } from "./auth";
+import { requireAuth } from "../middleware/require-auth";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;

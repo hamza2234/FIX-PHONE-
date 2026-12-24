@@ -26,12 +26,15 @@ admin ──CF Access──> admin Worker (لوحة الإدارة)
 - [x] التشفير المغلف المقطّع + تغليف المفاتيح + الفهرس الأعمى — `apps/api/src/lib/crypto.ts`
 - [x] محرّك الحصص + Durable Object — `apps/api/src/lib/quota.ts`، `apps/api/src/durable/quota-object.ts`
 - [x] Worker (Hono) + ربط D1/R2/DO — `apps/api/src/app.ts`
-- [x] إنشاء الحسابات وتسجيل الدخول والجلسات + حد الأجهزة — `apps/api/src/routes/auth.ts`
+- [x] المصادقة بالكامل عبر **better-auth** (حسابات، جلسات، أدوار، حظر، توكنات Bearer) — `apps/api/src/auth.ts`
+- [x] ربط الحساب بجهاز واحد — hook على إنشاء الجلسة
 - [x] كتالوج الموديلات وقطع الغيار والتوافقات — `apps/api/src/routes/catalog.ts`
+- [x] مسارات المالك `/v1/admin/*` (نظرة عامة، حظر، تحرير جهاز) — `apps/api/src/routes/admin.ts`
 - [ ] التحقق من البريد الإلكتروني وإعادة تعيين كلمة المرور
 - [ ] Gatekeeper لتمرير الوسائط من R2
 - [ ] نظام كشف السحب الجماعي والتصعيد التلقائي
-- [ ] لوحة الإدارة
+- [ ] واجهة لوحة المالك (صفحة على Cloudflare Pages)
+- [ ] Gatekeeper للميديا وحصص الوصول
 
 ## التطبيقات
 
@@ -53,3 +56,6 @@ cd apps/api && npm ci && npm test    # 20 اختبارًا
 - [docs/architecture.md](docs/architecture.md) — التصميم التقني وقراراته
 - [docs/references.md](docs/references.md) — المشاريع مفتوحة المصدر المرجعية وملفاتها المفيدة
 - [docs/api.md](docs/api.md) — مسارات API وأخطاؤها وخطوات التشغيل
+- [docs/stack.md](docs/stack.md) — الحزمة مفتوحة المصدر المستخدمة في كل طبقة
+- [docs/hardening.md](docs/hardening.md) — الجهاز الواحد، مقاومة الهندسة العكسية، منع سحب البيانات
+- [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md) — النشر الكامل على Cloudflare والتكلفة
