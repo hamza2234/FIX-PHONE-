@@ -12,13 +12,12 @@
   "compatibility_date": "2026-01-03",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
-  "migrations_dir": "migrations",
 
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "fixphone-gate-db",
-      "database_id": "REPLACE_WITH_D1_ID",
+      "database_id": "184580b7-b760-4dd5-81e9-8ca36382002e",
       "migrations_dir": "migrations"
     }
   ],
@@ -34,8 +33,10 @@
     "bindings": [{ "name": "QUOTA", "class_name": "QuotaObject" }]
   },
 
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QuotaObject"] }],
+
   "vars": {
     "ENVIRONMENT": "production",
-    "BETTER_AUTH_URL": "https://fixphone-gate.<YOUR-SUBDOMAIN>.workers.dev"
+    "BETTER_AUTH_URL": "https://fixphone-gate.hmzzhproxy29127.workers.dev"
   }
 }

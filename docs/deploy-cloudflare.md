@@ -124,3 +124,14 @@ npx wrangler deploy --config wrangler.prod.jsonc
 2. استيرادها إلى `fixphone-gate-db` و`fixphone-gate-content` عبر `POST /v1/admin/items`
    الذي يشفّر كل ملف قبل تخزينه.
 3. لا يوجد أي binding مباشر بين الـ Worker الجديد وقواعدك الحالية.
+
+## النشر الحالي (مباشر)
+
+| المورد | الاسم |
+|---|---|
+| Worker | `fixphone-gate` |
+| الرابط | https://fixphone-gate.hmzzhproxy29127.workers.dev |
+| D1 | `fixphone-gate-db` (`184580b7-b760-4dd5-81e9-8ca36382002e`) |
+| R2 | `fixphone-gate-content` |
+
+لم يُنشأ أو يُعدّل أي مورد آخر في الحساب.
