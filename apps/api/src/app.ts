@@ -10,6 +10,24 @@ import { mediaRoutes } from "./routes/media";
 
 export const app = new Hono<AppEnv>();
 
+// The Android shell serves its bundled UI from this origin, so its fetches to
+// the API are cross-origin. Only that origin is allowed; credentials stay in
+// the Authorization header rather than cookies.
+const SHELL_ORIGINS = new Set(["https://app.phonex.local"]);
+
+app.use("*", async (c, next) => {
+  const origin = c.req.header("origin");
+  if (origin && SHELL_ORIGINS.has(origin)) {
+    c.header("access-control-allow-origin", origin);
+    c.header("vary", "origin");
+    c.header("access-control-allow-headers", "authorization, content-type, x-device-id");
+    c.header("access-control-allow-methods", "GET, POST, PATCH, DELETE, OPTIONS");
+    c.header("access-control-max-age", "86400");
+  }
+  if (c.req.method === "OPTIONS") return c.body(null, 204);
+  await next();
+});
+
 app.use("*", async (c, next) => {
   await next();
   c.header("x-content-type-options", "nosniff");

@@ -41,7 +41,8 @@ admin ──CF Access──> admin Worker (لوحة الإدارة)
 ## التطبيقات
 
 ```
-apps/android/        تطبيق فكس فون (حزمة وتوقيع مستقلان)
+apps/android/        غلاف APK لواجهة الويب (حزمة وتوقيع مستقلان)
+apps/web/            واجهة فكس فون (HTML/CSS/JS، تعمل في المتصفح وفي الـ APK)
 apps/api/            خدمة Cloudflare Worker (Hono + D1 + R2 + Durable Objects)
   src/lib/           منطق نقي قابل للاختبار (تشفير، حصص)
   src/durable/       Durable Objects

@@ -1,63 +1,36 @@
-# فكس فون — تطبيق أندرويد
+# فكس فون — غلاف APK لواجهة الويب
 
-عميل Java بلا أي مكتبات خارجية (لا SDK تحليلات، لا مفاتيح، لا تخزين للمحتوى).
+التطبيق الآن **واجهة ويب واحدة** (`apps/web/index.html`) داخل غلاف WebView أصلي.
+نفس الشكل في المتصفح وفي الهاتف، ونفس الخادم ونفس التشفير.
 
 ## الهوية
 
 | البند | القيمة |
 |---|---|
-| اسم الحزمة (`applicationId`) | `com.fixphone.phonex.client` |
-| الاسم الظاهر | فكس فون |
-| الإصدار | 1.0.0 (versionCode 1) |
+| اسم الحزمة | `com.fixphone.phonex.client` |
+| الإصدار | 2.0.0 (versionCode 4) |
 | minSdk / targetSdk | 24 / 34 |
-| التوقيع | مفتاح مستقل عن تطبيق PhoneX الحالي |
+| الأصل الداخلي | `https://app.phonex.local` (من الأصول المدمجة) |
 
-لأن اسم الحزمة مختلف، يُثبَّت التطبيق **جنباً إلى جنب** مع التطبيق القديم دون أي تعارض.
+## كيف يعمل الغلاف
 
-## ما يفعله
+1. `MainActivity` يقرأ `index.html` من أصول التطبيق ويستبدل `__DEVICE_ID__` بمعرّف الجهاز المُشتق (SHA-256 لـ Android ID) ثم يقدّمه على أصل https داخلي.
+2. الواجهة تتصل بالـ Worker الذي يختار عنوانه المستخدم؛ الـ Worker يسمح بـ CORS لهذا الأصل فقط.
+3. لا يوجد أي `addJavascriptInterface`: لا جسر أصلي يمكن استغلاله، ولا مفاتيح داخل التطبيق.
 
-1. شاشة دخول: عنوان الخادم (https فقط) + البريد + كلمة المرور.
-2. يُرسل معرّف الجهاز المُشتق (SHA-256 لـ Android ID) في الرأس `x-device-id`، فيرفض الخادم الجهاز الثاني للحساب نفسه.
-3. تصفّح الأقسام → الملفات → عرض المخطط، وتصفّح الموديلات → التوافقات.
-4. المخطط يُفكّ تشفيره على الخادم ويُعرض في الذاكرة فقط: لا يُكتب على القرص، ولا يوجد زر تنزيل أو مشاركة.
+## التصليب
 
-## الخصوصية والتصليب
+- `setAllowFileAccess(false)` و`setAllowContentAccess(false)` و`setAllowUniversalAccessFromFileURLs(false)`.
+- `MIXED_CONTENT_NEVER_ALLOW` + `usesCleartextTraffic=false` + `network_security_config`.
+- `WebView.setWebContentsDebuggingEnabled(false)` في كل النسخ.
+- `allowBackup=false`، والجلسة (التوكن) في ذاكرة الصفحة فقط.
+- R8 على نسخة release: تشويش وتقليص.
 
-- `allowBackup="false"`، لا نسخ احتياطي تلقائي.
-- `usesCleartextTraffic="false"` + `network_security_config` يمنع أي اتصال HTTP.
-- التوكن في الذاكرة فقط: إغلاق التطبيق ينهي الجلسة محلياً.
-- R8 يعمل على `release`: تشويش وإزالة الرموز وتقليص الحجم.
-
-## بناء محلي
+## البناء
 
 ```bash
 cd apps/android
-gradle :app:assembleRelease      # أو assembleDebug للتجربة
+gradle :app:assembleRelease
 ```
 
-يتطلب JDK 17 وAndroid SDK 34. ملفات `*.jks` و`build/` مستثناة من git.
-
-## النشر الآلي
-
-`.github/workflows/android.yml` يبني APK موقّعاً على كل وسم `android-v*` وينشره كأصل في الإصدار.
-
-- بلا أسرار: يولّد المفتاح في كل بناء (توقيع جديد في كل مرة، فلا تحديث فوق إصدار أقدم).
-- لتوقيع ثابت ودائم، أضف هذه الأسرار في المستودع:
-
-```bash
-keytool -genkeypair -keystore release.jks -alias fixphone \
-  -keyalg RSA -keysize 2048 -validity 10000
-base64 -w0 release.jks > release.jks.b64
-
-gh secret set ANDROID_KEYSTORE_B64 --repo hamza2234/FIX-PHONE- < release.jks.b64
-gh secret set ANDROID_KEY_ALIAS --repo hamza2234/FIX-PHONE- --body fixphone
-gh secret set ANDROID_STORE_PASSWORD --repo hamza2234/FIX-PHONE-
-gh secret set ANDROID_KEY_PASSWORD --repo hamza2234/FIX-PHONE-
-```
-
-احتفظ بـ `release.jks` خارج المستودع: فقدانه يعني استحالة تحديث التطبيق المثبّت.
-
-## التالي
-
-- تثبيت الشهادة (certificate pinning) بعد تحديد النطاق النهائي.
-- كشف الروت عبر Play Integrity قبل طلب أي محتوى.
+الأصول تُقرأ مباشرة من `apps/web` (`assets.srcDirs`)، فلا نسخة مكرّرة من الواجهة.
