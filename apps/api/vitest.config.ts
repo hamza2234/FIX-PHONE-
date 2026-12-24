@@ -1,0 +1,28 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { defineWorkersConfig } from "@cloudflare/vitest-pool-workers/config";
+
+const sql = (file: string) => readFileSync(resolve(__dirname, file), "utf8");
+
+export default defineWorkersConfig({
+  test: {
+    poolOptions: {
+      workers: {
+        isolatedStorage: false,
+        wrangler: { configPath: "./wrangler.jsonc" },
+        miniflare: {
+          bindings: {
+            ENVIRONMENT: "test",
+            BETTER_AUTH_SECRET: "test-secret-value-for-workers-pool-32b",
+            BETTER_AUTH_URL: "http://example.com",
+            INTERNAL_TOKEN: "test-internal-token",
+            CONTENT_KEK: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+            SQL_INIT: sql("migrations/0001_init.sql"),
+            SQL_CATALOG: sql("migrations/0002_catalog.sql"),
+            SQL_AUTH: sql("migrations/0003_better_auth.sql"),
+          },
+        },
+      },
+    },
+  },
+});

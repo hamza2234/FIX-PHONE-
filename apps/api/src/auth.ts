@@ -41,7 +41,7 @@ function build(env: Env) {
       },
     },
     rateLimit: {
-      enabled: true,
+      enabled: env.ENVIRONMENT !== "test",
       window: 60,
       max: 30,
     },
@@ -52,9 +52,17 @@ function build(env: Env) {
     databaseHooks: {
       session: {
         create: {
-          before: async (session) => {
-            const candidate = session as typeof session & { deviceId?: string | null };
-            const deviceId = candidate.deviceId;
+          before: async (session, context) => {
+            // sign-in endpoints drop unknown body keys, so the app also sends the
+            // device as a header; sign-up still carries it in the body.
+            const ctx = context as unknown as {
+              body?: Record<string, unknown>;
+              headers?: Headers;
+            } | null;
+            const fromHeader = ctx?.headers?.get("x-device-id")?.trim() ?? "";
+            const fromBody = typeof ctx?.body?.deviceId === "string" ? ctx.body.deviceId.trim() : "";
+            const fromSession = (session as { deviceId?: unknown }).deviceId;
+            const deviceId = fromHeader || fromBody || (typeof fromSession === "string" ? fromSession.trim() : "");
             if (!deviceId) {
               throw new APIError("BAD_REQUEST", { message: "device_id_required" });
             }
@@ -70,6 +78,8 @@ function build(env: Env) {
             if (!bound.includes(deviceId) && bound.length >= maxDevices) {
               throw new APIError("FORBIDDEN", { message: "device_already_bound" });
             }
+
+            return { data: { deviceId } };
           },
         },
       },

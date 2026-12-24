@@ -20,12 +20,12 @@ npm run dev
 | المسار | الطلب | ملاحظات |
 |---|---|---|
 | `POST /api/auth/sign-up/email` | `{ email, password, name, deviceId }` | ينشئ الحساب والجلسة ويعيد التوكن |
-| `POST /api/auth/sign-in/email` | `{ email, password, deviceId }` | يرفض الجهاز الثاني |
+| `POST /api/auth/sign-in/email` | `{ email, password }` + رأس `x-device-id` | يرفض الجهاز الثاني |
 | `GET /api/auth/get-session` | رأس `Authorization: Bearer …` | يعيد المستخدم والجلسة |
 | `POST /api/auth/sign-out` | رأس `Authorization` | يُبطل الجلسة |
 | `POST /api/auth/token` | رأس `Authorization` | توكن JWT قصير للاستخدام مع البوابة |
 
-- `deviceId` إلزامي. الحساب يُربط بجهاز واحد افتراضياً (`device_already_bound` عند غيره).
+- `deviceId` إلزامي: يُرسل في جسم طلب التسجيل، وفي رأس `x-device-id` عند تسجيل الدخول (better-auth يُسقط الحقول غير المعروفة من جسم الدخول). الحساب يُربط بجهاز واحد افتراضياً (`device_already_bound` عند غيره).
 - كلمة المرور: 10 أحرف على الأقل، والتجزئة يتولاها better-auth.
 - الدور (`user`/`admin`/`owner`) والحظر (`banned`) يديرهما إضافة `admin`.
 

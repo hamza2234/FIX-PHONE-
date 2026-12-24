@@ -26,6 +26,10 @@ export type QuotaDecision =
   | { allow: true; usage: UsageSnapshot }
   | { allow: false; reason: DenyReason };
 
+// Coverage only means something once a section is big enough to measure; small
+// sections would otherwise lock out a first legitimate view.
+const MIN_COVERAGE_SECTION = 10;
+
 export function emptyUsage(day: string): UsageSnapshot {
   return { day, seenItems: [], bytesUsed: 0, activeStreams: 0, sectionDistinct: {} };
 }
@@ -56,7 +60,7 @@ export function evaluate(
 
   const sectionSeen = current.sectionDistinct[request.sectionId] ?? 0;
   const sectionAfter = sectionSeen + (isNewItem ? 1 : 0);
-  if (request.sectionTotal > 0) {
+  if (request.sectionTotal >= MIN_COVERAGE_SECTION) {
     const coverage = (sectionAfter / request.sectionTotal) * 100;
     if (coverage > policy.sectionCoveragePct) {
       return { allow: false, reason: "section_coverage" };

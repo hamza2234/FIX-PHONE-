@@ -1,0 +1,190 @@
+import { SELF, env } from "cloudflare:test";
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  bytesToBase64,
+  encryptChunk,
+  generateDek,
+  importKek,
+  randomBytes,
+  wrapDek,
+} from "../src/lib/crypto";
+import { chunkObjectKey } from "../src/lib/range";
+
+const testEnv = env as unknown as Record<string, string>;
+const ORIGIN = "http://example.com";
+const PASSWORD = "Sup3rSecret!pass";
+const KEK = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
+const R2_KEY = "items/integration";
+const PLAINTEXT = new TextEncoder().encode("PhoneX schematic bytes for the integration test.");
+
+let ownerToken = "";
+let ownerId = "";
+let userId = "";
+
+function jsonRequest(path: string, body: unknown, token?: string) {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    origin: ORIGIN,
+  };
+  const deviceId = (body as { deviceId?: string }).deviceId;
+  if (deviceId) headers["x-device-id"] = deviceId;
+  if (token) headers.authorization = `Bearer ${token}`;
+  return SELF.fetch(ORIGIN + path, { method: "POST", headers, body: JSON.stringify(body) });
+}
+
+async function signUp(email: string, deviceId: string) {
+  const res = await jsonRequest("/api/auth/sign-up/email", {
+    email,
+    password: PASSWORD,
+    name: "Test",
+    deviceId,
+  });
+  const payload = (await res.json()) as { token?: string; user?: { id: string } };
+  return { status: res.status, token: payload.token ?? "", userId: payload.user?.id ?? "" };
+}
+
+async function applySql(sqlText: string) {
+  const statements = sqlText
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("--"))
+    .join("\n")
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter(Boolean);
+  for (const statement of statements) await env.DB.prepare(statement).run();
+}
+
+beforeAll(async () => {
+  await applySql(testEnv.SQL_INIT!);
+  await applySql(testEnv.SQL_CATALOG!);
+  await applySql(testEnv.SQL_AUTH!);
+
+  const owner = await signUp("owner@phonex.test", "owner-device");
+  ownerToken = owner.token;
+  ownerId = owner.userId;
+  await env.DB.prepare("UPDATE \"user\" SET role = 'owner' WHERE id = ?").bind(ownerId).run();
+
+  const user = await signUp("tech@phonex.test", "tech-device");
+  userId = user.userId;
+});
+
+describe("worker end to end", () => {
+  it("serves health", async () => {
+    const res = await SELF.fetch(ORIGIN + "/health");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, environment: "test" });
+  });
+
+  it("creates accounts and returns a bearer token", () => {
+    expect(ownerToken).not.toBe("");
+    expect(ownerId).not.toBe("");
+  });
+
+  it("rejects a second device for the same account", async () => {
+    const res = await jsonRequest("/api/auth/sign-in/email", {
+      email: "owner@phonex.test",
+      password: PASSWORD,
+      deviceId: "attacker-device",
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("lets the bound device sign in again", async () => {
+    const res = await jsonRequest("/api/auth/sign-in/email", {
+      email: "owner@phonex.test",
+      password: PASSWORD,
+      deviceId: "owner-device",
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it("blocks the catalog without a session", async () => {
+    const res = await SELF.fetch(ORIGIN + "/v1/catalog/sections");
+    expect(res.status).toBe(401);
+  });
+
+  it("serves the catalog with a session", async () => {
+    const res = await SELF.fetch(ORIGIN + "/v1/catalog/sections", {
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { sections: unknown[] };
+    expect(Array.isArray(body.sections)).toBe(true);
+  });
+
+  it("refuses the owner API to a normal user", async () => {
+    const res = await jsonRequest("/api/auth/sign-in/email", {
+      email: "tech@phonex.test",
+      password: PASSWORD,
+      deviceId: "tech-device",
+    });
+    const { token } = (await res.json()) as { token: string };
+    const denied = await SELF.fetch(ORIGIN + "/v1/admin/overview", {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(denied.status).toBe(403);
+  });
+
+  it("lets the owner read the overview", async () => {
+    const res = await SELF.fetch(ORIGIN + "/v1/admin/overview", {
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { users: number };
+    expect(body.users).toBeGreaterThanOrEqual(2);
+  });
+
+  it("streams decrypted media only to an entitled account", async () => {
+    await env.DB.prepare("INSERT INTO sections (id, title, sort) VALUES ('sec_1', 'Samsung', 0)").run();
+    await env.DB.prepare(
+      "INSERT INTO items (id, section_id, title, r2_key, mime, bytes, chunks, created_at) VALUES ('itm_1', 'sec_1', 'Board', ?, 'image/png', ?, 1, 1)",
+    )
+      .bind(R2_KEY, PLAINTEXT.byteLength)
+      .run();
+
+    const dek = generateDek();
+    const nonce = randomBytes(8);
+    await env.CONTENT.put(chunkObjectKey(R2_KEY, 0), encryptChunk(dek, nonce, 0, PLAINTEXT));
+    const wrapped = wrapDek(dek, importKek(KEK), 1);
+    await env.DB.prepare(
+      "INSERT INTO object_keys (item_id, kek_version, wrapped_dek, wrap_iv, file_nonce, created_at) VALUES ('itm_1', 1, ?, ?, ?, 1)",
+    )
+      .bind(wrapped.data, wrapped.iv, bytesToBase64(nonce))
+      .run();
+
+    const res = await jsonRequest("/api/auth/sign-in/email", {
+      email: "tech@phonex.test",
+      password: PASSWORD,
+      deviceId: "tech-device",
+    });
+    const { token } = (await res.json()) as { token: string };
+
+    const denied = await SELF.fetch(ORIGIN + "/v1/media/itm_1", {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(denied.status).toBe(403);
+    expect(((await denied.json()) as { reason: string }).reason).toBe("no_subscription");
+
+    await env.DB.prepare("INSERT OR IGNORE INTO plan_sections (plan_id, section_id) VALUES ('pro', 'sec_1')").run();
+    await env.DB.prepare(
+      "INSERT INTO subscriptions (id, user_id, plan_id, status, period_end, created_at, updated_at) VALUES ('sub_1', ?, 'pro', 'active', ?, 1, 1)",
+    )
+      .bind(userId, Date.now() + 86_400_000)
+      .run();
+
+    const allowed = await SELF.fetch(ORIGIN + "/v1/media/itm_1", {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get("cache-control")).toBe("no-store");
+    expect(new Uint8Array(await allowed.arrayBuffer())).toEqual(PLAINTEXT);
+  });
+
+  it("serves a byte range from the encrypted object", async () => {
+    const res = await SELF.fetch(ORIGIN + "/v1/media/itm_1", {
+      headers: { authorization: `Bearer ${ownerToken}`, range: "bytes=0-6" },
+    });
+    expect(res.status).toBe(206);
+    expect(new TextDecoder().decode(await res.arrayBuffer())).toBe("PhoneX ");
+  });
+});

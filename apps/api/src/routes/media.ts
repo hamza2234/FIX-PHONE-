@@ -67,13 +67,15 @@ mediaRoutes.get("/:itemId", async (c) => {
   const effective = parsed ?? { start: 0, end: item.bytes - 1 };
   const length = effective.end - effective.start + 1;
 
-  const policy = await loadPolicy(c.env.DB, user.id, now);
-  const decision = await reserveQuota(c, user.id, policy, {
-    itemId,
-    sectionId: item.section_id,
-    bytes: length,
-    sectionTotal: item.section_total,
-  });
+  const staff = user.role === "owner" || user.role === "admin";
+  const decision = staff
+    ? ({ allow: true } as const)
+    : await reserveQuota(c, user.id, await loadPolicy(c.env.DB, user.id, now), {
+        itemId,
+        sectionId: item.section_id,
+        bytes: length,
+        sectionTotal: item.section_total,
+      });
 
   if (!decision.allow) {
     c.executionCtx.waitUntil(recordDenial(c.env.DB, user.id, itemId, c.get("sid") ?? "", c.req.header("cf-connecting-ip") ?? null));
@@ -87,7 +89,7 @@ mediaRoutes.get("/:itemId", async (c) => {
     .first<KeyRow>();
 
   if (!keys) {
-    c.executionCtx.waitUntil(releaseQuota(c, user.id));
+    if (!staff) c.executionCtx.waitUntil(releaseQuota(c, user.id));
     return c.json({ error: "content_unavailable" }, 503);
   }
 
@@ -113,7 +115,7 @@ mediaRoutes.get("/:itemId", async (c) => {
   };
 
   const finish = async (ok: boolean) => {
-    await releaseQuota(c, user.id);
+    if (!staff) await releaseQuota(c, user.id);
     await logAccess(c.env.DB, {
       userId: user.id,
       itemId,

@@ -225,7 +225,7 @@ export const dashboardJs = `
     error.classList.add('d-none');
     api('/api/auth/sign-in/email', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-device-id': deviceId },
       body: JSON.stringify({
         email: el('email').value,
         password: el('password').value,

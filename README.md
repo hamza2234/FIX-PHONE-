@@ -49,7 +49,7 @@ apps/api/            خدمة Cloudflare Worker (Hono + D1 + R2 + Durable Object
 ```
 
 ```bash
-cd apps/api && npm ci && npm test    # 20 اختبارًا
+cd apps/api && npm ci && npm test    # 47 اختبارًا (وحدة + تكامل على D1/R2/DO)
 ```
 
 ## المستندات
