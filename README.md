@@ -22,14 +22,31 @@ admin ──CF Access──> admin Worker (لوحة الإدارة)
 ## الحالة
 
 - [x] هيكل المستودع والتوثيق
-- [ ] مخطط قاعدة البيانات (D1)
+- [x] مخطط قاعدة البيانات (D1) — `apps/api/migrations/0001_init.sql`
+- [x] التشفير المغلف المقطّع + تغليف المفاتيح + الفهرس الأعمى — `apps/api/src/lib/crypto.ts`
+- [x] محرّك الحصص + Durable Object — `apps/api/src/lib/quota.ts`، `apps/api/src/durable/quota-object.ts`
+- [x] Worker (Hono) + ربط D1/R2/DO — `apps/api/src/app.ts`
 - [ ] خدمة المصادقة والجلسات
-- [ ] Gatekeeper لتمرير الوسائط
-- [ ] التشفير المغلف (Envelope) + إدارة المفاتيح
-- [ ] نظام الحصص وكشف السحب الجماعي
+- [ ] Gatekeeper لتمرير الوسائط من R2
+- [ ] نظام كشف السحب الجماعي والتصعيد التلقائي
 - [ ] لوحة الإدارة
+
+## التطبيقات
+
+```
+apps/api/            خدمة Cloudflare Worker (Hono + D1 + R2 + Durable Objects)
+  src/lib/           منطق نقي قابل للاختبار (تشفير، حصص)
+  src/durable/       Durable Objects
+  migrations/        مخطط D1
+  test/              اختبارات vitest
+```
+
+```bash
+cd apps/api && npm ci && npm test    # 20 اختبارًا
+```
 
 ## المستندات
 
 - [docs/requirements.md](docs/requirements.md) — المتطلبات السبعة وحالة التغطية
 - [docs/architecture.md](docs/architecture.md) — التصميم التقني وقراراته
+- [docs/references.md](docs/references.md) — المشاريع مفتوحة المصدر المرجعية وملفاتها المفيدة
