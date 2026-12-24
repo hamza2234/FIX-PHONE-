@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+.open-next/
+.wrangler/
+.output/
+
+# Cloudflare local state
+.dev.vars
+.dev.vars.*
+.mf/
+
+# Android
+*.apk
+*.aab
+*.jks
+*.keystore
+local.properties
+.gradle/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.log
