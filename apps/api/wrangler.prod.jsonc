@@ -26,6 +26,11 @@
     {
       "binding": "CONTENT",
       "bucket_name": "fixphone-gate-content"
+    },
+    {
+      // Read-only source for the one-off library migration.
+      "binding": "CONTENT_LEGACY",
+      "bucket_name": "s-finder"
     }
   ],
 

@@ -1,6 +1,8 @@
 export interface Env {
   DB: D1Database;
   CONTENT: R2Bucket;
+  /** Read-only handle on the legacy library bucket, used by the one-off import. */
+  CONTENT_LEGACY?: R2Bucket;
   QUOTA: DurableObjectNamespace;
   ENVIRONMENT: string;
   INTERNAL_TOKEN: string;

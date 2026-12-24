@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { admin, bearer, jwt } from "better-auth/plugins";
+import { deviceAllowed } from "./lib/device-limit";
 import { kyselyAdapter } from "@better-auth/kysely-adapter";
 import { Kysely } from "kysely";
 import { D1Dialect } from "kysely-d1";
@@ -67,17 +68,30 @@ function build(env: Env) {
               throw new APIError("BAD_REQUEST", { message: "device_id_required" });
             }
 
-            // Strict binding: one phone per account regardless of plan. The owner
-            // frees the device from the dashboard when a technician changes phone.
-            const maxDevices = 1;
-            const { results } = await env.DB.prepare(
-              'SELECT DISTINCT "deviceId" FROM "session" WHERE "userId" = ? AND "deviceId" IS NOT NULL',
-            )
-              .bind(session.userId)
-              .all<{ deviceId: string }>();
+            // Device slots come from the plan; staff are exempt so the owner can
+            // sign in from the dashboard and a phone at the same time.
+            const [{ results }, account] = await Promise.all([
+              env.DB.prepare(
+                'SELECT DISTINCT "deviceId" FROM "session" WHERE "userId" = ? AND "deviceId" IS NOT NULL',
+              )
+                .bind(session.userId)
+                .all<{ deviceId: string }>(),
+              env.DB.prepare(
+                `SELECT u.role AS role,
+                        (SELECT p.max_devices FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+                          WHERE s.user_id = u.id AND s.status = 'active'
+                            AND (s.period_end IS NULL OR s.period_end > ?)
+                          ORDER BY s.period_end DESC LIMIT 1) AS plan_devices
+                   FROM "user" u WHERE u.id = ?`,
+              )
+                .bind(Date.now(), session.userId)
+                .first<{ role: string | null; plan_devices: number | null }>(),
+            ]);
 
+            const staff = account?.role === "owner" || account?.role === "admin";
+            const maxDevices = staff ? 10 : Math.max(1, account?.plan_devices ?? 1);
             const bound = (results ?? []).map((row) => row.deviceId);
-            if (!bound.includes(deviceId) && bound.length >= maxDevices) {
+            if (!deviceAllowed(maxDevices, bound, deviceId)) {
               throw new APIError("FORBIDDEN", { message: "device_already_bound" });
             }
 

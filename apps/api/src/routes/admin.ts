@@ -167,6 +167,80 @@ adminRoutes.post("/items", async (c) => {
   return c.json({ id: itemId, chunks: total, bytes: plaintext.byteLength }, 201);
 });
 
+// One-off migration: copies objects out of the legacy library bucket and
+// re-stores them encrypted. The legacy bucket is only ever read.
+adminRoutes.post("/import-legacy", async (c) => {
+  const legacy = c.env.CONTENT_LEGACY;
+  if (!legacy) return c.json({ error: "legacy_binding_missing" }, 400);
+
+  const body = (await c.req.json().catch(() => null)) as
+    | { sectionId?: string; items?: { key: string; title: string }[] }
+    | null;
+  const sectionId = String(body?.sectionId ?? "");
+  const items = body?.items ?? [];
+  if (!sectionId || items.length === 0) return c.json({ error: "section_and_items_required" }, 400);
+
+  const section = await c.env.DB.prepare("SELECT id FROM sections WHERE id = ?").bind(sectionId).first();
+  if (!section) return c.json({ error: "unknown_section" }, 404);
+
+  const results: { key: string; ok: boolean; error?: string; id?: string; matched?: string }[] = [];
+
+  for (const item of items.slice(0, 25)) {
+    const candidates = [
+      item.key,
+      `schematics/${item.key}`,
+      `pdf/${item.key}`,
+      `${sectionId}/${item.key}`,
+      `${sectionId.toUpperCase()}/${item.key}`,
+    ];
+
+    let object: R2ObjectBody | null = null;
+    let matched = "";
+    for (const candidate of candidates) {
+      const found = await legacy.get(candidate);
+      if (found) {
+        object = found;
+        matched = candidate;
+        break;
+      }
+    }
+    if (!object) {
+      results.push({ key: item.key, ok: false, error: "not_found" });
+      continue;
+    }
+
+    const plaintext = new Uint8Array(await object.arrayBuffer());
+    const dek = generateDek();
+    const fileNonce = randomBytes(8);
+    const r2Key = `items/${crypto.randomUUID()}`;
+    const total = chunkCount(plaintext.byteLength);
+
+    for (let index = 0; index < total; index += 1) {
+      const start = index * 1024 * 1024;
+      const slice = plaintext.slice(start, start + 1024 * 1024);
+      await c.env.CONTENT.put(chunkObjectKey(r2Key, index), encryptChunk(dek, fileNonce, index, slice));
+    }
+
+    const wrapped = wrapDek(dek, importKek(c.env.CONTENT_KEK), 1);
+    const itemId = crypto.randomUUID();
+    const now = Date.now();
+
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "INSERT INTO items (id, section_id, title, r2_key, mime, bytes, chunks, sensitivity, is_honeytoken, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'normal', 0, ?)",
+      ).bind(itemId, sectionId, item.title, r2Key, "application/pdf", plaintext.byteLength, total, now),
+      c.env.DB.prepare(
+        "INSERT INTO object_keys (item_id, kek_version, wrapped_dek, wrap_iv, file_nonce, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      ).bind(itemId, wrapped.kekVersion, wrapped.data, wrapped.iv, bytesToBase64(fileNonce), now),
+    ]);
+
+    results.push({ key: item.key, ok: true, id: itemId, matched });
+  }
+
+  await audit(c.env.DB, c.get("user").id, "import_legacy", `${results.filter((r) => r.ok).length}/${items.length}`);
+  return c.json({ imported: results.filter((r) => r.ok).length, results });
+});
+
 adminRoutes.delete("/items/:id", async (c) => {
   const itemId = c.req.param("id");
   const item = await c.env.DB.prepare("SELECT r2_key, chunks FROM items WHERE id = ?")

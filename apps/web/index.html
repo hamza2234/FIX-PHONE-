@@ -1,545 +1,554 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#0B3B8C" />
+<meta name="theme-color" content="#0B0F1A" />
 <title>فكس فون</title>
 <style>
-  :root {
-    --brand: #0B3B8C; --brand-dark: #072A66; --accent: #F59E0B;
-    --bg: #F2F5FA; --surface: #FFFFFF; --text: #0F172A; --muted: #64748B;
-    --border: #E2E8F0; --ok: #16A34A; --info: #2563EB; --warn: #D97706; --violet: #7C3AED;
-    --radius: 16px;
+  :root{
+    --bg:#0B0F1A; --surface:#131826; --surface2:#1B2236; --text:#EAEEF7; --dim:#8A93A8;
+    --accent:#FF7A18; --accent2:#FFB020; --cyan:#22D3EE;
+    --r-md:14px; --r-lg:20px;
   }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; }
-  body {
-    margin: 0; font-family: "Noto Kufi Arabic", "Segoe UI", Tahoma, sans-serif;
-    background: var(--bg); color: var(--text); display: flex; flex-direction: column;
-    overscroll-behavior: none;
-  }
-  .screen { display: none; flex: 1; min-height: 0; flex-direction: column; }
-  .screen.active { display: flex; }
-  .hero { background: linear-gradient(160deg, var(--brand), var(--brand-dark)); color: #fff; padding: 34px 22px 26px; }
-  .logo { width: 58px; height: 58px; border-radius: 18px; background: rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center; font-size: 27px; font-weight: 700; }
-  .hero h1 { margin: 14px 0 4px; font-size: 26px; }
-  .hero p { margin: 0; font-size: 13px; opacity: .82; }
-  .login-body { padding: 20px 18px; overflow-y: auto; }
-  .btn { width: 100%; border: 0; border-radius: 14px; padding: 15px; font-family: inherit; font-size: 16px; font-weight: 600; background: var(--brand); color: #fff; }
-  .btn:active { transform: scale(.99); }
-  .btn.secondary { background: var(--brand-dark); font-size: 15px; padding: 13px; }
-  .hint { text-align: center; color: var(--muted); font-size: 12.5px; margin: 8px 0 22px; }
-  .divider { text-align: center; color: var(--muted); font-size: 12.5px; font-weight: 600; margin-bottom: 10px; }
-  .card { background: var(--surface); border-radius: var(--radius); padding: 16px; box-shadow: 0 1px 2px rgba(15,23,42,.06); }
-  .field { width: 100%; padding: 12px 14px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 12px; font-family: inherit; font-size: 14.5px; background: #fff; color: var(--text); }
-  .field:focus { outline: 2px solid rgba(11,59,140,.25); border-color: var(--brand); }
-  .status { text-align: center; font-size: 13px; color: var(--warn); min-height: 20px; padding-top: 12px; }
-  .topbar { background: var(--brand); color: #fff; padding: 16px 18px 14px; }
-  .topbar .row { display: flex; align-items: center; justify-content: space-between; }
-  .topbar h2 { margin: 0; font-size: 19px; font-weight: 700; }
-  .chip { font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 9px; background: rgba(255,255,255,.2); }
-  .topbar .sub { font-size: 13px; opacity: .82; margin-top: 3px; }
-  .searchbar { padding: 12px 16px 0; }
-  .searchbar input { width: 100%; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); font-family: inherit; font-size: 14px; }
-  .list { flex: 1; overflow-y: auto; padding: 6px 12px 12px; min-height: 0; }
-  .row-card { display: flex; align-items: center; gap: 12px; background: var(--surface); border-radius: var(--radius); padding: 12px 14px; margin: 5px 0; box-shadow: 0 1px 2px rgba(15,23,42,.06); }
-  .row-card:active { background: #F8FAFC; }
-  .avatar { width: 40px; height: 40px; border-radius: 50%; flex: 0 0 40px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 16px; }
-  .a-brand { background: var(--brand); } .a-info { background: var(--info); }
-  .a-violet { background: var(--violet); } .a-ok { background: var(--ok); }
-  .row-text { flex: 1; min-width: 0; }
-  .row-title { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .badge { font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 9px; white-space: nowrap; }
-  .b-exact { background: #DCFCE7; color: var(--ok); }
-  .b-compatible { background: #DBEAFE; color: var(--info); }
-  .b-mod { background: #FEF3C7; color: var(--warn); }
-  .chev { color: var(--muted); font-size: 18px; }
-  .empty { text-align: center; color: var(--muted); font-size: 13px; padding: 22px 0; }
-  .nav { display: flex; background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
-  .nav button { flex: 1; border: 0; background: transparent; padding: 9px 0 8px; font-family: inherit; font-size: 11.5px; color: var(--muted); }
-  .nav button .ico { display: block; font-size: 18px; margin-bottom: 2px; }
-  .nav button.on { color: var(--brand); font-weight: 700; }
-  .viewer-top { display: flex; align-items: center; gap: 10px; background: var(--brand); color: #fff; padding: 12px 14px; }
-  .viewer-top .back { font-size: 24px; line-height: 1; background: none; border: 0; color: #fff; }
-  .viewer-top .title { flex: 1; font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .viewer-top .pill { font-size: 12px; font-weight: 700; background: rgba(255,255,255,.2); border: 0; color: #fff; border-radius: 9px; padding: 5px 10px; }
-  .canvas { flex: 1; background: #0B1220; overflow: hidden; position: relative; display: flex; align-items: center; justify-content: center; touch-action: none; }
-  .canvas img { max-width: 100%; max-height: 100%; transform-origin: center center; will-change: transform; }
-  .canvas .loading { color: #94A3B8; font-size: 13px; position: absolute; }
-  .viewer-foot { background: var(--brand-dark); color: #94A3B8; font-size: 11px; text-align: center; padding: 8px; }
-  .zoom-controls { position: absolute; bottom: 14px; left: 14px; display: flex; flex-direction: column; gap: 8px; }
-  .zoom-controls button { width: 38px; height: 38px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; font-size: 18px; }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+    display:flex;flex-direction:column;overscroll-behavior:none}
+  .screen{display:none;flex:1;min-height:0;flex-direction:column}
+  .screen.active{display:flex}
+  header,nav,.search,.grid,.rows,.cards,.bar{width:100%;max-width:860px;margin-inline:auto}
+  header{display:flex;align-items:center;gap:10px;padding:14px 14px 8px}
+  header h1{font-size:17px;font-weight:900;margin:0}
+  header .mark,.login .mark{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;
+    font-weight:900;font-size:14px;background:linear-gradient(145deg,var(--accent),var(--accent2));color:#1a1205}
+  header .spacer{flex:1}
+  .iconbtn{width:36px;height:36px;border-radius:12px;border:1px solid var(--surface2);background:var(--surface);
+    color:var(--text);font-size:15px;display:grid;place-items:center;cursor:pointer}
+  .search{margin:6px 14px 0;display:flex;align-items:center;gap:8px;background:var(--surface);
+    border:1px solid var(--surface2);border-radius:var(--r-md);padding:0 12px}
+  .search input{flex:1;background:none;border:0;outline:0;color:var(--text);font-size:14px;padding:12px 0}
+  .search input::placeholder{color:var(--dim)}
+  nav{display:flex;gap:8px;padding:10px 14px 4px}
+  nav button{flex:1;border:1px solid var(--surface2);background:var(--surface);color:var(--dim);
+    border-radius:var(--r-md);padding:9px 0;font-size:13px;font-weight:800;cursor:pointer}
+  nav button.on{color:#12100a;border-color:transparent;background:linear-gradient(145deg,var(--accent),var(--accent2))}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px;padding:12px 14px 28px;overflow:auto}
+  .brand{border-radius:var(--r-lg);border:1px solid var(--surface2);background:var(--surface);
+    padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer}
+  .brand .logo{display:grid;place-items:center;overflow:hidden;border:1px solid;position:relative}
+  .brand .logo img{width:100%;height:100%;object-fit:contain}
+  .brand .logo span{position:absolute;font-weight:900}
+  .brand .name{font-size:12px;font-weight:800;text-align:center}
+  .brand .meta{font-size:10px;color:var(--dim);font-weight:700}
+  .rows{display:flex;flex-direction:column;gap:10px;padding:12px 14px 28px;overflow:auto}
+  .row{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--surface2);
+    border-radius:var(--r-md);padding:12px;cursor:pointer}
+  .row .ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:16px;flex:none}
+  .row .txt{flex:1;min-width:0}
+  .row .t{font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .s{font-size:11px;color:var(--dim);margin-top:3px}
+  .row .go{color:var(--dim);font-size:18px}
+  .cards{display:grid;grid-template-columns:1fr;gap:10px;padding:12px 14px 28px;overflow:auto}
+  .card{background:var(--surface);border:1px solid var(--surface2);border-radius:var(--r-md);padding:12px;
+    border-inline-start:3px solid var(--cyan)}
+  .card .top{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+  .tag{font-size:10px;font-weight:900;padding:4px 8px;border-radius:8px;border:1px solid}
+  .card .title{font-size:14px;font-weight:800}
+  .card .sub{font-size:11.5px;color:var(--dim);margin-top:2px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+  .chip{font-size:11px;padding:5px 9px;border-radius:999px;background:var(--surface2);font-weight:600}
+  .chip.more{color:var(--accent2)}
+  mark{background:rgba(255,122,24,.28);color:inherit;border-radius:4px;padding:0 2px}
+  #canvas{flex:1;position:relative;overflow:auto;background:#05070d;text-align:center;min-height:220px}
+  #canvas .center{position:absolute;inset:0;display:grid;place-items:center}
+  #canvas .center[hidden]{display:none}
+  #canvas img{display:inline-block;width:100%;max-width:100%;height:auto}
+  #canvas iframe{width:100%;height:100%;border:0;background:#fff}
+  .zoombar{position:absolute;inset-inline-end:12px;bottom:16px;display:flex;flex-direction:column;gap:8px}
+  .zoombar button{width:40px;height:40px;border-radius:12px;border:1px solid var(--surface2);
+    background:rgba(19,24,38,.92);color:var(--text);font-size:18px;cursor:pointer}
+  .center{flex:1;display:grid;place-items:center;padding:28px;text-align:center;color:var(--dim);font-size:13.5px}
+  .login{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:26px;max-width:420px;
+    margin:0 auto;width:100%}
+  .login .mark{margin:0 auto 6px;width:46px;height:46px;border-radius:16px;font-size:19px}
+  .login h2{margin:0;font-size:20px;font-weight:900;text-align:center}
+  .login p{margin:0 0 8px;text-align:center;color:var(--dim);font-size:12.5px}
+  .field{background:var(--surface);border:1px solid var(--surface2);border-radius:var(--r-md);
+    padding:13px 14px;color:var(--text);font-size:14px;outline:0;width:100%}
+  .btn{border:0;border-radius:var(--r-md);padding:13px;font-size:14px;font-weight:900;cursor:pointer;
+    background:linear-gradient(145deg,var(--accent),var(--accent2));color:#1a1205;width:100%}
+  .btn.ghost{background:var(--surface);color:var(--text);border:1px solid var(--surface2)}
+  .status{font-size:12px;color:var(--dim);text-align:center;min-height:16px}
+  .status.err{color:#ff7b7b}
+  .hint{font-size:11px;color:var(--dim);text-align:center;line-height:1.6}
+  .bar{display:flex;align-items:center;gap:10px;padding:8px 14px 0}
+  .bar .back{width:34px;height:34px;border-radius:11px;border:1px solid var(--surface2);background:var(--surface);
+    color:var(--text);font-size:17px;display:grid;place-items:center;cursor:pointer;flex:none}
+  .bar .h{flex:1;min-width:0}
+  .bar .h b{font-size:15px;font-weight:900;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar .h span{font-size:11px;color:var(--dim)}
+  .skeleton{height:64px;border-radius:var(--r-md);
+    background:linear-gradient(90deg,var(--surface),var(--surface2),var(--surface));background-size:200% 100%;
+    animation:sh 1.2s infinite}
+  @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
 </style>
 </head>
 <body>
-
-<section id="screen-login" class="screen active">
-  <div class="hero">
-    <div class="logo">ف</div>
-    <h1>فكس فون</h1>
-    <p>مكتبة مخططات وتوافقات صيانة الهواتف</p>
-  </div>
-  <div class="login-body">
-    <button class="btn" id="btn-demo">فتح النسخة التجريبية</button>
-    <p class="hint">تتصفح الشاشات والمخططات ببيانات وهمية دون حساب أو إنترنت.</p>
-    <p class="divider">أو الدخول بحساب الفني</p>
-    <div class="card">
-      <input class="field" id="in-server" placeholder="عنوان الخادم https://…" inputmode="url" autocomplete="off" />
-      <input class="field" id="in-email" placeholder="البريد الإلكتروني" inputmode="email" autocomplete="username" />
-      <input class="field" id="in-pass" type="password" placeholder="كلمة المرور" autocomplete="current-password" />
-      <button class="btn secondary" id="btn-login">دخول</button>
-    </div>
+<section class="screen active" id="s-login">
+  <div class="login">
+    <div class="mark">FX</div>
+    <h2>فكس فون</h2>
+    <p>مخططات وتوافقات صيانة الهواتف</p>
+    <input class="field" id="in-email" placeholder="البريد الإلكتروني" inputmode="email" autocomplete="username" />
+    <input class="field" id="in-pass" type="password" placeholder="كلمة المرور" autocomplete="current-password" />
+    <button class="btn" id="btn-login">دخول</button>
+    <button class="btn ghost" id="btn-signup">إنشاء حساب</button>
     <div class="status" id="login-status"></div>
+    <div class="hint" id="device-hint"></div>
   </div>
 </section>
 
-<section id="screen-catalog" class="screen">
-  <div class="topbar">
-    <div class="row">
-      <h2>فكس فون</h2>
-      <span class="chip" id="demo-chip" hidden>تجريبي</span>
-    </div>
-    <div class="sub" id="catalog-sub">الأقسام</div>
-  </div>
-  <div class="searchbar" id="search-wrap" hidden>
-    <input id="in-search" placeholder="ابحث عن موديل…" />
-  </div>
-  <div class="list" id="list"></div>
-  <nav class="nav">
-    <button data-tab="sections" class="on"><span class="ico">▤</span>الأقسام</button>
-    <button data-tab="models"><span class="ico">◈</span>الموديلات</button>
-    <button data-tab="account"><span class="ico">◉</span>حسابي</button>
+<section class="screen" id="s-brands">
+  <header>
+    <div class="mark">FX</div>
+    <h1 id="brands-title">المخططات</h1>
+    <div class="spacer"></div>
+    <button class="iconbtn" id="btn-logout" title="خروج">⏏</button>
+  </header>
+  <nav>
+    <button id="tab-schem" class="on">المخططات</button>
+    <button id="tab-compat">التوافقات</button>
   </nav>
+  <div class="search">
+    <span>🔍</span>
+    <input id="in-brand-search" placeholder="ابحث عن شركة…" />
+  </div>
+  <div class="grid" id="brand-grid"></div>
 </section>
 
-<section id="screen-viewer" class="screen">
-  <div class="viewer-top">
-    <button class="back" id="btn-back">‹</button>
-    <div class="title" id="viewer-title">المخطط</div>
-    <button class="pill" id="btn-fit">ملاءمة</button>
+<section class="screen" id="s-devices">
+  <div class="bar">
+    <button class="back" data-back>‹</button>
+    <div class="h"><b id="dev-title">—</b><span id="dev-sub"></span></div>
   </div>
-  <div class="canvas" id="canvas">
-    <div class="loading" id="viewer-status">جارٍ التحميل…</div>
+  <div class="search">
+    <span>🔍</span>
+    <input id="in-dev-search" placeholder="ابحث عن جهاز…" />
+  </div>
+  <div class="rows" id="dev-list"></div>
+</section>
+
+<section class="screen" id="s-files">
+  <div class="bar">
+    <button class="back" data-back>‹</button>
+    <div class="h"><b id="files-title">—</b><span id="files-sub"></span></div>
+  </div>
+  <div class="rows" id="file-list"></div>
+</section>
+
+<section class="screen" id="s-compat">
+  <div class="bar">
+    <button class="back" data-back>‹</button>
+    <div class="h"><b id="compat-title">التوافقات</b><span id="compat-sub"></span></div>
+  </div>
+  <div class="rows" id="type-list"></div>
+</section>
+
+<section class="screen" id="s-results">
+  <div class="bar">
+    <button class="back" data-back>‹</button>
+    <div class="h"><b id="results-title">النتائج</b><span id="results-sub"></span></div>
+  </div>
+  <div class="search">
+    <span>🔍</span>
+    <input id="in-compat-search" placeholder="ابحث عن قطعة أو رمز…" />
+  </div>
+  <div class="cards" id="results"></div>
+</section>
+
+<section class="screen" id="s-viewer">
+  <div class="bar">
+    <button class="back" data-back>‹</button>
+    <div class="h"><b id="viewer-title">المخطط</b><span id="viewer-sub"></span></div>
+    <button class="back" id="btn-fit" title="ملاءمة">⤢</button>
+  </div>
+  <div id="canvas">
+    <div class="center" id="viewer-status">جارٍ التحميل…</div>
     <img id="viewer-img" alt="" hidden />
-    <div class="zoom-controls">
-      <button id="btn-zoom-in">+</button>
-      <button id="btn-zoom-out">−</button>
+    <iframe id="viewer-frame" title="PDF" hidden></iframe>
+    <div class="zoombar">
+      <button id="zoom-in">+</button>
+      <button id="zoom-out">−</button>
     </div>
   </div>
-  <div class="viewer-foot">اسحب للتحريك • إصبعان للتكبير</div>
 </section>
-
 <script>
 (function () {
   "use strict";
-
-  var DEVICE_ID = "__DEVICE_ID__";
-  if (!DEVICE_ID || DEVICE_ID.indexOf("__") === 0) {
-    DEVICE_ID = localStorage.getItem("fp_device") || "";
-    if (!DEVICE_ID) {
-      DEVICE_ID = "web-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-      localStorage.setItem("fp_device", DEVICE_ID);
-    }
-  }
-
-  var state = { server: "", demo: false, mode: "sections", user: "" };
-  var token = "";
-  var currentData = [];
-  var zoom = { scale: 1, x: 0, y: 0 };
-
-  function $(id) { return document.getElementById(id); }
-  function show(screen) {
-    ["login", "catalog", "viewer"].forEach(function (name) {
-      $("screen-" + name).classList.toggle("active", name === screen);
-    });
-  }
-  function esc(text) {
-    return String(text == null ? "" : text).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
-  }
-
-  var DEMO = {
-    sections: [
-      { id: "samsung", title: "سامسونج", sub: "١٢٤ مخططاً • ٣٨ توافقاً" },
-      { id: "apple", title: "آيفون", sub: "٩٦ مخططاً • ٢٧ توافقاً" },
-      { id: "xiaomi", title: "شاومي", sub: "٧٨ مخططاً • ١٩ توافقاً" },
-      { id: "huawei", title: "هواوي", sub: "٦٤ مخططاً • ١٤ توافقاً" }
-    ],
-    items: {
-      samsung: [
-        { id: "s1", title: "A10 — مسار الطاقة", sub: "مخطط • 1.2 MB" },
-        { id: "s2", title: "A20 — دائرة الشحن", sub: "مخطط • 1.0 MB" },
-        { id: "s3", title: "S8 — إضاءة الشاشة", sub: "مخطط • 760 KB" }
-      ],
-      apple: [
-        { id: "a1", title: "iPhone 11 — دائرة الشحن", sub: "مخطط • 1.4 MB" },
-        { id: "a2", title: "iPhone 12 — مسار Face ID", sub: "مخطط • 980 KB" }
-      ],
-      xiaomi: [{ id: "x1", title: "Redmi Note 9 — مسار الشاشة", sub: "مخطط • 1.1 MB" }],
-      huawei: [{ id: "h1", title: "P30 Lite — شبكة الهاتف", sub: "مخطط • 1.2 MB" }]
-    },
-    models: [
-      { id: "m1", title: "Samsung Galaxy A10", sub: "سامسونج • 2019" },
-      { id: "m3", title: "iPhone 11", sub: "آبل • 2019" },
-      { id: "m4", title: "Redmi Note 9", sub: "شاومي • 2020" }
-    ],
-    compat: {
-      m1: [
-        { title: "شاشة A10 / A10s", sub: "قطعة أصلية • SM-A105F", fit: "exact" },
-        { title: "بطارية A10 / A20", sub: "بديل معتمد", fit: "compatible" },
-        { title: "كونكتور شحن A10", sub: "يحتاج تعديل لسان", fit: "requires_modification" }
-      ],
-      m3: [{ title: "شاشة iPhone 11", sub: "قطعة أصلية", fit: "exact" }],
-      m4: [{ title: "شاشة Redmi Note 9", sub: "متوافق", fit: "compatible" }]
-    }
+  var TOKEN_KEY = "fp_token", DEVICE_KEY = "fp_device";
+  var COLORS = {xiaomi:"#FF6900",realme:"#FFC915",huawei:"#CF0A2C",samsung:"#1428A0",infinix:"#44B979",
+    itel:"#00A8E8",tecno:"#005EB8",vivo:"#415FFF",oppo:"#2D683D",nokia:"#0065A3",oneplus:"#EB0028",
+    one_plus:"#EB0028",sony:"#8A8A8A",meizu:"#008DEB",zte:"#0A50A0",google:"#4285F4",reno:"#2D683D",
+    motorola:"#5B92E5",iphone:"#555555",apple:"#555555",honor:"#00C4D8",poco:"#FFD900",redmi:"#E00040",
+    blackshark:"#00C060",lenovo:"#E2231A",exclusive:"#22D3EE"};
+  var TYPES = [
+    {key:"LCD",label:"شاشات",icon:"▭",color:"#4D8DFF"},
+    {key:"BATTERY",label:"بطاريات",icon:"▮",color:"#2EE6A8"},
+    {key:"FLEX",label:"فلكس",icon:"⌁",color:"#FFB020"},
+    {key:"IC",label:"آي سي",icon:"◈",color:"#8B5CF6"},
+    {key:"COVER",label:"أغطية",icon:"◧",color:"#22D3EE"}
+  ];
+  var state = {
+    token: localStorage.getItem(TOKEN_KEY) || "",
+    deviceId: localStorage.getItem(DEVICE_KEY) || newDeviceId(),
+    tab: "schem", sections: [], section: null, device: null, compatType: null, stack: []
   };
-
-  function demoImage(title) {
-    var grid = "";
-    for (var i = 0; i < 24; i++) grid += '<line x1="' + (i * 45) + '" y1="0" x2="' + (i * 45) + '" y2="720"/>';
-    for (var j = 0; j < 16; j++) grid += '<line x1="0" y1="' + (j * 45) + '" x2="1080" y2="' + (j * 45) + '"/>';
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="720">' +
-      '<rect width="1080" height="720" fill="#fff"/><g stroke="#E6EAF0" stroke-width="1">' + grid + '</g>' +
-      '<g stroke="#0B3B8C" stroke-width="5" fill="none"><path d="M130 200 H490 V400 H850"/><path d="M130 200 V520 H370"/></g>' +
-      '<g fill="#F59E0B"><circle cx="130" cy="200" r="10"/><circle cx="850" cy="400" r="10"/><circle cx="370" cy="520" r="10"/></g>' +
-      '<rect x="430" y="415" width="200" height="120" rx="10" fill="#111827"/>' +
-      '<text x="60" y="70" font-family="sans-serif" font-size="34" font-weight="700" fill="#0F172A">' + esc(title) + '</text>' +
-      '<text x="60" y="690" font-family="sans-serif" font-size="22" fill="#6B7280">نسخة تجريبية — بيانات وهمية</text></svg>';
-    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  function newDeviceId() {
+    var id = "dev-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem(DEVICE_KEY, id);
+    return id;
   }
-
-  function fitLabel(fit) {
-    if (fit === "exact") return "مطابق";
-    if (fit === "compatible") return "متوافق";
-    if (fit === "requires_modification") return "بتعديل";
-    return fit || "";
-  }
-  function badgeClass(fit) {
-    if (fit === "exact") return "b-exact";
-    if (fit === "compatible") return "b-compatible";
-    return "b-mod";
-  }
-
-  function rowHtml(avatar, glyph, title, sub, fit) {
-    var badge = fit ? '<span class="badge ' + badgeClass(fit) + '">' + esc(fitLabel(fit)) + "</span>" : "";
-    return '<div class="row-card"><div class="avatar ' + avatar + '">' + esc(glyph) + "</div>" +
-      '<div class="row-text"><div class="row-title">' + esc(title) + "</div>" +
-      (sub ? '<div class="row-sub">' + esc(sub) + "</div>" : "") + "</div>" + badge +
-      '<span class="chev">‹</span></div>';
-  }
-
-  function renderRows(html, data) {
-    currentData = data || [];
-    var list = $("list");
-    if (!html.length) { list.innerHTML = '<div class="empty">لا يوجد محتوى</div>'; return; }
-    list.innerHTML = html.join("");
-    Array.prototype.forEach.call(list.children, function (node, index) {
-      node.addEventListener("click", function () { onRow(index); });
+  function $(id) { return document.getElementById(id); }
+  function esc(t) {
+    return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) {
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
     });
   }
+  function mark(text, query) {
+    var safe = esc(text), q = (query || "").trim();
+    if (!q) return safe;
+    var i = safe.toLowerCase().indexOf(esc(q).toLowerCase());
+    if (i < 0) return safe;
+    return safe.slice(0, i) + "<mark>" + safe.slice(i, i + q.length) + "</mark>" + safe.slice(i + q.length);
+  }
+  function brandKey(name) {
+    var k = String(name || "").replace(/^\d+/, "").replace(/\.json$/i, "").toLowerCase().trim();
+    if (k === "one plus") return "oneplus";
+    if (k === "mi") return "xiaomi";
+    if (k === "pixel") return "google";
+    return k;
+  }
+  function color(key) { return COLORS[key] || "#22D3EE"; }
+  function rgba(hex, a) {
+    var h = hex.replace("#", "");
+    return "rgba(" + parseInt(h.slice(0,2),16) + "," + parseInt(h.slice(2,4),16) + "," + parseInt(h.slice(4,6),16) + "," + a + ")";
+  }
+  function logo(key, name, size) {
+    var c = color(key);
+    var initial = esc((String(name || "?").replace(/^\d+/, "").trim()[0] || "?").toUpperCase());
+    return '<div class="logo" style="width:' + size + 'px;height:' + size + 'px;border-radius:' + (size/2) + 'px;' +
+      'background:' + rgba(c,.12) + ';border-color:' + rgba(c,.28) + '">' +
+      '<img src="/assets/brands/' + esc(key) + '.jpg" alt="" loading="lazy" onerror="this.remove()" />' +
+      '<span style="color:' + c + ';font-size:' + Math.round(size*0.45) + 'px">' + initial + '</span></div>';
+  }
+  function size(bytes) {
+    if (!bytes) return "";
+    return bytes > 1048576 ? (bytes/1048576).toFixed(1) + " م.ب" : Math.max(1, Math.round(bytes/1024)) + " ك.ب";
+  }
+
+  var SCREENS = ["login","brands","devices","files","compat","results","viewer"];
+  function show(name, push) {
+    SCREENS.forEach(function (n) { $("s-" + n).classList.toggle("active", n === name); });
+    if (push !== false) state.stack.push(name);
+  }
+  function back() {
+    state.stack.pop();
+    show(state.stack[state.stack.length - 1] || "brands", false);
+  }
+  document.addEventListener("click", function (e) {
+    if (e.target.closest("[data-back]")) back();
+  });
 
   function api(path, options) {
     options = options || {};
-    var headers = { "x-device-id": DEVICE_ID };
-    if (token) headers.authorization = "Bearer " + token;
-    if (options.body) headers["content-type"] = "application/json";
-    return fetch(state.server + path, {
-      method: options.method || "GET",
-      headers: headers,
-      body: options.body ? JSON.stringify(options.body) : undefined
-    }).then(function (response) {
-      if (response.ok) return options.raw ? response : response.json();
-      return response.text().then(function (text) {
-        var reason = "";
-        try { var parsed = JSON.parse(text); reason = parsed.reason || parsed.message || ""; } catch (e) { reason = ""; }
-        var error = new Error(reason || ("HTTP " + response.status));
-        error.status = response.status;
-        error.reason = reason;
-        throw error;
+    options.headers = Object.assign(
+      {"x-device-id": state.deviceId},
+      state.token ? {authorization: "Bearer " + state.token} : {},
+      options.headers || {}
+    );
+    return fetch(path, options).then(function (res) {
+      return res.text().then(function (text) {
+        var data = {};
+        try { data = text ? JSON.parse(text) : {}; } catch (err) { data = {raw: text}; }
+        if (!res.ok) {
+          var e = new Error(data.error || ("HTTP " + res.status));
+          e.status = res.status;
+          throw e;
+        }
+        return data;
       });
     });
   }
 
-  function explain(error) {
-    if (!error) return "خطأ غير معروف";
-    if (!error.status) return "تعذّر الاتصال بالخادم";
-    if (error.status === 401) return "بيانات الدخول غير صحيحة";
-    if (error.status === 403) {
-      if (error.reason === "device_already_bound") return "الحساب مرتبط بجهاز آخر — اطلب من المالك تحرير الجهاز";
-      if (error.reason === "not_entitled") return "اشتراكك لا يغطي هذا القسم";
-      return "الوصول مرفوض";
-    }
-    if (error.status === 429) return "تم بلوغ حد الاستخدام — حاول لاحقاً";
-    if (error.status === 404) return "العنصر غير موجود";
-    return "خطأ من الخادم (" + error.status + ")";
+  function setStatus(text, err) {
+    var el = $("login-status");
+    el.textContent = text || "";
+    el.className = "status" + (err ? " err" : "");
   }
-
-  function markTab(name) {
-    Array.prototype.forEach.call(document.querySelectorAll(".nav button"), function (button) {
-      button.classList.toggle("on", button.getAttribute("data-tab") === name);
-    });
-  }
-
-  function loadSections() {
-    state.mode = "sections";
-    $("catalog-sub").textContent = "الأقسام";
-    $("search-wrap").hidden = true;
-    markTab("sections");
-    if (state.demo) {
-      renderRows(DEMO.sections.map(function (s) {
-        return rowHtml("a-brand", s.title.slice(0, 1), s.title, s.sub);
-      }), DEMO.sections);
-      return;
-    }
-    api("/v1/catalog/sections").then(function (body) {
-      var sections = body.sections || [];
-      renderRows(sections.map(function (s) {
-        return rowHtml("a-brand", (s.title || "•").slice(0, 1), s.title, "");
-      }), sections);
-    }).catch(function (error) { renderRows([], []); $("list").innerHTML = '<div class="empty">' + esc(explain(error)) + "</div>"; });
-  }
-
-  function loadItems(section) {
-    state.mode = "items";
-    $("catalog-sub").textContent = section.title;
-    if (state.demo) {
-      var items = DEMO.items[section.id] || [];
-      renderRows(items.map(function (item) { return rowHtml("a-info", "▤", item.title, item.sub); }), items);
-      return;
-    }
-    api("/v1/library/items?limit=100&sectionId=" + encodeURIComponent(section.id)).then(function (body) {
-      var items = body.items || [];
-      renderRows(items.map(function (item) {
-        return rowHtml("a-info", "▤", item.title, Math.round((item.bytes || 0) / 1024) + " KB");
-      }), items);
-    }).catch(function (error) { $("list").innerHTML = '<div class="empty">' + esc(explain(error)) + "</div>"; });
-  }
-
-  function loadModels(query) {
-    state.mode = "models";
-    $("catalog-sub").textContent = "الموديلات";
-    $("search-wrap").hidden = false;
-    markTab("models");
-    if (state.demo) {
-      var needle = (query || "").toLowerCase();
-      var models = DEMO.models.filter(function (m) { return !needle || m.title.toLowerCase().indexOf(needle) >= 0; });
-      renderRows(models.map(function (m) { return rowHtml("a-violet", "◈", m.title, m.sub); }), models);
-      return;
-    }
-    api("/v1/catalog/models?limit=100&q=" + encodeURIComponent(query || "")).then(function (body) {
-      var models = body.models || [];
-      renderRows(models.map(function (m) {
-        return rowHtml("a-violet", "◈", m.brand + " " + m.model, m.brand);
-      }), models);
-    }).catch(function (error) { $("list").innerHTML = '<div class="empty">' + esc(explain(error)) + "</div>"; });
-  }
-
-  function loadCompat(model) {
-    state.mode = "compat";
-    $("catalog-sub").textContent = model.title || (model.brand + " " + model.model);
-    if (state.demo) {
-      var rows = DEMO.compat[model.id] || [];
-      renderRows(rows.map(function (c) { return rowHtml("a-ok", "◎", c.title, c.sub, c.fit); }), rows);
-      return;
-    }
-    api("/v1/catalog/compatibility?modelId=" + encodeURIComponent(model.id)).then(function (body) {
-      var rows = body.compatibility || [];
-      renderRows(rows.map(function (c) {
-        return rowHtml("a-ok", "◎", c.part_name, c.note || c.category, c.fit);
-      }), rows);
-    }).catch(function (error) { $("list").innerHTML = '<div class="empty">' + esc(explain(error)) + "</div>"; });
-  }
-
-  function showAccount() {
-    state.mode = "account";
-    $("catalog-sub").textContent = "حسابي";
-    $("search-wrap").hidden = true;
-    markTab("account");
-    var who = state.demo ? "زائر تجريبي" : (state.user || "مستخدم");
-    var where = state.demo ? "بيانات وهمية — لا اتصال بالخادم" : state.server;
-    renderRows([
-      rowHtml("a-brand", "◉", who, where),
-      rowHtml("a-info", "⎋", "تسجيل الخروج", "إغلاق الجلسة على هذا الجهاز")
-    ], [{ action: "none" }, { action: "logout" }]);
-  }
-
-  function onRow(index) {
-    var data = currentData[index];
-    if (!data) return;
-    if (state.mode === "sections") return loadItems(data);
-    if (state.mode === "items") return openViewer(data);
-    if (state.mode === "models") return loadCompat(data);
-    if (state.mode === "account" && data.action === "logout") {
-      token = "";
-      state.demo = false;
-      state.user = "";
-      $("demo-chip").hidden = true;
-      show("login");
-    }
-  }
-
-  function applyZoom() {
-    $("viewer-img").style.transform =
-      "translate(" + zoom.x + "px," + zoom.y + "px) scale(" + zoom.scale + ")";
-  }
-  function resetZoom() { zoom = { scale: 1, x: 0, y: 0 }; applyZoom(); }
-
-  function openViewer(item) {
-    $("viewer-title").textContent = item.title || "المخطط";
-    $("viewer-status").hidden = false;
-    $("viewer-status").textContent = "جارٍ التحميل…";
-    $("viewer-img").hidden = true;
-    resetZoom();
-    show("viewer");
-
-    if (state.demo) {
-      $("viewer-img").src = demoImage(item.title || "مخطط تجريبي");
-      $("viewer-img").hidden = false;
-      $("viewer-status").hidden = true;
-      return;
-    }
-
-    api("/v1/media/" + encodeURIComponent(item.id), { raw: true })
-      .then(function (response) { return response.blob(); })
-      .then(function (blob) {
-        $("viewer-img").src = URL.createObjectURL(blob);
-        $("viewer-img").hidden = false;
-        $("viewer-status").hidden = true;
-      })
-      .catch(function (error) { $("viewer-status").textContent = explain(error); });
-  }
-
-  function openDemo() {
-    state.demo = true;
-    token = "";
-    state.user = "زائر";
-    $("demo-chip").hidden = false;
-    show("catalog");
+  function afterLogin(token) {
+    state.token = token;
+    localStorage.setItem(TOKEN_KEY, token);
+    state.stack = ["brands"];
+    show("brands", false);
     loadSections();
   }
-
-  $("btn-demo").addEventListener("click", openDemo);
-
-  $("btn-login").addEventListener("click", function () {
-    var server = $("in-server").value.trim().replace(/\/+$/, "");
-    var email = $("in-email").value.trim();
-    var password = $("in-pass").value;
-    if (server.indexOf("https://") !== 0) { $("login-status").textContent = "يجب أن يبدأ عنوان الخادم بـ https://"; return; }
-    if (!email || !password) { $("login-status").textContent = "أدخل البريد وكلمة المرور"; return; }
-    $("login-status").textContent = "جارٍ الدخول…";
-    state.server = server;
-    localStorage.setItem("fp_server", server);
-
-    fetch(server + "/api/auth/sign-in/email", {
+  function submit(path) {
+    var email = $("in-email").value.trim(), password = $("in-pass").value;
+    if (!email || !password) return setStatus("أدخل البريد وكلمة المرور", true);
+    setStatus("جارٍ…");
+    api(path, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-device-id": DEVICE_ID },
-      body: JSON.stringify({ email: email, password: password })
-    }).then(function (response) {
-      return response.text().then(function (text) {
-        if (response.ok) return JSON.parse(text);
-        var reason = "";
-        try { reason = (JSON.parse(text) || {}).message || ""; } catch (e) { reason = ""; }
-        var error = new Error(reason); error.status = response.status; error.reason = reason;
-        throw error;
+      headers: {"content-type": "application/json"},
+      body: JSON.stringify({email: email, password: password, name: email.split("@")[0]})
+    })
+      .then(function (data) {
+        if (!data.token) throw new Error("no_token");
+        afterLogin(data.token);
+      })
+      .catch(function (e) {
+        setStatus(e.status === 401 || e.status === 400 ? "بيانات الدخول غير صحيحة" : "تعذر الدخول", true);
       });
-    }).then(function (body) {
-      if (!body.token) throw new Error("no token");
-      token = body.token;
-      state.demo = false;
-      state.user = (body.user && body.user.email) || email;
-      $("demo-chip").hidden = true;
-      $("login-status").textContent = "";
-      show("catalog");
-      loadSections();
-    }).catch(function (error) { $("login-status").textContent = explain(error); });
-  });
-
-  Array.prototype.forEach.call(document.querySelectorAll(".nav button"), function (button) {
-    button.addEventListener("click", function () {
-      var tab = button.getAttribute("data-tab");
-      if (tab === "sections") loadSections();
-      else if (tab === "models") { $("in-search").value = ""; loadModels(""); }
-      else showAccount();
-    });
-  });
-
-  $("in-search").addEventListener("input", function (event) {
-    if (state.mode === "models") loadModels(event.target.value.trim());
-  });
-
-  $("btn-back").addEventListener("click", function () {
-    if (state.mode === "items") return loadSections();
-    if (state.mode === "compat") return loadModels("");
-    show("catalog");
-  });
-
-  $("btn-fit").addEventListener("click", resetZoom);
-  $("btn-zoom-in").addEventListener("click", function () { zoom.scale = Math.min(zoom.scale * 1.4, 8); applyZoom(); });
-  $("btn-zoom-out").addEventListener("click", function () { zoom.scale = Math.max(zoom.scale / 1.4, 0.4); applyZoom(); });
-
-  (function gestures() {
-    var canvas = $("canvas");
-    var pinchStart = 0, startScale = 1, dragging = false, lastX = 0, lastY = 0;
-
-    canvas.addEventListener("touchstart", function (event) {
-      if (event.touches.length === 2) {
-        pinchStart = distance(event.touches[0], event.touches[1]);
-        startScale = zoom.scale;
-      } else if (event.touches.length === 1) {
-        dragging = true;
-        lastX = event.touches[0].clientX;
-        lastY = event.touches[0].clientY;
-      }
-    }, { passive: true });
-
-    canvas.addEventListener("touchmove", function (event) {
-      if (event.touches.length === 2 && pinchStart) {
-        zoom.scale = Math.min(Math.max(startScale * (distance(event.touches[0], event.touches[1]) / pinchStart), 0.4), 8);
-        applyZoom();
-        event.preventDefault();
-      } else if (dragging && event.touches.length === 1) {
-        zoom.x += event.touches[0].clientX - lastX;
-        zoom.y += event.touches[0].clientY - lastY;
-        lastX = event.touches[0].clientX;
-        lastY = event.touches[0].clientY;
-        applyZoom();
-        event.preventDefault();
-      }
-    }, { passive: false });
-
-    canvas.addEventListener("touchend", function () { dragging = false; pinchStart = 0; }, { passive: true });
-
-    function distance(a, b) {
-      var dx = a.clientX - b.clientX, dy = a.clientY - b.clientY;
-      return Math.sqrt(dx * dx + dy * dy);
-    }
-  })();
-
-  window.pxBack = function () {
-    if ($("screen-viewer").classList.contains("active")) {
-      if (state.mode === "items") loadSections();
-      else loadModels("");
-      return true;
-    }
-    if (state.mode !== "sections") {
-      loadSections();
-      return true;
-    }
-    return false;
-  };
-
-  var sameOrigin = location.protocol === "https:" || location.protocol === "http:";
-  if (sameOrigin && location.host && location.host !== "app.fixphone.local") {
-    state.server = location.origin;
-    $("in-server").value = location.origin;
-  } else {
-    var saved = localStorage.getItem("fp_server");
-    if (saved) $("in-server").value = saved;
   }
-  show("login");
+  $("btn-login").addEventListener("click", function () { submit("/api/auth/sign-in/email"); });
+  $("btn-signup").addEventListener("click", function () { submit("/api/auth/sign-up/email"); });
+  $("btn-logout").addEventListener("click", function () {
+    state.token = "";
+    localStorage.removeItem(TOKEN_KEY);
+    state.stack = [];
+    show("login", false);
+  });
+  $("in-pass").addEventListener("keydown", function (e) { if (e.key === "Enter") $("btn-login").click(); });
+
+  function loadSections() {
+    var grid = $("brand-grid");
+    grid.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+    api("/v1/catalog/sections")
+      .then(function (data) {
+        state.sections = data.sections || [];
+        renderBrands("");
+      })
+      .catch(function (e) {
+        if (e.status === 401) return show("login", false);
+        grid.innerHTML = '<div class="center">تعذر تحميل الشركات</div>';
+      });
+  }
+  function renderBrands(query) {
+    var q = (query || "").trim().toLowerCase(), grid = $("brand-grid");
+    var list = state.sections.filter(function (s) {
+      return !q || String(s.title).toLowerCase().indexOf(q) >= 0;
+    });
+    if (!list.length) { grid.innerHTML = '<div class="center">لا توجد شركات مطابقة</div>'; return; }
+    grid.innerHTML = list.map(function (s) {
+      var key = brandKey(s.id);
+      return '<div class="brand" data-id="' + esc(s.id) + '">' + logo(key, s.title, 56) +
+        '<div class="name">' + esc(s.title) + '</div>' +
+        (s.files ? '<div class="meta">' + s.files + ' ملف</div>' : "") + '</div>';
+    }).join("");
+    Array.prototype.forEach.call(grid.querySelectorAll(".brand"), function (node) {
+      node.addEventListener("click", function () {
+        var section = state.sections.filter(function (s) { return s.id === node.dataset.id; })[0];
+        if (state.tab === "schem") openDevices(section);
+        else openCompat(section);
+      });
+    });
+  }
+  $("in-brand-search").addEventListener("input", function (e) { renderBrands(e.target.value); });
+
+  function setTab(tab) {
+    state.tab = tab;
+    $("tab-schem").classList.toggle("on", tab === "schem");
+    $("tab-compat").classList.toggle("on", tab === "compat");
+    $("brands-title").textContent = tab === "schem" ? "المخططات" : "التوافقات";
+  }
+  $("tab-schem").addEventListener("click", function () { setTab("schem"); });
+  $("tab-compat").addEventListener("click", function () { setTab("compat"); });
+
+  function openDevices(section) {
+    state.section = section;
+    $("dev-title").textContent = section.title;
+    $("dev-sub").textContent = "اختر الجهاز";
+    $("in-dev-search").value = "";
+    show("devices");
+    loadDevices("");
+  }
+  function loadDevices(query) {
+    var list = $("dev-list"), c = color(brandKey(state.section.id));
+    list.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+    api("/v1/library/devices?sectionId=" + encodeURIComponent(state.section.id) +
+        "&q=" + encodeURIComponent(query || ""))
+      .then(function (data) {
+        var devices = data.devices || [];
+        $("dev-sub").textContent = devices.length + " جهاز";
+        if (!devices.length) { list.innerHTML = '<div class="center">لا توجد أجهزة مطابقة</div>'; return; }
+        list.innerHTML = devices.map(function (d) {
+          return '<div class="row" data-device="' + esc(d.device) + '">' +
+            '<div class="ico" style="background:' + rgba(c,.12) + ';color:' + c + '">▤</div>' +
+            '<div class="txt"><div class="t">' + mark(d.device, query) + '</div>' +
+            '<div class="s">' + d.files + ' ملف</div></div><div class="go">‹</div></div>';
+        }).join("");
+        Array.prototype.forEach.call(list.querySelectorAll(".row"), function (node) {
+          node.addEventListener("click", function () { openFiles(node.dataset.device); });
+        });
+      })
+      .catch(function () { list.innerHTML = '<div class="center">تعذر تحميل الأجهزة</div>'; });
+  }
+  var devTimer = null;
+  $("in-dev-search").addEventListener("input", function (e) {
+    clearTimeout(devTimer);
+    var value = e.target.value;
+    devTimer = setTimeout(function () { loadDevices(value); }, 220);
+  });
+
+  function openFiles(device) {
+    state.device = device;
+    $("files-title").textContent = device;
+    $("files-sub").textContent = state.section.title;
+    $("file-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+    show("files");
+    api("/v1/library/items?sectionId=" + encodeURIComponent(state.section.id) +
+        "&device=" + encodeURIComponent(device) + "&limit=200")
+      .then(function (data) {
+        var items = data.items || [], c = color(brandKey(state.section.id));
+        $("files-sub").textContent = items.length + " ملف";
+        if (!items.length) { $("file-list").innerHTML = '<div class="center">لا توجد ملفات</div>'; return; }
+        $("file-list").innerHTML = items.map(function (it) {
+          var short = String(it.title).indexOf("—") > 0 ? String(it.title).split("—").slice(1).join("—").trim() : it.title;
+          return '<div class="row" data-item="' + esc(it.id) + '" data-mime="' + esc(it.mime) + '" data-title="' + esc(it.title) + '">' +
+            '<div class="ico" style="background:' + rgba(c,.12) + ';color:' + c + '">' + (it.mime === "application/pdf" ? "▦" : "🖼") + '</div>' +
+            '<div class="txt"><div class="t">' + esc(short) + '</div><div class="s">' + size(it.bytes) + '</div></div>' +
+            '<div class="go">‹</div></div>';
+        }).join("");
+        Array.prototype.forEach.call($("file-list").querySelectorAll(".row"), function (node) {
+          node.addEventListener("click", function () {
+            openItem(node.dataset.item, node.dataset.title, node.dataset.mime);
+          });
+        });
+      })
+      .catch(function (e) {
+        $("file-list").innerHTML = '<div class="center">' +
+          (e.status === 403 ? "لا تملك صلاحية هذا القسم" : "تعذر تحميل الملفات") + '</div>';
+      });
+  }
+
+  function openCompat(section) {
+    state.section = section;
+    $("compat-title").textContent = section.title;
+    $("compat-sub").textContent = "اختر نوع القطعة";
+    show("compat");
+    var rows = TYPES.map(function (t) {
+      return '<div class="row" data-type="' + t.key + '">' +
+        '<div class="ico" style="background:' + t.color + '18;color:' + t.color + ';border:1px solid ' + t.color + '3A">' + t.icon + '</div>' +
+        '<div class="txt"><div class="t">' + t.label + '</div><div class="s">توافقات ' + t.label + '</div></div>' +
+        '<div class="go">‹</div></div>';
+    }).join("");
+    $("type-list").innerHTML = rows +
+      '<div class="row" data-type=""><div class="ico" style="background:rgba(34,211,238,.12);color:#22D3EE">⌘</div>' +
+      '<div class="txt"><div class="t">كل الأنواع</div><div class="s">بحث شامل</div></div><div class="go">‹</div></div>';
+    Array.prototype.forEach.call($("type-list").querySelectorAll(".row"), function (node) {
+      node.addEventListener("click", function () {
+        state.compatType = node.dataset.type;
+        $("results-title").textContent = node.querySelector(".t").textContent;
+        $("in-compat-search").value = "";
+        show("results");
+        runCompat("");
+      });
+    });
+  }
+
+  function runCompat(query) {
+    var box = $("results");
+    box.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+    api("/v1/catalog/compat?q=" + encodeURIComponent(query || "") +
+        "&category=" + encodeURIComponent(state.compatType || "") + "&limit=60")
+      .then(function (data) {
+        var parts = data.parts || [];
+        $("results-sub").textContent = parts.length + " نتيجة";
+        if (!parts.length) { box.innerHTML = '<div class="center">لا توجد نتائج</div>'; return; }
+        box.innerHTML = parts.map(function (p) {
+          var meta = TYPES.filter(function (t) { return t.key === String(p.category).toUpperCase(); })[0] ||
+            {label: p.category, icon: "•", color: "#22D3EE"};
+          var models = [];
+          try { models = JSON.parse(p.models || "[]"); } catch (err) { models = []; }
+          var chips = models.slice(0, 6).map(function (m) {
+            return '<span class="chip">' + mark(m.model, query) + '</span>';
+          }).join("");
+          if (p.model_count > models.length) chips += '<span class="chip more">+' + (p.model_count - models.length) + '</span>';
+          return '<div class="card" style="border-inline-start-color:' + meta.color + '">' +
+            '<div class="top"><span class="tag" style="color:' + meta.color + ';background:' + meta.color + '18;border-color:' + meta.color + '3A">' +
+            meta.icon + " " + esc(meta.label) + '</span><span class="title">' + mark(p.name, query) + '</span></div>' +
+            (p.sku ? '<div class="sub">' + mark(p.sku, query) + '</div>' : "") +
+            '<div class="chips">' + chips + '</div></div>';
+        }).join("");
+      })
+      .catch(function () { box.innerHTML = '<div class="center">تعذر تحميل النتائج</div>'; });
+  }
+  var compatTimer = null;
+  $("in-compat-search").addEventListener("input", function (e) {
+    clearTimeout(compatTimer);
+    var value = e.target.value;
+    compatTimer = setTimeout(function () { runCompat(value); }, 220);
+  });
+
+  var view = { url: "", zoom: 1 };
+
+  function zoomTo(next) {
+    view.zoom = Math.min(5, Math.max(1, next));
+    var img = $("viewer-img");
+    img.style.width = view.zoom * 100 + "%";
+    img.style.maxWidth = "none";
+  }
+
+  function openItem(id, title, mime) {
+    $("viewer-title").textContent = title || "المخطط";
+    $("viewer-sub").textContent = "";
+    $("viewer-img").hidden = true;
+    $("viewer-frame").hidden = true;
+    $("viewer-status").hidden = false;
+    $("viewer-status").textContent = "جارٍ التحميل…";
+    show("viewer");
+
+    fetch("/v1/media/" + encodeURIComponent(id), {headers: {authorization: "Bearer " + state.token}})
+      .then(function (res) {
+        if (!res.ok) throw new Error(res.status === 429 ? "تجاوزت حد الاستخدام اليومي" : "تعذر تحميل الملف");
+        return res.blob();
+      })
+      .then(function (blob) {
+        if (view.url) URL.revokeObjectURL(view.url);
+        view.url = URL.createObjectURL(blob);
+        $("viewer-sub").textContent = size(blob.size);
+        if (blob.type === "application/pdf" || mime === "application/pdf") {
+          var frame = $("viewer-frame");
+          frame.src = view.url;
+          frame.hidden = false;
+          $("viewer-status").hidden = true;
+          return;
+        }
+        var img = $("viewer-img");
+        img.onload = function () {
+          $("viewer-status").hidden = true;
+          img.hidden = false;
+          zoomTo(1);
+        };
+        img.onerror = function () { $("viewer-status").textContent = "تعذر عرض الصورة"; };
+        img.src = view.url;
+      })
+      .catch(function (e) { $("viewer-status").textContent = e.message; });
+  }
+
+  $("zoom-in").addEventListener("click", function () { zoomTo(view.zoom * 1.4); });
+  $("zoom-out").addEventListener("click", function () { zoomTo(view.zoom / 1.4); });
+  $("btn-fit").addEventListener("click", function () { zoomTo(1); });
+
+  $("device-hint").textContent = "جهاز واحد لكل حساب · " + state.deviceId;
+  setTab("schem");
+  if (state.token) {
+    api("/v1/catalog/sections")
+      .then(function () { state.stack = ["brands"]; show("brands", false); loadSections(); })
+      .catch(function () { show("login", false); });
+  } else {
+    show("login", false);
+  }
 })();
 </script>
 </body>

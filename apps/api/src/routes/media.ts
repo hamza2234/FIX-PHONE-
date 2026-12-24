@@ -15,6 +15,7 @@ interface ItemRow {
   mime: string;
   bytes: number;
   chunks: number;
+  storage: string;
   is_honeytoken: number;
   section_total: number;
 }
@@ -36,7 +37,7 @@ mediaRoutes.get("/:itemId", async (c) => {
   const now = Date.now();
 
   const item = await c.env.DB.prepare(
-    `SELECT id, section_id, r2_key, mime, bytes, chunks, is_honeytoken,
+    `SELECT id, section_id, r2_key, mime, bytes, chunks, storage, is_honeytoken,
             (SELECT COUNT(*) FROM items WHERE section_id = items.section_id) AS section_total
        FROM items WHERE id = ?`,
   )
@@ -80,6 +81,44 @@ mediaRoutes.get("/:itemId", async (c) => {
   if (!decision.allow) {
     c.executionCtx.waitUntil(recordDenial(c.env.DB, user.id, itemId, c.get("sid") ?? "", c.req.header("cf-connecting-ip") ?? null));
     return c.json({ error: "quota_exceeded", reason: decision.reason }, 429);
+  }
+
+  if (item.storage === "legacy") {
+    const legacy = c.env.CONTENT_LEGACY;
+    if (!legacy) {
+      if (!staff) c.executionCtx.waitUntil(releaseQuota(c, user.id));
+      return c.json({ error: "content_unavailable" }, 503);
+    }
+    const object = await legacy.get(item.r2_key, {
+      range: { offset: effective.start, length },
+    });
+    if (!object) {
+      if (!staff) c.executionCtx.waitUntil(releaseQuota(c, user.id));
+      return c.json({ error: "content_unavailable" }, 503);
+    }
+    c.executionCtx.waitUntil(
+      (async () => {
+        if (!staff) await releaseQuota(c, user.id);
+        await logAccess(c.env.DB, {
+          userId: user.id,
+          itemId,
+          action: "view",
+          bytes: length,
+          sid: c.get("sid") ?? "",
+          ip: c.req.header("cf-connecting-ip") ?? null,
+        });
+      })(),
+    );
+    return new Response(object.body, {
+      status: parsed ? 206 : 200,
+      headers: {
+        "content-type": item.mime,
+        "content-length": String(length),
+        "cache-control": "no-store",
+        "accept-ranges": "bytes",
+        ...(parsed ? { "content-range": `bytes ${effective.start}-${effective.end}/${item.bytes}` } : {}),
+      },
+    });
   }
 
   const keys = await c.env.DB.prepare(
