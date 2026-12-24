@@ -182,7 +182,7 @@ describe("worker end to end", () => {
 
   it("serves a byte range from the encrypted object", async () => {
     const res = await SELF.fetch(ORIGIN + "/v1/media/itm_1", {
-      headers: { authorization: `Bearer ${ownerToken}`, range: "bytes=0-6" },
+      headers: { authorization: `Bearer ${ownerToken}`, range: "bytes=0-9" },
     });
     expect(res.status).toBe(206);
     expect(new TextDecoder().decode(await res.arrayBuffer())).toBe("Fix Phone ");
