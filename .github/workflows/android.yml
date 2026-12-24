@@ -58,15 +58,17 @@ jobs:
       - name: Rename and fingerprint
         run: |
           set -euo pipefail
+          VERSION="$(grep -oE 'versionName "[^"]+"' apps/android/app/build.gradle | head -1 | cut -d'"' -f2)"
           APK="$(find apps/android/app/build/outputs/apk/release -name '*.apk' | head -1)"
-          cp "$APK" apps/android/app/build/outputs/apk/release/fix-phone-1.0.0.apk
-          echo "APK=$PWD/apps/android/app/build/outputs/apk/release/fix-phone-1.0.0.apk" >> "$GITHUB_ENV"
+          TARGET="apps/android/app/build/outputs/apk/release/fix-phone-$VERSION.apk"
+          cp "$APK" "$TARGET"
+          echo "APK=$PWD/$TARGET" >> "$GITHUB_ENV"
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK"
 
       - uses: actions/upload-artifact@v4
         with:
           name: fix-phone-apk
-          path: apps/android/app/build/outputs/apk/release/fix-phone-1.0.0.apk
+          path: apps/android/app/build/outputs/apk/release/fix-phone-*.apk
 
       - name: Publish release
         env:
