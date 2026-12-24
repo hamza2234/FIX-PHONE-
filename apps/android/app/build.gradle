@@ -5,7 +5,7 @@ plugins {
 def keystorePath = System.getenv("STORE_FILE")
 
 android {
-    namespace "com.fixphone.phonex.client"
+    namespace "com.fixphone.app"
     compileSdk 34
 
     sourceSets {
@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.fixphone.phonex.client"
+        applicationId "com.fixphone.app"
         minSdk 24
         targetSdk 34
         versionCode 4

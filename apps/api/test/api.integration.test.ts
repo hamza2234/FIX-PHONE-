@@ -15,7 +15,7 @@ const ORIGIN = "http://example.com";
 const PASSWORD = "Sup3rSecret!pass";
 const KEK = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
 const R2_KEY = "items/integration";
-const PLAINTEXT = new TextEncoder().encode("PhoneX schematic bytes for the integration test.");
+const PLAINTEXT = new TextEncoder().encode("Fix Phone schematic bytes for the integration test.");
 
 let ownerToken = "";
 let ownerId = "";
@@ -59,12 +59,12 @@ beforeAll(async () => {
   await applySql(testEnv.SQL_CATALOG!);
   await applySql(testEnv.SQL_AUTH!);
 
-  const owner = await signUp("owner@phonex.test", "owner-device");
+  const owner = await signUp("owner@fixphone.test", "owner-device");
   ownerToken = owner.token;
   ownerId = owner.userId;
   await env.DB.prepare("UPDATE \"user\" SET role = 'owner' WHERE id = ?").bind(ownerId).run();
 
-  const user = await signUp("tech@phonex.test", "tech-device");
+  const user = await signUp("tech@fixphone.test", "tech-device");
   userId = user.userId;
 });
 
@@ -82,7 +82,7 @@ describe("worker end to end", () => {
 
   it("rejects a second device for the same account", async () => {
     const res = await jsonRequest("/api/auth/sign-in/email", {
-      email: "owner@phonex.test",
+      email: "owner@fixphone.test",
       password: PASSWORD,
       deviceId: "attacker-device",
     });
@@ -91,7 +91,7 @@ describe("worker end to end", () => {
 
   it("lets the bound device sign in again", async () => {
     const res = await jsonRequest("/api/auth/sign-in/email", {
-      email: "owner@phonex.test",
+      email: "owner@fixphone.test",
       password: PASSWORD,
       deviceId: "owner-device",
     });
@@ -114,7 +114,7 @@ describe("worker end to end", () => {
 
   it("refuses the owner API to a normal user", async () => {
     const res = await jsonRequest("/api/auth/sign-in/email", {
-      email: "tech@phonex.test",
+      email: "tech@fixphone.test",
       password: PASSWORD,
       deviceId: "tech-device",
     });
@@ -153,7 +153,7 @@ describe("worker end to end", () => {
       .run();
 
     const res = await jsonRequest("/api/auth/sign-in/email", {
-      email: "tech@phonex.test",
+      email: "tech@fixphone.test",
       password: PASSWORD,
       deviceId: "tech-device",
     });
@@ -185,6 +185,6 @@ describe("worker end to end", () => {
       headers: { authorization: `Bearer ${ownerToken}`, range: "bytes=0-6" },
     });
     expect(res.status).toBe(206);
-    expect(new TextDecoder().decode(await res.arrayBuffer())).toBe("PhoneX ");
+    expect(new TextDecoder().decode(await res.arrayBuffer())).toBe("Fix Phone ");
   });
 });

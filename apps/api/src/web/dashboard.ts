@@ -17,14 +17,14 @@ export const dashboardHtml = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>لوحة مالك PhoneX</title>
+<title>لوحة مالك فكس فون</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.0.0-beta20/dist/css/tabler.rtl.min.css">
 </head>
 <body class="antialiased">
 <div class="page">
   <header class="navbar navbar-expand-md d-print-none">
     <div class="container-xl">
-      <span class="navbar-brand">PhoneX — لوحة المالك</span>
+      <span class="navbar-brand">فكس فون — لوحة المالك</span>
       <div class="navbar-nav flex-row order-md-last">
         <button class="btn btn-sm btn-outline-secondary" id="signout" hidden>خروج</button>
       </div>
@@ -118,7 +118,7 @@ export const dashboardHtml = `<!doctype html>
 
 export const dashboardJs = `
 (function () {
-  var deviceKey = 'phonex.owner.device';
+  var deviceKey = 'fixphone.owner.device';
   var deviceId = localStorage.getItem(deviceKey);
   if (!deviceId) {
     deviceId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));

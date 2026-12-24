@@ -43,7 +43,7 @@ jobs:
             keytool -genkeypair -keystore "$RUNNER_TEMP/release.jks" -alias fixphone \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass "$PASS" -keypass "$PASS" \
-              -dname "CN=Fix Phone, OU=PhoneX, O=PhoneX, C=SA"
+              -dname "CN=Fix Phone, OU=Fix Phone, O=Fix Phone, C=SA"
             echo "STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "KEY_ALIAS=fixphone" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
@@ -78,5 +78,5 @@ jobs:
           set -euo pipefail
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
             --title "فكس فون $TAG" \
-            --notes "APK موقّع بحزمة com.fixphone.phonex.client وتوقيع مستقل عن تطبيق PhoneX الحالي."
+            --notes "APK موقّع بحزمة com.fixphone.app وتوقيع مستقل عن التطبيق الأصلي."
           gh release upload "$TAG" "$APK" --clobber

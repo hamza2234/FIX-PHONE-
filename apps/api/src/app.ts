@@ -13,7 +13,7 @@ export const app = new Hono<AppEnv>();
 // The Android shell serves its bundled UI from this origin, so its fetches to
 // the API are cross-origin. Only that origin is allowed; credentials stay in
 // the Authorization header rather than cookies.
-const SHELL_ORIGINS = new Set(["https://app.phonex.local"]);
+const SHELL_ORIGINS = new Set(["https://app.fixphone.local"]);
 
 app.use("*", async (c, next) => {
   const origin = c.req.header("origin");

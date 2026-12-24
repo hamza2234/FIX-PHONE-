@@ -137,10 +137,10 @@
 
   var DEVICE_ID = "__DEVICE_ID__";
   if (!DEVICE_ID || DEVICE_ID.indexOf("__") === 0) {
-    DEVICE_ID = localStorage.getItem("px_device") || "";
+    DEVICE_ID = localStorage.getItem("fp_device") || "";
     if (!DEVICE_ID) {
       DEVICE_ID = "web-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-      localStorage.setItem("px_device", DEVICE_ID);
+      localStorage.setItem("fp_device", DEVICE_ID);
     }
   }
 
@@ -431,7 +431,7 @@
     if (!email || !password) { $("login-status").textContent = "أدخل البريد وكلمة المرور"; return; }
     $("login-status").textContent = "جارٍ الدخول…";
     state.server = server;
-    localStorage.setItem("px_server", server);
+    localStorage.setItem("fp_server", server);
 
     fetch(server + "/api/auth/sign-in/email", {
       method: "POST",
@@ -532,11 +532,11 @@
   };
 
   var sameOrigin = location.protocol === "https:" || location.protocol === "http:";
-  if (sameOrigin && location.host && location.host !== "app.phonex.local") {
+  if (sameOrigin && location.host && location.host !== "app.fixphone.local") {
     state.server = location.origin;
     $("in-server").value = location.origin;
   } else {
-    var saved = localStorage.getItem("px_server");
+    var saved = localStorage.getItem("fp_server");
     if (saved) $("in-server").value = saved;
   }
   show("login");

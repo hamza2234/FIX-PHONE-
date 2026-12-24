@@ -1,4 +1,4 @@
-package com.fixphone.phonex.client;
+package com.fixphone.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -10,7 +10,7 @@ import java.security.MessageDigest;
 /** Stable per-install identifier, hashed so the raw Android id never leaves the device. */
 final class DeviceId {
 
-    private static final String PREFS = "phonex";
+    private static final String PREFS = "fixphone";
     private static final String KEY = "device_id";
 
     private DeviceId() {

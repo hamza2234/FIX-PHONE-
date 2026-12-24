@@ -1,5 +1,5 @@
 {
-  "name": "@phonex/api",
+  "name": "@fixphone/api",
   "private": true,
   "type": "module",
   "scripts": {

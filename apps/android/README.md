@@ -7,10 +7,10 @@
 
 | البند | القيمة |
 |---|---|
-| اسم الحزمة | `com.fixphone.phonex.client` |
+| اسم الحزمة | `com.fixphone.fixphone.client` |
 | الإصدار | 2.0.0 (versionCode 4) |
 | minSdk / targetSdk | 24 / 34 |
-| الأصل الداخلي | `https://app.phonex.local` (من الأصول المدمجة) |
+| الأصل الداخلي | `https://app.fixphone.local` (من الأصول المدمجة) |
 
 ## كيف يعمل الغلاف
 

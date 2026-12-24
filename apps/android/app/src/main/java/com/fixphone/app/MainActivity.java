@@ -1,4 +1,4 @@
-package com.fixphone.phonex.client;
+package com.fixphone.app;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -22,7 +22,7 @@ import java.nio.charset.StandardCharsets;
  */
 public class MainActivity extends Activity {
 
-    private static final String ORIGIN = "https://app.phonex.local";
+    private static final String ORIGIN = "https://app.fixphone.local";
     private WebView webView;
 
     @Override
@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if (uri != null && "app.phonex.local".equals(uri.getHost())) {
+                if (uri != null && "app.fixphone.local".equals(uri.getHost())) {
                     return assetResponse(uri.getPath());
                 }
                 return null;
@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if (uri != null && "app.phonex.local".equals(uri.getHost())) return false;
+                if (uri != null && "app.fixphone.local".equals(uri.getHost())) return false;
                 if (uri != null && "https".equals(uri.getScheme())) {
                     startActivity(new Intent(Intent.ACTION_VIEW, uri));
                 }

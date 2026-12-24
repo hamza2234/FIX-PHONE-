@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "phonex-api",
+  "name": "fixphone-api",
   "main": "src/index.ts",
   "assets": {
     "directory": "../web",
@@ -11,12 +11,12 @@
   "observability": { "enabled": true },
   "vars": {
     "ENVIRONMENT": "production",
-    "BETTER_AUTH_URL": "https://api.phonex.example"
+    "BETTER_AUTH_URL": "https://api.fixphone.example"
   },
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "phonex",
+      "database_name": "fixphone",
       "database_id": "REPLACE_WITH_D1_ID",
       "migrations_dir": "migrations"
     }
@@ -24,7 +24,7 @@
   "r2_buckets": [
     {
       "binding": "CONTENT",
-      "bucket_name": "phonex-content"
+      "bucket_name": "fixphone-content"
     }
   ],
   "durable_objects": {

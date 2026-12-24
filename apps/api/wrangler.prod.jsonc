@@ -1,9 +1,9 @@
 {
-  // Isolated production stack for PhoneX. Every name below is new, so this
+  // Isolated production stack for Fix Phone. Every name below is new, so this
   // deployment cannot read, bind to or affect any other Worker, D1 or R2
   // bucket in the account.
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "phonex-gate",
+  "name": "fixphone-gate",
   "main": "src/index.ts",
   "assets": {
     "directory": "../web",
@@ -17,7 +17,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "phonex-gate-db",
+      "database_name": "fixphone-gate-db",
       "database_id": "REPLACE_WITH_D1_ID",
       "migrations_dir": "migrations"
     }
@@ -26,7 +26,7 @@
   "r2_buckets": [
     {
       "binding": "CONTENT",
-      "bucket_name": "phonex-gate-content"
+      "bucket_name": "fixphone-gate-content"
     }
   ],
 
@@ -36,6 +36,6 @@
 
   "vars": {
     "ENVIRONMENT": "production",
-    "BETTER_AUTH_URL": "https://phonex-gate.<YOUR-SUBDOMAIN>.workers.dev"
+    "BETTER_AUTH_URL": "https://fixphone-gate.<YOUR-SUBDOMAIN>.workers.dev"
   }
 }

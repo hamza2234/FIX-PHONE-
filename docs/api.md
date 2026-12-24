@@ -5,10 +5,10 @@
 ```bash
 cd apps/api
 npm ci
-npx wrangler d1 create phonex                     # ضع database_id في wrangler.jsonc
-npx wrangler r2 bucket create phonex-content
-npx wrangler d1 migrations apply phonex --local
-npx wrangler d1 execute phonex --local --file=seed/001_catalog.sql
+npx wrangler d1 create fixphone                     # ضع database_id في wrangler.jsonc
+npx wrangler r2 bucket create fixphone-content
+npx wrangler d1 migrations apply fixphone --local
+npx wrangler d1 execute fixphone --local --file=seed/001_catalog.sql
 cp .dev.vars.example .dev.vars                   # ثم املأ القيم
 npm run dev
 ```
@@ -44,10 +44,10 @@ npm run dev
 ```bash
 curl -X POST https://<api>/api/auth/sign-up/email \
   -H 'content-type: application/json' \
-  -d '{"email":"owner@phonex.app","password":"<strong>","name":"Owner","deviceId":"owner-device-1"}'
+  -d '{"email":"owner@fixphone.app","password":"<strong>","name":"Owner","deviceId":"owner-device-1"}'
 
-npx wrangler d1 execute phonex --remote \
-  --command "UPDATE \"user\" SET role='owner' WHERE email='owner@phonex.app'"
+npx wrangler d1 execute fixphone --remote \
+  --command "UPDATE \"user\" SET role='owner' WHERE email='owner@fixphone.app'"
 ```
 
 ## الكتالوج — يتطلب جلسة صالحة

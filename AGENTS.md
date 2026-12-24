@@ -1,4 +1,4 @@
-# PhoneX — notes for future sessions
+# فكس فون — notes for future sessions
 
 ## Layout
 - `apps/api` — Cloudflare Worker (Hono). `src/auth.ts` builds better-auth, `src/routes/*` are mounted from `src/app.ts`, `src/lib/*` holds pure logic with unit tests.
@@ -16,4 +16,4 @@
 - Apply migrations in tests statement by statement; `env.DB.exec` crashes in this pool version.
 
 ## Do not touch
-- `hamza2234/Bluesky` and branch `phonex-isolated` (must stay at `6411dd1`). Work only on `fix-phone`.
+- `hamza2234/Bluesky` and branch `fixphone-isolated` (must stay at `6411dd1`). Work only on `fix-phone`.

@@ -1,4 +1,4 @@
--- PhoneX core schema (D1 / SQLite)
+-- Fix Phone core schema (D1 / SQLite)
 -- Timestamps are unix milliseconds (INTEGER).
 --
 -- Identity lives in better-auth's own tables (`user`, `session`, `account`,
