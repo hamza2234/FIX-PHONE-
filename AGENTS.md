@@ -146,6 +146,15 @@ Gotchas learned the hard way:
 - The 1.1 MB model migration cannot be injected as a vitest binding (workerd crashes with a
   hash-index error); tests create `compat_model_docs` and insert two fixtures instead.
 
+- Search runs on the phone. `/v1/catalog/compat/snapshot` carries rows, model docs and
+  `brand_rows` (~1.4 MB, once per version); `compatSearchLocal()` in `apps/web/index.html`
+  mirrors `search-rows` (rank, dedupe, brand scoping via `buildOwnedIndex`). Both sides must
+  change together: compare them with a query matrix before shipping a matcher edit.
+- The server, not the phone, decides whether the local copy survives: `revokeLocalCopy()`
+  wipes `fp_compat`/`fp_build` on 401/403, `app_closed`, `banned`, `device_mismatch`,
+  `no_subscription`, logout, a token that differs from the stored `tok` hash, and an
+  `/v1/account/status` answer of `expired` on open or resume.
+
 ## Original app map (read-only reference)
 `https://story-api.hmzzhproxy29127.workers.dev` serves the app from D1 `story-db`:
 `story_compat` (same 1,255 rows, re-imported here) and `story_schem_index` (16,626 files).

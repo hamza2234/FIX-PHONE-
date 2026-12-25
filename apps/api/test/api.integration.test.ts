@@ -563,6 +563,19 @@ describe("worker end to end", () => {
     expect(staff.status).toBe(200);
   });
 
+  it("hands the phone the rows, the model docs and the brand table", async () => {
+    // The app searches its own copy, so the snapshot must carry every table the
+    // matcher reads; a missing one would send it back to the server per keystroke.
+    const res = await SELF.fetch(ORIGIN + "/v1/catalog/compat/snapshot?v=", {
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json<{ rows: unknown[]; docs: unknown[]; brand_rows: unknown[] }>();
+    expect(body.rows.length).toBeGreaterThan(0);
+    expect(body.docs.length).toBeGreaterThan(0);
+    expect(body.brand_rows.length).toBeGreaterThan(0);
+  });
+
   it("serves a byte range from the encrypted object", async () => {
     const res = await SELF.fetch(ORIGIN + "/v1/media/itm_1", {
       headers: { authorization: `Bearer ${ownerToken}`, range: "bytes=0-9" },

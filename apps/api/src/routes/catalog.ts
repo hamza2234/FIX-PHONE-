@@ -918,9 +918,13 @@ catalogRoutes.get("/catalog/compat/model", async (c) => {
  */
 catalogRoutes.get("/catalog/compat/snapshot", async (c) => {
   const meta = await c.env.DB.prepare(
-    "SELECT COUNT(*) AS rows, MAX(id) AS stamp FROM compat_rows",
-  ).first<{ rows: number; stamp: string | null }>();
-  const version = `${meta?.rows ?? 0}-${meta?.stamp ?? ""}`;
+    `SELECT (SELECT COUNT(*) FROM compat_rows) AS rows,
+            (SELECT COALESCE(SUM(LENGTH(models)), 0) FROM compat_rows) AS row_bytes,
+            (SELECT COUNT(*) FROM compat_model_docs) AS docs,
+            (SELECT COALESCE(SUM(LENGTH(data)), 0) FROM compat_model_docs) AS doc_bytes`,
+  ).first<{ rows: number; row_bytes: number; docs: number; doc_bytes: number }>();
+  // Content, not just the id stamp: an owner edit changes neither count nor ids.
+  const version = `${meta?.rows ?? 0}-${meta?.row_bytes ?? 0}-${meta?.docs ?? 0}-${meta?.doc_bytes ?? 0}`;
   if (c.req.query("v") === version) return c.json({ version, unchanged: true });
 
   const user = c.get("user");
@@ -955,9 +959,16 @@ catalogRoutes.get("/catalog/compat/snapshot", async (c) => {
   }));
   const brands: Record<string, number> = {};
   for (const r of rows) brands[r.brand] = (brands[r.brand] ?? 0) + 1;
-  return c.json({ version, rows, brands }, 200, {
-    "cache-control": "private, max-age=300",
-  });
+  // The phone searches its own copy, so the snapshot also carries the model docs
+  // and the brand table the matcher reads. ~1 MB once per library version.
+  const { results: docs } = await c.env.DB.prepare(
+    "SELECT id, brand, model, data FROM compat_model_docs ORDER BY sort, id",
+  ).all<{ id: string; brand: string; model: string; data: string }>();
+  return c.json(
+    { version, rows, brands, docs: docs ?? [], brand_rows: await brandRows(c.env.DB) },
+    200,
+    { "cache-control": "private, max-age=300" },
+  );
 });
 
 catalogRoutes.get("/catalog/compat/search-rows", async (c) => {

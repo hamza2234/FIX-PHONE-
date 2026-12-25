@@ -926,6 +926,30 @@
   window.addEventListener("online", syncOffline);
   window.addEventListener("offline", syncOffline);
 
+  /* ---------- أمر السيرفر: محو النسخة المحلية ---------- */
+  var LOCAL_COPY_KEYS = ["fp_compat", "fp_build"];
+
+  /** Drops everything the phone cached. The server decides; the phone only obeys. */
+  function revokeLocalCopy() {
+    LOCAL_COPY_KEYS.forEach(function (key) {
+      try { localStorage.removeItem(key); } catch (e) {}
+    });
+    compatSnapCache = null;
+    compatIndexCache = null;
+    state.compatSearch = [];
+    state.compatDevice = null;
+    state.browseShown = MAX_ROWS;
+  }
+
+  function tokHash(value) {
+    var h = 2166136261;
+    String(value || "").split("").forEach(function (ch) {
+      h ^= ch.charCodeAt(0);
+      h = (h * 16777619) >>> 0;
+    });
+    return String(h);
+  }
+
   function api(path, options) {
     options = options || {};
     // API answers are per-session; a browser cache replay would show stale counts.
@@ -963,6 +987,16 @@
         try { data = text ? JSON.parse(text) : {}; } catch (err) { data = {raw: text}; }
         if (!res.ok) {
           var e = new Error(data.error || data.message || data.code || ("HTTP " + res.status));
+          // Closed, banned, logged out, or the subscription ran out: the copy on
+          // this phone is not ours to keep.
+          var reason = String(data.reason || "");
+          var revoke =
+            res.status === 401 ||
+            data.error === "app_closed" ||
+            data.error === "banned" ||
+            data.error === "device_mismatch" ||
+            (res.status === 403 && (data.error !== "not_entitled" || reason === "no_subscription"));
+          if (revoke) revokeLocalCopy();
           if (data.error === "app_closed") showBlocked("مغلق", "التطبيق مغلق مؤقتاً من الإدارة. سيعود العمل بعد تفعيل الوصول.");
           if (data.error === "subscription_required") showBlocked("للمشتركين فقط", "هذا الجزء متاح لمن لديه اشتراك أو أيام متبقية. تواصل مع الدعم للتفعيل.");
           e.status = res.status;
@@ -1145,8 +1179,28 @@
     loadSummary();
     loadSections();
     loadAnnouncement();
+    guardLocalCopy();
     schedulePrefetch();
   }
+
+  /** The server can end access while the app is closed; ask again when it opens. */
+  var lastGuard = 0;
+  function guardLocalCopy() {
+    if (!state.token) return;
+    var now = Date.now();
+    if (now - lastGuard < 30 * 60 * 1000) return;
+    lastGuard = now;
+    api("/v1/account/status")
+      .then(function (data) {
+        if (data && data.state === "expired" && !data.unlimited) revokeLocalCopy();
+      })
+      .catch(function (e) {
+        if (e && (e.status === 401 || e.status === 403)) revokeLocalCopy();
+      });
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) guardLocalCopy();
+  });
 
   /** The whole compat library is a heavy download: it waits until the home
    *  screen is painted and the phone is not busy with something else. */
@@ -1390,6 +1444,7 @@
   $("btn-logout").addEventListener("click", function () {
     state.token = "";
     localStorage.removeItem(TOKEN_KEY);
+    revokeLocalCopy();
     state.stack = [];
     show("login", false);
   });
@@ -1775,6 +1830,235 @@
       shown: scored.map(function (x) { return x.m; }),
       hidden: (row.models || []).length - scored.length
     };
+  }
+
+  /* ---------- بحث محلي: نفس قواعد apps/api/src/routes/catalog.ts ---------- */
+  var PART_KINDS = ["lcd", "battery", "ic", "flex", "cover"];
+  var TYPE_ORDER = ["LCD", "SCREEN", "GLASS", "TOUCH", "INCASSABLE", "BATTERY", "IC", "FLEX", "COVER"];
+
+  function normModelText(raw) {
+    return String(raw == null ? "" : raw).replace(/\u200b/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  }
+  function dedupeKey(brand, model) {
+    var key = normModelText(model);
+    var b = String(brand || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (b && key.replace(/[^a-z0-9]/g, "").indexOf(b) === 0) {
+      var cut = key.replace(new RegExp("^" + b + "[\\s-]*", "i"), "").trim();
+      if (cut) key = cut;
+    }
+    return key.replace(/[^a-z0-9]/g, "");
+  }
+  function withoutBrandKey(brand, model) {
+    var flat = brandNameOf(brand).replace(/[^a-z0-9]/g, "");
+    var name = normModelText(model);
+    if (!flat) return name;
+    var cut = name.replace(new RegExp("^" + flat + "[\\s_-]*"), "").trim();
+    return cut || name;
+  }
+  function typeRank(kind) {
+    var i = TYPE_ORDER.indexOf(String(kind || "").toUpperCase());
+    return i < 0 ? TYPE_ORDER.length : i;
+  }
+  function scorePercent(score) {
+    if (!isFinite(score) || score >= 99) return 0;
+    return Math.max(40, Math.min(100, Math.round(100 - Math.max(0, score) * 7)));
+  }
+  /** Two rows of the same part carry the same phones: one card, counted parts. */
+  function dedupeCards(cards) {
+    var seen = {}, out = [];
+    cards.forEach(function (card) {
+      var key = card.kind + "::" + card.models.map(function (m) { return dedupeKey(m.brand, m.model); })
+        .sort().join("|");
+      if (seen[key]) { seen[key].variants += card.variants; return; }
+      var copy = {};
+      for (var k in card) if (Object.prototype.hasOwnProperty.call(card, k)) copy[k] = card[k];
+      copy.models = card.models.slice();
+      seen[key] = copy;
+      out.push(copy);
+    });
+    return out;
+  }
+  function rankCards(cards, query, preferBrand) {
+    var scored = cards.map(function (card, i) {
+      var best = 99, hit = "";
+      var consider = function (brand, model) {
+        var sc = Math.min(compatScore(model, query), compatScore(withoutBrandKey(brand, model), query));
+        if (sc < best) { best = sc; hit = model; }
+      };
+      card.models.forEach(function (m) { consider(m.brand, m.model); });
+      if (card.model) consider(card.owner || "", card.model);
+      if (card.title) {
+        var st = compatScore(card.title, query) + 1;
+        if (st < best) { best = st; if (!hit) hit = card.title; }
+      }
+      var own = preferBrand && (card.brand || card.owner || "") === preferBrand ? 0 : 1;
+      var copy = {};
+      for (var k in card) if (Object.prototype.hasOwnProperty.call(card, k)) copy[k] = card[k];
+      copy.score = scorePercent(best);
+      copy.hit = hit;
+      return { card: copy, best: best, own: own, i: i };
+    });
+    scored.sort(function (a, b) {
+      return a.best - b.best || a.own - b.own || typeRank(a.card.kind) - typeRank(b.card.kind) || a.i - b.i;
+    });
+    return scored.map(function (x) { return x.card; });
+  }
+  function keyOfFile(file, brands) {
+    for (var i = 0; i < brands.length; i++) {
+      if (brands[i].kind === "base" && brands[i].brand_file === file) return brands[i].key;
+    }
+    return "";
+  }
+  function baseKeyOfBrand(brands, key) {
+    for (var i = 0; i < brands.length; i++) {
+      var b = brands[i];
+      if (b.key !== key) continue;
+      return b.kind === "virtual" ? keyOfFile(b.brand_file, brands) : b.key;
+    }
+    return "";
+  }
+  /**
+   * Which brand owns a phone no doc lists ("smart 9" is Infinix's because Infinix
+   * docs already use "smart"). Ported from rowOnlyIndex() in the API.
+   */
+  function buildOwnedIndex(snap, brands) {
+    var allWords = {}, brandKeyOf = {}, seriesBrands = {}, known = {}, owned = {};
+    brands.forEach(function (b) {
+      allWords[b.key.replace(/_/g, " ")] = 1;
+      if (b.keyword) allWords[String(b.keyword).toLowerCase()] = 1;
+      String(b.label || "").toLowerCase().split(/\s+/).forEach(function (w) { if (w) allWords[w] = 1; });
+      if (b.kind === "base") {
+        brandKeyOf[normModelText(b.label)] = b.key;
+        brandKeyOf[normModelText(b.key.replace(/_/g, " "))] = b.key;
+      }
+    });
+    (snap.docs || []).forEach(function (doc) {
+      var name = normModelText(doc.model);
+      var key = brandKeyOf[normModelText(doc.brand || "")];
+      known[dedupeKey(key || normModelText(doc.brand || ""), doc.model)] = 1;
+      var tokens = name.split(" ");
+      if (tokens[0] && allWords[tokens[0]]) tokens.shift();
+      var word = tokens[0] || "";
+      if (word.length < 3 || !key) return;
+      (seriesBrands[word] || (seriesBrands[word] = {}))[key] = 1;
+    });
+    var ownWords = {};
+    brands.forEach(function (b) {
+      var set = ownWords[b.key] || (ownWords[b.key] = {});
+      set[b.key.replace(/_/g, " ")] = 1;
+      if (b.keyword) set[String(b.keyword).toLowerCase()] = 1;
+      String(b.label || "").toLowerCase().split(/\s+/).forEach(function (w) { if (w) set[w] = 1; });
+    });
+    brands.forEach(function (b) {
+      if (b.kind !== "base") return;
+      brands.forEach(function (sub) {
+        if (sub.key === b.key) return;
+        var sameGroup = !!b.group_key && sub.group_key === b.group_key;
+        if (!sameGroup && sub.brand_file !== b.brand_file) return;
+        var words = ownWords[sub.key] || {};
+        for (var w in words) if (Object.prototype.hasOwnProperty.call(words, w)) ownWords[b.key][w] = 1;
+      });
+    });
+    var junk = function (name) {
+      return name.length < 5 || /^(model:|\(|\d)/.test(name) || /[a-z0-9]{14,}/.test(name) || !/[a-z]/.test(name);
+    };
+    (snap.rows || []).forEach(function (row) {
+      (row.models || []).forEach(function (raw) {
+        var name = normModelText(raw);
+        if (!name || junk(name) || known[dedupeKey("", name)]) return;
+        var claimed = [];
+        brands.forEach(function (b) {
+          if (b.kind !== "base") return;
+          var words = ownWords[b.key] || {};
+          for (var w in words) {
+            if (!Object.prototype.hasOwnProperty.call(words, w)) continue;
+            if (name === w || name.indexOf(w + " ") === 0) { claimed.push(b.key); return; }
+          }
+        });
+        if (!claimed.length) {
+          var holders = seriesBrands[name.split(" ")[0] || ""] || {};
+          var keys = Object.keys(holders);
+          if (keys.length === 1) claimed.push(keys[0]);
+        }
+        brands.forEach(function (b) {
+          if (b.kind !== "virtual" || !b.keyword) return;
+          if (name.indexOf(String(b.keyword).toLowerCase()) >= 0 && claimed.indexOf(b.key) < 0) claimed.push(b.key);
+        });
+        claimed.forEach(function (key) {
+          var set = owned[key] || (owned[key] = {});
+          set[dedupeKey("", name)] = 1;
+        });
+      });
+    });
+    return owned;
+  }
+
+  var compatIndexCache = null;
+  function compatIndex(snap) {
+    if (compatIndexCache && compatIndexCache.version === snap.version) return compatIndexCache;
+    var brands = snap.brand_rows || [];
+    compatIndexCache = { version: snap.version, brands: brands, owned: buildOwnedIndex(snap, brands) };
+    return compatIndexCache;
+  }
+
+  /** The whole search: rows and model docs from the phone's own copy. */
+  function compatSearchLocal(query, brandKey) {
+    var snap = compatSnapshot();
+    if (!snap || !snap.rows || !snap.docs) return null;
+    var q = String(query || "").trim();
+    var tokens = normModelText(q).split(" ").filter(Boolean);
+    if (!tokens.length) return [];
+    var idx = compatIndex(snap);
+    var key = brandKey ? String(brandKey).toLowerCase() : "";
+    var baseKey = key ? baseKeyOfBrand(idx.brands, key) : "";
+    // The owned index answers per brand key; rows are compared per base brand.
+    var owned = key ? idx.owned[key] : null;
+    var res = tokens.map(function (t) {
+      return new RegExp("(^|[^a-z0-9])" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    });
+    var hitsModel = function (name) {
+      var hay = normModelText(name);
+      return res.every(function (re) { return re.test(hay); });
+    };
+    var cards = [];
+    (snap.rows || []).forEach(function (row) {
+      var models = row.models || [];
+      var flat = models.join(" ").toLowerCase();
+      for (var t = 0; t < tokens.length; t++) if (flat.indexOf(tokens[t]) < 0) return;
+      if (!models.some(hitsModel)) return;
+      var rowBrand = String(row.brand || "").toLowerCase();
+      if (baseKey && rowBrand && rowBrand !== String(baseKey).toLowerCase()) {
+        var keep = owned && models.some(function (m) { return owned[dedupeKey("", normModelText(m))]; });
+        if (!keep) return;
+      }
+      cards.push({
+        id: row.id, brand: row.brand, kind: row.type, title: row.sub || "", extra: "",
+        variants: 1, source: "row",
+        models: models.map(function (m) { return { brand: row.brand, model: m, image: "" }; })
+      });
+    });
+    (snap.docs || []).forEach(function (doc) {
+      if (baseKey && String(doc.brand || "").replace(/_/g, "").toUpperCase() !==
+          String(baseKey).replace(/_/g, "").toUpperCase()) return;
+      if (!hitsModel(doc.model)) return;
+      var data = null;
+      try { data = JSON.parse(doc.data); } catch (e) { return; }
+      if (!data) return;
+      PART_KINDS.forEach(function (kind) {
+        ((data && data[kind]) || []).forEach(function (part) {
+          var models = ((part && part.compat) || []).map(function (m) {
+            return { brand: (m && m.brand) || "", model: (m && m.model) || "", image: (m && m.image) || "" };
+          }).filter(function (m) { return m.model; });
+          var card = {
+            kind: kind.toUpperCase(), title: (part && (part.title || part.panel)) || "",
+            extra: (part && part.extra) || "", variants: 1, source: "doc", model: doc.model,
+            owner: doc.brand, models: models
+          };
+          if (card.title || models.length) cards.push(card);
+        });
+      });
+    });
+    return rankCards(dedupeCards(cards), q, baseKey);
   }
 
   /* ---------- شبكة الشركات ---------- */
@@ -2320,8 +2604,8 @@
   $("in-cd-search").addEventListener("input", function (e) {
     clearTimeout(cdTimer);
     var value = e.target.value;
-    // Long enough that a word typed at normal speed searches once, not per key.
-    cdTimer = setTimeout(function () { onCompatSearch(value); }, 350);
+    // Local search, so typing answers at once; the pause only skips jitter.
+    cdTimer = setTimeout(function () { onCompatSearch(value); }, 120);
   });
 
   /** Below two characters the loaded list is filtered; above it both compat sources are searched. */
@@ -2338,9 +2622,20 @@
   var searchSeq = 0;
 
   /** The library lives on the phone after the first sign-in, so typing costs nothing. */
+  // The snapshot is ~1.4 MB, so it is parsed once and kept in memory.
+  var compatSnapCache = null;
   function compatSnapshot() {
-    try { var raw = localStorage.getItem("fp_compat"); return raw ? JSON.parse(raw) : null; }
-    catch (e) { return null; }
+    if (compatSnapCache) return compatSnapCache;
+    try {
+      var raw = localStorage.getItem("fp_compat");
+      compatSnapCache = raw ? JSON.parse(raw) : null;
+    } catch (e) { compatSnapCache = null; }
+    // A copy left behind by another session is dropped, not read.
+    if (compatSnapCache && compatSnapCache.tok && compatSnapCache.tok !== tokHash(state.token)) {
+      revokeLocalCopy();
+      return null;
+    }
+    return compatSnapCache;
   }
 
   function prefetchCompat(done) {
@@ -2350,8 +2645,11 @@
         if (!d || d.unchanged || !d.rows) { if (done) done(compatSnapshot()); return; }
         try {
           localStorage.setItem("fp_compat", JSON.stringify({
-            version: d.version, rows: d.rows, brands: d.brands || {}, at: Date.now()
+            version: d.version, rows: d.rows, docs: d.docs || [],
+            brand_rows: d.brand_rows || [], brands: d.brands || {},
+            tok: tokHash(state.token), at: Date.now()
           }));
+          compatSnapCache = null;
         } catch (e) {}
         if (done) done(compatSnapshot());
       })
@@ -2363,100 +2661,45 @@
     return normAr(String(name || "")).toLowerCase().replace(/[^a-z0-9]/g, "");
   }
 
-  function localSearch(q) {
-    var snap = compatSnapshot();
-    if (!snap || !snap.rows) return null;
-    var toks = q.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    if (!toks.length) return [];
-    var brandKey = (state.compatBrand || "").toLowerCase();
-    var BRAND_GROUP = { infinix: ["infinix", "tecno"], tecno: ["infinix", "tecno"] };
-    var brandSet = brandKey ? (BRAND_GROUP[brandKey] || [brandKey]) : null;
-    var fam = state.compatTypePicked && state.compatType ? (TYPE_FAMILY[state.compatType] || [state.compatType]) : null;
-    var pats = toks.map(function (t) {
-      return new RegExp("(^|[^a-z0-9])" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    });
-    // Which brands file each phone? The rows answer it, so a row filed under itel
-    // still counts for the Infinix phone it lists. Rows with no brand belong to
-    // every brand and are never dropped.
-    var owners = null;
-    if (brandSet) {
-      owners = {};
-      for (var r0 = 0; r0 < snap.rows.length; r0++) {
-        var rb0 = String(snap.rows[r0].brand || "").toLowerCase();
-        if (!rb0) continue;
-        var ms0 = snap.rows[r0].models || [];
-        for (var m0 = 0; m0 < ms0.length; m0++) {
-          var k0 = phoneKey(ms0[m0]);
-          if (k0) (owners[k0] || (owners[k0] = {}))[rb0] = 1;
-        }
-      }
-    }
-    var out = [], seen = {};
-    var cap = pats.length ? 400 : MAX_ROWS;
-    for (var i = 0; i < snap.rows.length && out.length < cap; i++) {
-      var r = snap.rows[i];
-      if (fam && fam.indexOf(r.type) < 0) continue;
-      var hit = "";
-      for (var j = 0; j < r.models.length; j++) {
-        var hay = String(r.models[j]).toLowerCase();
-        var all = true;
-        for (var k = 0; k < pats.length; k++) { if (!pats[k].test(hay)) { all = false; break; } }
-        if (all) { hit = r.models[j]; break; }
-      }
-      if (!hit) continue;
-      if (brandSet) {
-        var rowBrand = String(r.brand || "").toLowerCase();
-        var keep = !rowBrand || brandSet.indexOf(rowBrand) >= 0;
-        if (!keep) {
-          var own = owners[phoneKey(hit)] || {};
-          keep = brandSet.some(function (b) { return own[b]; });
-        }
-        if (!keep) continue;
-      }
-      // One part arrives once per source file: identical phone lists are one card.
-      var sig = r.type + "::" + r.models.map(phoneKey).sort().join("|");
-      if (seen[sig]) continue;
-      seen[sig] = 1;
-      out.push({
-        id: r.id, brand: r.brand, kind: r.type, title: r.sub || "", extra: "",
-        variants: 1, source: "row",
-        models: r.models.map(function (m) { return { brand: r.brand, model: m, image: "" }; })
-      });
-    }
-    return out;
-  }
-
   function loadCompatSearchRows(q) {
     var seq = ++searchSeq;
-    // One paint per answer. The copy on the phone is only a fallback when the
-    // request fails, so the list never jumps from a guess to the real rows.
-    if (!(state.compatSearch && state.compatSearch.length)) {
-      $("cd-sub").textContent = "جارٍ البحث…";
-      $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+    var local = null;
+    try { local = compatSearchLocal(q, state.compatBrand); } catch (e) { local = null; }
+    if (local) {
+      paintCompatRows(local, q);
+      return;
     }
-    api("/v1/catalog/compat/search-rows?brand=" + encodeURIComponent(state.compatBrand) +
-        "&q=" + encodeURIComponent(q) + "&limit=200")
-      .then(function (data) {
-        if (seq !== searchSeq) return;
-        var family = state.compatTypePicked ? TYPE_FAMILY[state.compatType] || [] : [];
-        var rows = data.rows || [];
-        if (family.length) rows = rows.filter(function (r) { return family.indexOf(r.kind) >= 0; });
-        state.compatSearch = rows;
-        state.browseShown = Math.max(MAX_ROWS, rows.length);
-        renderCompatSearchRows(q);
-      })
-      .catch(function (e) {
-        if (seq !== searchSeq) return;
-        var local = null;
-        try { local = localSearch(q); } catch (err) {}
-        if (local && local.length) {
-          state.compatSearch = local;
-          state.browseShown = Math.max(MAX_ROWS, local.length);
-          renderCompatSearchRows(q);
-          return;
-        }
-        $("cd-list").innerHTML = '<div class="center">' + failText(e, "تعذر البحث") + '</div>';
-      });
+    // First run on this phone: the library comes down once, then search is local.
+    $("cd-sub").textContent = "جارٍ البحث…";
+    $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+    prefetchCompat(function () {
+      if (seq !== searchSeq) return;
+      var fresh = null;
+      try { fresh = compatSearchLocal(q, state.compatBrand); } catch (e) {}
+      if (fresh) {
+        paintCompatRows(fresh, q);
+        return;
+      }
+      // Nothing stored and nothing fetched: ask the server once instead.
+      api("/v1/catalog/compat/search-rows?brand=" + encodeURIComponent(state.compatBrand) +
+          "&q=" + encodeURIComponent(q) + "&limit=200")
+        .then(function (data) {
+          if (seq !== searchSeq) return;
+          paintCompatRows(data.rows || [], q);
+        })
+        .catch(function (e) {
+          if (seq !== searchSeq) return;
+          $("cd-list").innerHTML = '<div class="center">' + failText(e, "تعذر البحث") + '</div>';
+        });
+    });
+  }
+
+  function paintCompatRows(rows, q) {
+    var family = state.compatTypePicked ? TYPE_FAMILY[state.compatType] || [] : [];
+    if (family.length) rows = rows.filter(function (r) { return family.indexOf(r.kind) >= 0; });
+    state.compatSearch = rows;
+    state.browseShown = Math.max(MAX_ROWS, rows.length);
+    renderCompatSearchRows(q);
   }
 
   function renderCompatSearchRows(q) {
