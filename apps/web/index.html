@@ -906,7 +906,7 @@
     $("cd-sub").textContent = "جارٍ تحميل التوافقات…";
     $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
     api("/v1/catalog/compat/models?brand=" + encodeURIComponent(brand) +
-        "&type=" + encodeURIComponent(String(type || "").toLowerCase()) + "&limit=400")
+        "&type=" + encodeURIComponent(String(type || "").toLowerCase()) + "&limit=800")
       .then(function (data) {
         if (seq !== modelSeq) return;
         state.compatModels = data.models || [];

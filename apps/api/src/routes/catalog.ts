@@ -295,7 +295,7 @@ const bucketCount = (kind: string) => `(SELECT COUNT(*) FROM json_each(data, '$.
 catalogRoutes.get("/catalog/compat/models", async (c) => {
   const q = (c.req.query("q") ?? "").trim().toLowerCase();
   const asked = Number(c.req.query("limit") ?? "");
-  const limit = Number.isFinite(asked) && asked > 0 ? Math.min(Math.floor(asked), 600) : 400;
+  const limit = Number.isFinite(asked) && asked > 0 ? Math.min(Math.floor(asked), 800) : 800;
   const type = (c.req.query("type") ?? "").trim().toLowerCase();
   if (type && !MODEL_TYPES.includes(type as (typeof MODEL_TYPES)[number])) {
     return c.json({ error: "bad_type" }, 400);
