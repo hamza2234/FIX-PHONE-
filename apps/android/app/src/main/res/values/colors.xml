@@ -1,17 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand">#0B3B8C</color>
-    <color name="brand_dark">#072A66</color>
-    <color name="accent">#F59E0B</color>
-    <color name="bg">#F2F5FA</color>
-    <color name="surface">#FFFFFF</color>
-    <color name="text">#0F172A</color>
-    <color name="muted">#64748B</color>
-    <color name="border">#E2E8F0</color>
-    <color name="ok">#16A34A</color>
-    <color name="info">#2563EB</color>
-    <color name="warn">#D97706</color>
-    <color name="violet">#7C3AED</color>
-    <color name="chip_bg">#EEF2FF</color>
-    <color name="viewer_bg">#0B1220</color>
+    <color name="tekko_background">#10151C</color>
 </resources>
