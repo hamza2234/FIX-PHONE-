@@ -173,6 +173,7 @@
     </button>
   </div>
   <div class="hint" id="home-hint"></div>
+  <div class="hint dim" id="home-build"></div>
 </section>
 
 <section class="screen" id="s-brands">
@@ -326,6 +327,7 @@
   var SCREENS = ["login","home","brands","devices","files","cdevs","cmodel","viewer"];
   function show(name, push) {
     SCREENS.forEach(function (n) { $("s-" + n).classList.toggle("active", n === name); });
+    if (name === "home" && state.token) loadBuildStamp();
     if (push !== false) state.stack.push(name);
   }
   function back() {
@@ -524,7 +526,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2;
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25a";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     BATTERY: { label: "بطاريات", icon: "▮", color: "#2EE6A8" },
@@ -662,6 +664,13 @@
         if (e.status === 401) return show("login", false);
         grid.innerHTML = '<div class="center">تعذر تحميل الشركات</div>';
       });
+  }
+
+  function loadBuildStamp() {
+    api("/v1/catalog/compat/library/brands").then(function (d) {
+      var n = Number(d.total || 0);
+      $("home-build").textContent = "نسخة " + BUILD + " · " + n.toLocaleString("en-US") + " صف توافق";
+    }).catch(function () {});
   }
 
   function memberChips(members) {

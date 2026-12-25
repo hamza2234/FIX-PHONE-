@@ -480,7 +480,8 @@ catalogRoutes.get("/catalog/compat/library/brands", async (c) => {
     groups.set(b.group, g);
   }
 
-  return c.json({ brands: described, groups: [...groups.values()] });
+  const total = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM compat_rows").first<{ n: number }>();
+  return c.json({ brands: described, groups: [...groups.values()], total: Number(total?.n ?? 0) });
 });
 
 function whereSql(conds: string[]): string {
