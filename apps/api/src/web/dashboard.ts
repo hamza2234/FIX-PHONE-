@@ -179,6 +179,15 @@ export const dashboardHtml = `<!doctype html>
                 <button class="btn btn-primary flex-fill" id="ann-save">نشر الإعلان</button>
                 <button class="btn btn-outline-secondary" id="ann-clear">إخفاء</button>
               </div>
+
+              <label class="form-label mt-3">صورة الإعلان</label>
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                <input type="file" accept="image/*" class="form-control form-control-sm" id="ann-file" style="max-width:15rem">
+                <button class="btn btn-sm btn-outline-primary" id="ann-upload">رفع الصورة</button>
+                <button class="btn btn-sm btn-outline-danger" id="ann-remove-img">حذف الصورة</button>
+              </div>
+              <div class="text-muted small mt-1" id="ann-img-state"></div>
+              <img id="ann-preview" alt="" hidden style="max-width:100%;border-radius:.6rem;margin-top:.5rem">
               <div class="text-muted small mt-1" id="ann-state"></div>
 
               <label class="form-label mt-3">رقم واتساب الدعم</label>
@@ -760,6 +769,9 @@ export const dashboardJs = `
       el('ann-title').value = a.title || '';
       el('ann-text').value = a.text || '';
       el('sup-phone').value = a.support_phone || '';
+      el('ann-preview').hidden = !a.image;
+      if (a.image) el('ann-preview').src = a.image;
+      el('ann-img-state').textContent = a.image ? 'صورة منشورة' : 'لا توجد صورة';
       el('sup-state').textContent = a.support_phone ? 'الزر يفتح واتساب على ' + a.support_phone : 'لا يوجد رقم — الزر مخفي';
       el('ann-state').textContent = a.text ? 'منشور الآن' : 'لا يوجد إعلان';
     }).catch(function () {});
@@ -816,6 +828,25 @@ export const dashboardJs = `
       el('sup-state').textContent = d.phone ? 'الزر يفتح واتساب على ' + d.phone : 'تم إخفاء زر الدعم';
       loadAnnouncement();
     }).catch(function () { el('sup-state').textContent = 'رقم غير صالح — اكتب الصيغة الدولية'; });
+  };
+
+  el('ann-upload').onclick = function () {
+    var file = el('ann-file').files[0];
+    if (!file) { el('ann-img-state').textContent = 'اختر صورة أولاً'; return; }
+    var form = new FormData();
+    form.append('image', file);
+    el('ann-img-state').textContent = 'جارٍ الرفع…';
+    api('/v1/admin/announcement/image', { method: 'POST', body: form })
+      .then(function () { loadAnnouncement(); el('ann-file').value = ''; })
+      .catch(function (e) {
+        el('ann-img-state').textContent = e.status === 413 ? 'الصورة أكبر من ٣ م.ب' : 'تعذر الرفع';
+      });
+  };
+
+  el('ann-remove-img').onclick = function () {
+    api('/v1/admin/announcement/image/clear', { method: 'POST' })
+      .then(function () { loadAnnouncement(); })
+      .catch(function () { el('ann-img-state').textContent = 'تعذر الحذف'; });
   };
 
   el('ann-clear').onclick = function () {

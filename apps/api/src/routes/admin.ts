@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { D1Database } from "@cloudflare/workers-types";
-import { grantDays, lockMode, setConfig, trialDays } from "../lib/access";
+import { configValue, grantDays, lockMode, setConfig, trialDays } from "../lib/access";
 import { releaseDevice } from "../lib/device-binding";
 import { getAuth } from "../auth";
 import type { AppEnv } from "../env";
@@ -729,5 +729,34 @@ adminRoutes.post("/compat/rows/:id/delete", async (c) => {
   const res = await c.env.DB.prepare("DELETE FROM compat_rows WHERE id = ?").bind(id).run();
   if (!res.meta.changes) return c.json({ error: "not_found" }, 404);
   await audit(c.env.DB, c.get("user").id, "compat_delete", id);
+  return c.json({ ok: true });
+});
+
+adminRoutes.post("/announcement/image", async (c) => {
+  const form = await c.req.formData().catch(() => null);
+  const entry = form?.get("image");
+  if (!entry || typeof entry === "string") return c.json({ error: "no_file" }, 400);
+  const file = entry as File;
+  if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) return c.json({ error: "bad_type" }, 400);
+  if (file.size > 3 * 1024 * 1024) return c.json({ error: "too_large" }, 413);
+
+  const previous = await configValue(c.env.DB, "announce_image", "");
+  const key = `announcement/${Date.now()}.${file.type.split("/")[1]}`;
+  await c.env.CONTENT.put(key, await file.arrayBuffer(), {
+    httpMetadata: { contentType: file.type, cacheControl: "public, max-age=300" },
+  });
+  await setConfig(c.env.DB, "announce_image", key);
+  await setConfig(c.env.DB, "announce_image_at", String(Date.now()));
+  if (previous && previous !== key) await c.env.CONTENT.delete(previous);
+  await audit(c.env.DB, c.get("user").id, "announcement_image", key);
+  return c.json({ ok: true, image: `/v1/announcement/image?v=${Date.now()}` });
+});
+
+adminRoutes.post("/announcement/image/clear", async (c) => {
+  const previous = await configValue(c.env.DB, "announce_image", "");
+  await setConfig(c.env.DB, "announce_image", "");
+  await setConfig(c.env.DB, "announce_image_at", "");
+  if (previous) await c.env.CONTENT.delete(previous);
+  await audit(c.env.DB, c.get("user").id, "announcement_image_clear", previous);
   return c.json({ ok: true });
 });
