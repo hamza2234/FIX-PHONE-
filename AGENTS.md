@@ -245,3 +245,11 @@ prefetches SCREEN, then BATTERY, then GLASS in the background.
 - Deprecated/blocked on this account: `qwen3-30b`, `gemma-3`, `kimi-k2`, `apertus`.
   Reasoning-only ids (`qwen3.8-27b`, `glm-5.3`, `gemma-4-26b`) return empty `content`
   unless the token budget is large, so they are not in the chain.
+
+## Auth must be built per request
+
+`getAuth(env)` returns a fresh Better Auth instance on every call. Kysely's D1 dialect
+acquires a connection through a promise-based mutex; a module-level instance shares that
+mutex across requests, and Workers drops a promise created by an already-ended request
+("handle_cross_request_promise_resolution"), which surfaces as `Failed to get session`
+and a 500 on whatever route was running. Do not memoise the instance.

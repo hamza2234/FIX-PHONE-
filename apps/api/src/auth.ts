@@ -8,15 +8,16 @@ import type { Env } from "./env";
 
 type Auth = ReturnType<typeof build>;
 
-const instances = new WeakMap<D1Database, Auth>();
-
+/**
+ * One instance per request on purpose. Kysely's D1 dialect takes a
+ * connection lock by awaiting a promise; when that promise is created in one
+ * request and awaited in another, Workers drops it ("this promise was created by
+ * a request that has since ended") and the session read fails with a 500. A
+ * module-level instance shares that lock across requests, so it is rebuilt here
+ * instead — cheap, and the lock can no longer outlive its request.
+ */
 export function getAuth(env: Env): Auth {
-  let instance = instances.get(env.DB);
-  if (!instance) {
-    instance = build(env);
-    instances.set(env.DB, instance);
-  }
-  return instance;
+  return build(env);
 }
 
 function build(env: Env) {
