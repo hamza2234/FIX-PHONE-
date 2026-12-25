@@ -143,6 +143,14 @@ describe("worker end to end", () => {
     expect(await res.json()).toEqual({ ok: true, environment: "test" });
   });
 
+  // Without the assets binding (as here) the build still has to answer, or the
+  // app would compare against undefined and reload in a loop.
+  it("names the deployed build", async () => {
+    const res = await SELF.fetch(ORIGIN + "/v1/app/build");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ build: "dev" });
+  });
+
   it("creates accounts and returns a bearer token", () => {
     expect(ownerToken).not.toBe("");
     expect(ownerId).not.toBe("");

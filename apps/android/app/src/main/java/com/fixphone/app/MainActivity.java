@@ -178,7 +178,14 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         // Back online: swap the offline copy for the live site without a restart.
-        if (webView != null && showingFallback && online()) openLive();
+        if (webView == null) return;
+        if (showingFallback) {
+            if (online()) openLive();
+            return;
+        }
+        // The page may have been left open since before the last deploy, so ask
+        // it to compare its build with the one on the server and reload itself.
+        webView.evaluateJavascript("window.fpCheckBuild&&window.fpCheckBuild()", null);
     }
 
     @Override

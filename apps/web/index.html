@@ -290,6 +290,11 @@
     background:linear-gradient(145deg,var(--accent),var(--accent2));color:#1a1205;width:100%}
   .btn.ghost{background:var(--surface);color:var(--text);border:1px solid var(--surface2)}
   .status{font-size:12px;color:var(--dim);text-align:center;min-height:16px}
+  .buildtag{margin-top:10px;text-align:center;font-size:10.5px;letter-spacing:.2px;color:var(--dim);opacity:.7}
+  #update-pill{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:70;
+    padding:11px 18px;border:0;border-radius:999px;font-family:inherit;font-size:13px;font-weight:800;
+    background:#1a1205;color:#fff;box-shadow:0 10px 24px rgba(20,14,4,.3)}
+  #update-pill[hidden]{display:none!important}
   .status.loading::before{content:"";display:inline-block;width:11px;height:11px;margin-inline-end:6px;
     vertical-align:-1px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;
     animation:spin .7s linear infinite}
@@ -407,6 +412,7 @@
     <div class="status" id="login-status" role="status" aria-live="polite"></div>
     <div class="hint" id="device-hint"></div>
     <div class="hint"><button class="linkbtn" id="btn-forgot">نسيت كلمة المرور؟</button></div>
+    <div class="buildtag" id="build-tag"></div>
     <div class="claimbox" id="claimbox" hidden>
       <b>لديك حساب على هذا الهاتف بالفعل</b>
       <p id="claim-text"></p>
@@ -644,6 +650,8 @@
       <div><button id="blocked-out" style="margin-top:9px">تسجيل الخروج</button></div>
     </div>
   </div>
+
+  <button id="update-pill" hidden>تحديث جديد جاهز — اضغط للتحديث</button>
 
   <div class="sheet-wrap" id="acct-wrap" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="acct-mail">
@@ -942,7 +950,7 @@
     // A weak mobile network drops the first attempt often; reads retry once before
     // the user is told anything, writes never retry on their own.
     var isRead = !options.method || options.method === "GET";
-    return once().catch(function (err) {
+    return tracked(once().catch(function (err) {
       if (!isRead) throw markOffline();
       return new Promise(function (done) { setTimeout(done, 700); })
         .then(once)
@@ -964,8 +972,56 @@
         }
         return data;
       });
-    });
+    }));
   }
+
+  /* ---------- التحديث بلا إعادة تثبيت ---------- */
+  var inflight = 0, runningBuild = "", updatePillUp = false;
+
+  /** Counts requests so a background reload never cuts one in half. */
+  function tracked(promise) {
+    inflight++;
+    return promise.then(
+      function (value) { inflight--; return value; },
+      function (err) { inflight--; throw err; }
+    );
+  }
+
+  /** A reload is not free: it drops a half-typed form or an open sheet. */
+  function updateWouldCost() {
+    if (inflight > 0) return true;
+    var active = document.activeElement;
+    if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return true;
+    var dialogs = document.querySelectorAll('[role="dialog"]');
+    for (var i = 0; i < dialogs.length; i++) if (dialogs[i].offsetParent) return true;
+    return false;
+  }
+
+  function applyBuild(build) {
+    if (!build) return;
+    if (!runningBuild) { runningBuild = build; return; }
+    if (build === runningBuild) return;
+    if (updateWouldCost()) {
+      var pill = $("update-pill");
+      if (pill && !updatePillUp) { updatePillUp = true; pill.hidden = false; }
+      return;
+    }
+    location.reload();
+  }
+
+  /**
+   * The shell opens the live site on every launch, so a deploy lands by itself.
+   * The gap this closes is a deploy that lands while the app is already open:
+   * the page keeps running the file it booted with until something asks again.
+   */
+  function checkBuild() {
+    if (document.hidden) return Promise.resolve();
+    return fetch("/v1/app/build", {cache: "no-store"})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d) applyBuild(d.build); })
+      .catch(function () {});
+  }
+  window.fpCheckBuild = checkBuild;
 
   /** Compares dotted versions; the owner raises the floor to force an update. */
   function versionParts(value) {
@@ -993,6 +1049,9 @@
         state.serverLock = cfg.lock_mode || "off";
         state.trialDays = Number(cfg.trial_days) || 0;
         state.support = cfg.support_phone || state.support;
+        // Short, so a support call can name the exact page the phone is running.
+        var tag = $("build-tag");
+        if (tag) tag.textContent = "نسخة " + APP_VERSION + " · " + String(cfg.build || "").slice(0, 8);
         paintTrial();
         paintSupport();
         if (cfg.min_version && versionBelow(ver, cfg.min_version)) {
@@ -2699,6 +2758,15 @@
   paintDeviceHint();
   paintTrial();
   syncOffline();
+
+  // Every way back into the app asks again: cold start, tab focus, the phone's
+  // onResume (through window.fpCheckBuild), and a timer as a last resort.
+  $("update-pill").addEventListener("click", function () { location.reload(); });
+  checkBuild();
+  setInterval(checkBuild, 45000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) checkBuild(); });
+  window.addEventListener("focus", checkBuild);
+  window.addEventListener("online", checkBuild);
 
   checkAppVersion().then(function (blockedForUpdate) {
     if (blockedForUpdate) return;

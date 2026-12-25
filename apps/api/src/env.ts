@@ -10,6 +10,10 @@ export interface Env {
   BETTER_AUTH_URL: string;
   EXTRA_ORIGINS?: string;
   CONTENT_KEK: string;
+  /** The deployed UI. Missing under test, where nothing is served as an asset. */
+  ASSETS?: Fetcher;
+  /** Cloudflare stamps a fresh id on every deploy; that is what the app watches. */
+  CF_VERSION_METADATA?: { id: string };
 }
 
 export interface AuthUser {
