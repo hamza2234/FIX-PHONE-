@@ -150,6 +150,15 @@ Gotchas learned the hard way:
   `brand_rows` (~1.4 MB, once per version); `compatSearchLocal()` in `apps/web/index.html`
   mirrors `search-rows` (rank, dedupe, brand scoping via `buildOwnedIndex`). Both sides must
   change together: compare them with a query matrix before shipping a matcher edit.
+- Zoomed pages pan with no wall: `clampView()` only centres at fit size, and
+  `rescueView()` slides a page back after it is dragged fully off the screen. Do not
+  re-introduce edge clamping; it is what made a tall diagram feel stuck.
+- Diagrams are 5–15 MB PNGs (a 4000×3000 PNG decodes to ~48 MB of bitmap). `showRaster()`
+  reads the width/height out of the PNG/JPEG header and decodes once through
+  `createImageBitmap(..., {resizeWidth, resizeHeight})` into `#viewer-canvas`, capped by
+  `rasterCap()`; only small files go straight to `<img>`. Removing this brings the drag
+  lag back.
+
 - The diagram viewer is a transform, not a scroll box: `#viewer-stage` holds the image or
   the PDF canvas at fit size and `paintView()` writes `translate3d(...) scale(...)` from
   `view` (touch pinch/pan, double-tap, wheel, glide). One rAF per frame; clamping keeps a

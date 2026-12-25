@@ -285,8 +285,7 @@
   #canvas .center{position:absolute;inset:0;display:grid;place-items:center;z-index:2}
   #canvas .center[hidden]{display:none}
   /* Read, not crop: the page is laid out at fit size once, then moved by the transform. */
-  #viewer-stage{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform;
-    backface-visibility:hidden}
+  #viewer-stage{position:absolute;top:0;left:0;transform-origin:0 0;contain:paint}
   #viewer-stage img,#viewer-stage canvas{display:block;max-width:none;max-height:none;
     height:auto;-webkit-user-drag:none}
   #canvas iframe{width:100%;height:100%;border:0;background:#fff}
@@ -2882,8 +2881,9 @@
     var fit = Math.min(box.w / page.w, box.h / page.h);
     view.baseW = page.w * fit;
     view.baseH = page.h * fit;
-    // Up to two device pixels per image pixel, so a diagram stays legible.
-    view.max = Math.max(4, Math.min(16, (page.w / view.baseW) * 2));
+    // The picture stops growing where its own pixels run out; a PDF page is
+    // redrawn at each zoom, so it may go further.
+    view.max = view.pdf ? 8 : Math.max(3, Math.min(8, page.w / view.baseW));
     page.el.style.width = view.baseW + "px";
     page.el.style.height = view.baseH + "px";
     if (!keepZoom) view.scale = view.min;
@@ -2891,11 +2891,51 @@
     paintView();
   }
 
+  /** Fitted pages are centred; zoomed ones move freely, with no wall to hit. */
   function clampView() {
+    if (view.scale > view.min + 0.001) return;
+    var box = viewBox();
+    view.tx = (box.w - view.baseW) / 2;
+    view.ty = (box.h - view.baseH) / 2;
+  }
+
+  /** A page dragged past the edge comes back only when nothing of it is left. */
+  function rescueView() {
+    if (view.scale <= view.min + 0.001) {
+      clampView();
+      paintView();
+      return;
+    }
     var box = viewBox();
     var w = view.baseW * view.scale, h = view.baseH * view.scale;
-    view.tx = w <= box.w ? (box.w - w) / 2 : Math.min(0, Math.max(box.w - w, view.tx));
-    view.ty = h <= box.h ? (box.h - h) / 2 : Math.min(0, Math.max(box.h - h, view.ty));
+    var keepX = Math.round(Math.min(box.w, w) * 0.3);
+    var keepY = Math.round(Math.min(box.h, h) * 0.3);
+    var tx = Math.min(box.w - keepX, Math.max(keepX - w, view.tx));
+    var ty = Math.min(box.h - keepY, Math.max(keepY - h, view.ty));
+    if (Math.abs(tx - view.tx) > 0.5 || Math.abs(ty - view.ty) > 0.5) animateTranslate(tx, ty);
+  }
+
+  function animateTranslate(tx, ty) {
+    var fromX = view.tx, fromY = view.ty, t0 = 0;
+    cancelAnimationFrame(view.anim);
+    var step = function (now) {
+      if (!t0) t0 = now;
+      var p = Math.min(1, (now - t0) / 200);
+      var eased = 1 - Math.pow(1 - p, 3);
+      view.tx = fromX + (tx - fromX) * eased;
+      view.ty = fromY + (ty - fromY) * eased;
+      paintView();
+      if (p < 1) view.anim = requestAnimationFrame(step);
+    };
+    view.anim = requestAnimationFrame(step);
+  }
+
+  /** The compositor only needs a layer while a finger is down. */
+  function holdLayer(on) {
+    var st = stageEl();
+    if (!st) return;
+    if (on) st.style.willChange = "transform";
+    else setTimeout(function () { if (st) st.style.willChange = ""; }, 400);
   }
 
   function paintView() {
@@ -2904,7 +2944,7 @@
       view.raf = 0;
       var st = stageEl();
       if (!st) return;
-      st.style.transform = "translate3d(" + view.tx.toFixed(2) + "px," + view.ty.toFixed(2) +
+      st.style.transform = "translate3d(" + Math.round(view.tx) + "px," + Math.round(view.ty) +
         "px,0) scale(" + view.scale.toFixed(4) + ")";
     });
   }
@@ -2949,7 +2989,10 @@
       clampView();
       paintView();
       if (p < 1) view.anim = requestAnimationFrame(step);
-      else sharpenSoon();
+      else {
+        sharpenSoon();
+        if (to > view.min + 0.001) rescueView();
+      }
     };
     view.anim = requestAnimationFrame(step);
   }
@@ -2971,6 +3014,7 @@
       clampView();
       paintView();
       view.glide = Math.abs(vx) + Math.abs(vy) > 0.02 ? requestAnimationFrame(step) : 0;
+      if (!view.glide) rescueView();
     };
     view.glide = requestAnimationFrame(step);
   }
@@ -2988,6 +3032,7 @@
   var canvasEl = $("canvas");
 
   canvasEl.addEventListener("touchstart", function (e) {
+    holdLayer(true);
     var box = viewBox();
     if (e.touches.length >= 2) {
       var mid = midPoint(e.touches[0], e.touches[1]);
@@ -3064,7 +3109,9 @@
         glide(g.vx, g.vy);
       }
       if (g.mode === "pinch") sharpenSoon();
+      holdLayer(false);
       g.mode = "";
+      setTimeout(rescueView, 260);
       return;
     }
     // One finger lifted mid-pinch: carry on panning from where it is.
@@ -3186,6 +3233,80 @@
     });
   }
 
+  /** Width and height read from the file header: no decode, no memory spent. */
+  function headerSize(blob) {
+    return blob.slice(0, 65536).arrayBuffer().then(function (buf) {
+      var b = new Uint8Array(buf);
+      var dv = new DataView(buf);
+      if (b.length > 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e) {
+        return {w: dv.getUint32(16), h: dv.getUint32(20)};
+      }
+      if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8) {
+        var i = 2;
+        while (i + 9 < b.length) {
+          if (b[i] !== 0xff) { i++; continue; }
+          var marker = b[i + 1];
+          if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9)) { i += 2; continue; }
+          var len = (b[i + 2] << 8) | b[i + 3];
+          if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+            return {h: (b[i + 5] << 8) | b[i + 6], w: (b[i + 7] << 8) | b[i + 8]};
+          }
+          i += 2 + len;
+        }
+      }
+      return null;
+    }).catch(function () { return null; });
+  }
+
+  /** The pixels this screen can actually show, with room left to zoom in. */
+  function rasterCap() {
+    var box = viewBox();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    return Math.min(3072, Math.max(1600, Math.round(2.5 * Math.max(box.w, box.h) * dpr)));
+  }
+
+  /** A 4000×3000 PNG decodes to a 48 MB bitmap that the phone then shrinks by
+   *  hand on every frame. Decoding at screen size is what makes the drag light. */
+  function showRaster(blob) {
+    return headerSize(blob).then(function (size) {
+      if (!size || !size.w || !size.h || !window.createImageBitmap) return showImage();
+      var cap = rasterCap();
+      var long = Math.max(size.w, size.h);
+      if (long <= cap) return showImage();
+      var k = cap / long;
+      var w = Math.max(1, Math.round(size.w * k));
+      var h = Math.max(1, Math.round(size.h * k));
+      return createImageBitmap(blob, {resizeWidth: w, resizeHeight: h, resizeQuality: "high"})
+        .then(function (bitmap) {
+          var canvas = $("viewer-canvas");
+          canvas.width = w;
+          canvas.height = h;
+          var ctx = canvas.getContext("2d");
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(bitmap, 0, 0);
+          if (bitmap.close) bitmap.close();
+          canvas.dataset.iw = String(w);
+          canvas.dataset.ih = String(h);
+          canvas.hidden = false;
+          $("viewer-img").hidden = true;
+          $("viewer-status").hidden = true;
+          layoutStage(false);
+        });
+    }).catch(function () { return showImage(); });
+  }
+
+  function showImage() {
+    var img = $("viewer-img");
+    $("viewer-canvas").hidden = true;
+    img.onload = function () {
+      $("viewer-status").hidden = true;
+      img.hidden = false;
+      layoutStage(false);
+    };
+    img.onerror = function () { $("viewer-status").textContent = "تعذر عرض الصورة"; };
+    img.src = view.url;
+  }
+
   function resetView() {
     view.scale = view.min;
     view.tx = 0;
@@ -3232,14 +3353,7 @@
         if (blob.type === "application/pdf" || mime === "application/pdf") {
           return renderPdf(blob);
         }
-        var img = $("viewer-img");
-        img.onload = function () {
-          $("viewer-status").hidden = true;
-          img.hidden = false;
-          layoutStage(false);
-        };
-        img.onerror = function () { $("viewer-status").textContent = "تعذر عرض الصورة"; };
-        img.src = view.url;
+        return showRaster(blob);
       })
       .catch(function (e) { $("viewer-status").textContent = e.message; });
   }
