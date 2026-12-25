@@ -461,6 +461,38 @@ describe("compat library", () => {
     expect(body.rows.some((r) => r.source === "doc")).toBe(true);
   });
 
+  it("ranks search results by closeness and states each score", async () => {
+    const res = await call("/v1/catalog/compat/search-rows?q=" + encodeURIComponent("infinix hot 10 lite"));
+    const body = (await res.json()) as {
+      total: number;
+      rows: { kind: string; score: number; hit: string; models: { model: string }[] }[];
+    };
+    expect(res.status).toBe(200);
+    expect(body.rows.length).toBeGreaterThan(0);
+    // Highest score first, and an exact model name reads 100.
+    const scores = body.rows.map((r) => r.score);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+    expect(body.rows[0].score).toBe(100);
+    expect(body.rows[0].hit.toLowerCase()).toContain("hot 10 lite");
+    // A partial query still ranks, but never above an exact hit.
+    const loose = (await (
+      await call("/v1/catalog/compat/search-rows?q=" + encodeURIComponent("infinix hot"))
+    ).json()) as { rows: { score: number }[] };
+    expect(loose.rows.length).toBeGreaterThan(0);
+    expect(Math.max(...loose.rows.map((r) => r.score))).toBeLessThanOrEqual(100);
+    expect(loose.rows.every((r) => r.score > 0)).toBe(true);
+  });
+
+  it("puts screens first when two results are equally close", async () => {
+    const res = await call("/v1/catalog/compat/search-rows?q=" + encodeURIComponent("hot 9"));
+    const body = (await res.json()) as { rows: { kind: string; score: number }[] };
+    const top = body.rows[0].score;
+    const firstKind = body.rows[0].kind.toUpperCase();
+    const sameScore = body.rows.filter((r) => r.score === top);
+    expect(["LCD", "SCREEN", "GLASS", "TOUCH", "INCASSABLE"]).toContain(firstKind);
+    expect(sameScore[0].kind.toUpperCase()).toBe(firstKind);
+  });
+
   it("files a phone that only the part rows know under its brand", async () => {
     const res = await call("/v1/catalog/compat/models?brand=infinix&limit=400");
     const body = (await res.json()) as {

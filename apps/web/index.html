@@ -76,6 +76,19 @@
   .cards.side{display:flex;align-items:flex-start;gap:10px;overflow-x:auto;overflow-y:auto;
     scroll-snap-type:x proximity;scrollbar-width:thin;padding-bottom:20px}
   .cards.side > .card{flex:0 0 min(80%,380px);scroll-snap-align:start;margin:0}
+  .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+    padding:40px 24px;text-align:center;color:var(--dim)}
+  .empty .ebig{width:58px;height:58px;border-radius:20px;display:grid;place-items:center;font-size:26px;
+    background:rgba(34,211,238,.12);color:var(--cyan);border:1px solid rgba(34,211,238,.28)}
+  .empty b{font-size:15px;color:var(--text)}
+  .empty span{font-size:12px;line-height:1.7;max-width:280px}
+  .empty .ex{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;justify-content:center}
+  .empty .ex .tab{padding:7px 11px;font-size:11.5px;background:var(--surface)}
+  .score{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:10.5px;font-weight:800;
+    color:var(--dim);letter-spacing:.2px}
+  .score .sbar{flex:0 0 46px;height:4px;border-radius:999px;background:var(--surface2);overflow:hidden}
+  .score .sbar i{display:block;height:100%;border-radius:999px;
+    background:linear-gradient(90deg,var(--accent2),var(--accent))}
   .card{background:var(--surface);border:1px solid var(--surface2);border-radius:var(--r-md);padding:12px;
     border-inline-start:3px solid var(--cyan);box-shadow:0 1px 2px rgba(15,23,42,.05)}
   .card .top{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
@@ -271,7 +284,7 @@
     token: localStorage.getItem(TOKEN_KEY) || "",
     deviceId: localStorage.getItem(DEVICE_KEY) || newDeviceId(),
     mode: "schem", sections: [], section: null, device: null,
-    compatBrand: "", compatBrandLabel: "", compatType: "", compatModels: [], compatRows: [], compatSearch: [], compatMode: "models", compatBrands: [],
+    compatBrand: "", compatBrandLabel: "", compatType: "", compatSearch: [], compatTypePicked: false, compatBrands: [],
     compatGroups: [],
     stack: []
   };
@@ -543,7 +556,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25n";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25p";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -783,74 +796,107 @@
       });
   }
 
-  /* ---------- داخل الشركة: الموديلات ثم قطع كل موديل ---------- */
+  /* ---------- داخل الشركة: لا شيء حتى يكتب المستخدم موديلاً ---------- */
   function openCompatBrand(key) {
     var brand = (state.compatBrands || []).filter(function (b) { return b.key === key; })[0] || { key: key, label: titleBrand(key) };
     state.compatBrand = key;
     state.compatBrandLabel = brand.label;
     state.compatType = "";
-    state.compatModels = [];
+    state.compatTypePicked = false;
+    state.compatSearch = [];
     state.stack = ["home", "brands"];
+    searchSeq += 1;
     $("cd-brand").textContent = brand.label;
     $("cd-logo").innerHTML = logo(key, brand.label, 34);
     $("in-cd-search").value = "";
     $("cd-types").innerHTML = "";
-    $("cd-sub").textContent = "جارٍ التحميل";
-    $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
     renderSubBrands(key);
+    renderEmptyState();
     show("cdevs");
-    // ZTE/Google/Reno/Meizu only exist as part rows, with no per-model docs.
-    state.compatMode = brand.models ? "models" : "rows";
-    if (state.compatMode === "rows") loadCompatRowTypes(key);
-    else loadCompatModelTypes(key);
+    loadCompatTypes(key);
   }
 
-  function loadCompatRowTypes(key) {
+  /** Type counts for the tabs: model docs first, part rows for doc-less brands. */
+  function loadCompatTypes(key) {
+    api("/v1/catalog/compat/model-types?brand=" + encodeURIComponent(key))
+      .then(function (data) {
+        if (state.compatBrand !== key) return;
+        var types = (data.types || []).map(function (t) {
+          return { type: String(t.type || "").toUpperCase(), n: Number(t.models || 0) };
+        }).filter(function (t) { return t.type && t.n; });
+        if (types.length) return paintCompatTypes(types);
+        return loadRowTypes(key);
+      })
+      .catch(function () {
+        if (state.compatBrand === key) paintCompatTypes([]);
+      });
+  }
+
+  function loadRowTypes(key) {
     api("/v1/catalog/compat/library/types?brand=" + encodeURIComponent(key))
       .then(function (data) {
         if (state.compatBrand !== key) return;
-        var types = data.types || [];
-        var total = types.reduce(function (n, t) { return n + Number(t.rows || 0); }, 0);
-        var box = $("cd-types");
-        var tabs = [{ type: "", label: "الكل", icon: "▦", color: "#94A3B8", models: total }].concat(
-          types.map(function (t) {
-            var meta = typeMeta(t.type);
-            return { type: t.type, label: meta.label, icon: meta.icon, color: meta.color, models: t.rows };
-          })
-        );
-        box.innerHTML = tabs.map(function (t) {
-          return '<button class="tab" data-type="' + esc(t.type) + '" aria-selected="false"' +
-            ' style="border-color:' + rgba(t.color, .3) + '">' +
-            '<span style="color:' + t.color + '">' + t.icon + '</span>' + esc(t.label) +
-            '<span class="n">' + t.models + '</span></button>';
-        }).join("");
-        Array.prototype.forEach.call(box.querySelectorAll(".tab"), function (node) {
-          node.addEventListener("click", function () { selectCompatType(node.dataset.type); });
-        });
-        selectCompatType("");
+        paintCompatTypes((data.types || []).map(function (t) {
+          return { type: String(t.type || "").toUpperCase(), n: Number(t.rows || 0) };
+        }).filter(function (t) { return t.type && t.n; }));
       })
-      .catch(function () {
-        $("cd-list").innerHTML = '<div class="center">تعذر تحميل الأنواع</div>';
-      });
+      .catch(function () {});
   }
 
-  function loadCompatRows(brand, type) {
-    var seq = ++modelSeq;
-    state.compatRows = [];
-    $("cd-sub").textContent = "جارٍ تحميل القطع…";
-    $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
-    api("/v1/catalog/compat/library/pool?brand=" + encodeURIComponent(brand) +
-        "&type=" + encodeURIComponent(type || ""))
-      .then(function (data) {
-        if (seq !== modelSeq) return;
-        state.compatRows = data.rows || [];
-        state.browseShown = BROWSE_STEP;
-        renderCompatResults($("in-cd-search").value);
+  function paintCompatTypes(types) {
+    var box = $("cd-types");
+    var tabs = [{ type: "", label: "الكل", icon: "▦", color: "#94A3B8", n: "" }].concat(
+      types.map(function (t) {
+        var meta = typeMeta(t.type);
+        return { type: t.type, label: meta.label, icon: meta.icon, color: meta.color, n: t.n };
       })
-      .catch(function () {
-        if (seq !== modelSeq) return;
-        $("cd-list").innerHTML = '<div class="center">تعذر تحميل القطع</div>';
+    );
+    box.innerHTML = tabs.map(function (t) {
+      return '<button class="tab" data-type="' + esc(t.type) + '" aria-selected="false"' +
+        ' style="border-color:' + rgba(t.color, .3) + '">' +
+        '<span style="color:' + t.color + '">' + t.icon + '</span>' + esc(t.label) +
+        (t.n === "" ? "" : '<span class="n">' + t.n + '</span>') + '</button>';
+    }).join("");
+    Array.prototype.forEach.call(box.querySelectorAll(".tab"), function (node) {
+      node.addEventListener("click", function () { selectCompatType(node.dataset.type); });
+    });
+    // Screens lead by default; the tab still reads as the active one.
+    var keys = types.map(function (t) { return t.type; });
+    var first = ["LCD", "SCREEN"].filter(function (k) { return keys.indexOf(k) >= 0; })[0] || "";
+    applyCompatType(first, true);
+  }
+
+  function applyCompatType(type, auto) {
+    state.compatType = type || "";
+    state.compatTypePicked = !auto;
+    Array.prototype.forEach.call($("cd-types").querySelectorAll(".tab"), function (n) {
+      n.setAttribute("aria-selected", n.dataset.type === state.compatType ? "true" : "false");
+    });
+    var meta = state.compatType ? typeMeta(state.compatType) : null;
+    $("in-cd-search").placeholder = meta
+      ? "ابحث في " + meta.label + " … مثال: smart 7"
+      : "اكتب موديل الهاتف، مثل: Smart 7";
+  }
+
+  function renderEmptyState() {
+    var list = $("cd-list");
+    list.classList.remove("side");
+    var label = state.compatBrandLabel || "";
+    $("cd-sub").textContent = "اكتب موديل الهاتف للبحث";
+    list.innerHTML = '<div class="empty">' +
+      '<div class="ebig">⌕</div>' +
+      '<b>ابحث عن موديل ' + esc(label) + '</b>' +
+      '<span>اكتب اسم الهاتف أو جزءاً منه — النتائج تظهر بالأقرب أولاً مع درجة التطابق</span>' +
+      '<div class="ex">' + ["smart 7", "a15", "note 12"].map(function (t) {
+        return '<button class="tab" data-example="' + esc(t) + '">' + esc(t) + '</button>';
+      }).join("") + '</div></div>';
+    Array.prototype.forEach.call(list.querySelectorAll("[data-example]"), function (node) {
+      node.addEventListener("click", function () {
+        $("in-cd-search").value = node.dataset.example;
+        onCompatSearch(node.dataset.example);
+        $("in-cd-search").focus();
       });
+    });
   }
 
   /** Xiaomi → [Xiaomi, Redmi, Poco]; same models, keyword-filtered on the server. */
@@ -877,75 +923,12 @@
     });
   }
 
-  function loadCompatModelTypes(key) {
-    api("/v1/catalog/compat/model-types?brand=" + encodeURIComponent(key))
-      .then(function (data) {
-        if (state.compatBrand !== key) return;
-        var types = data.types || [];
-        var box = $("cd-types");
-        var tabs = [{ type: "", label: "الكل", icon: "▦", color: "#94A3B8", models: data.total }].concat(
-          types.map(function (t) {
-            var meta = typeMeta(t.type);
-            return { type: t.type, label: meta.label, icon: meta.icon, color: meta.color, models: t.models };
-          })
-        );
-        box.innerHTML = tabs.map(function (t) {
-          return '<button class="tab" data-type="' + esc(t.type) + '" aria-selected="false"' +
-            ' style="border-color:' + rgba(t.color, .3) + '">' +
-            '<span style="color:' + t.color + '">' + t.icon + '</span>' + esc(t.label) +
-            '<span class="n">' + t.models + '</span></button>';
-        }).join("");
-        Array.prototype.forEach.call(box.querySelectorAll(".tab"), function (node) {
-          node.addEventListener("click", function () { selectCompatType(node.dataset.type); });
-        });
-        selectCompatType("");
-      })
-      .catch(function (e) {
-        $("cd-list").innerHTML = '<div class="center">' +
-          (e.status === 401 ? "انتهت الجلسة" : "تعذر تحميل الأنواع") + '</div>';
-      });
-  }
-
   function selectCompatType(type) {
-    state.compatType = type;
-    Array.prototype.forEach.call($("cd-types").querySelectorAll(".tab"), function (n) {
-      n.setAttribute("aria-selected", n.dataset.type === type ? "true" : "false");
-    });
-    var meta = type ? typeMeta(type) : { label: "كل الأنواع" };
+    applyCompatType(type, false);
     var query = String($("in-cd-search").value || "").trim();
-    $("in-cd-search").placeholder = "ابحث في " + meta.label + " … مثال: smart 7";
-    // A typed query outranks the browse list: keep the search, narrow it to this type.
     if (query.length >= MIN_QUERY) return loadCompatSearchRows(query);
-    if (state.compatMode === "rows") return loadCompatRows(state.compatBrand, type);
-    loadCompatModels(state.compatBrand, type);
+    renderEmptyState();
   }
-
-  var modelSeq = 0;
-  function loadCompatModels(brand, type) {
-    var seq = ++modelSeq;
-    state.compatModels = [];
-    $("cd-sub").textContent = "جارٍ تحميل التوافقات…";
-    $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
-    api("/v1/catalog/compat/models?brand=" + encodeURIComponent(brand) +
-        "&type=" + encodeURIComponent(String(type || "").toLowerCase()) + "&limit=800")
-      .then(function (data) {
-        if (seq !== modelSeq) return;
-        state.compatModels = data.models || [];
-        state.browseShown = BROWSE_STEP;
-        if (!type) {
-          var first = $("cd-types").querySelector('.tab[data-type=""] .n');
-          if (first) first.textContent = state.compatModels.length;
-        }
-        renderCompatResults($("in-cd-search").value);
-      })
-      .catch(function (e) {
-        if (seq !== modelSeq) return;
-        $("cd-list").innerHTML = '<div class="center">' +
-          (e.status === 401 ? "انتهت الجلسة" : "تعذر تحميل التوافقات") + '</div>';
-      });
-  }
-
-  var BROWSE_STEP = 60;
 
   /** One selected tab covers both vocabularies: rows say SCREEN, model docs say LCD. */
   var TYPE_FAMILY = {
@@ -954,104 +937,6 @@
     GLASS: ["GLASS"], INCASSABLE: ["INCASSABLE"]
   };
 
-  function renderCompatResults(query) {
-    if (state.compatMode === "rows") {
-      $("cd-list").classList.add("side");
-      $("cd-list").scrollLeft = 0;
-      return renderCompatRowResults(query);
-    }
-    $("cd-list").classList.toggle("side", String(query || "").trim().length >= MIN_QUERY);
-    var q = String(query || "").trim(), list = $("cd-list");
-    var pool = state.compatModels || [];
-    if (q.length >= MIN_QUERY) {
-      var tokens = normAr(q).split(/\s+/).filter(Boolean);
-      pool = pool.filter(function (m) {
-        var hay = normAr(m.model);
-        return tokens.every(function (t) { return hay.indexOf(t) >= 0; });
-      });
-    }
-    var label = state.compatType ? typeMeta(state.compatType).label : "كل الأنواع";
-    if (!pool.length) {
-      $("cd-sub").textContent = "0 موديل · " + label;
-      list.innerHTML = '<div class="center">لا يوجد موديل مطابق<br><span class="dim">جرّب كتابة أخرى أو نوعاً آخر</span></div>';
-      return;
-    }
-    var searching = q.length >= MIN_QUERY;
-    var shown = pool.slice(0, searching ? MAX_ROWS : state.browseShown || BROWSE_STEP);
-    $("cd-sub").textContent = pool.length + " موديل · " + label;
-    list.innerHTML = shown.map(function (m) { return compatModelCard(m, q); }).join("") +
-      (searching
-        ? (pool.length > shown.length
-            ? '<div class="dim" style="flex:0 0 auto;align-self:center;font-size:12px">+' +
-              (pool.length - shown.length) + ' موديل — اكتب أكثر</div>'
-            : "")
-        : pool.length > shown.length
-          ? '<button class="tab" id="cd-more" style="margin:10px auto;display:block">عرض ' +
-            Math.min(BROWSE_STEP, pool.length - shown.length) + ' أخرى (' +
-            (pool.length - shown.length) + ' متبقية)</button>'
-          : '<div class="center dim" style="padding:10px 0">انتهت القائمة — اكتب موديلاً للتصفية</div>');
-    var more = $("cd-more");
-    if (more) more.addEventListener("click", function () {
-      state.browseShown = (state.browseShown || BROWSE_STEP) + BROWSE_STEP;
-      renderCompatResults($("in-cd-search").value);
-    });
-    Array.prototype.forEach.call(list.querySelectorAll("[data-model]"), function (node) {
-      node.addEventListener("click", function () {
-        if (node.dataset.model) openCompatModel(node.dataset.model);
-        else openCompatModelByName(node.dataset.modelName);
-      });
-    });
-  }
-
-  function renderCompatRowResults(query) {
-    var q = String(query || "").trim(), list = $("cd-list");
-    var pool = state.compatRows || [];
-    if (q.length >= MIN_QUERY) {
-      var tokens = normAr(q).split(/\s+/).filter(Boolean);
-      pool = pool.filter(function (row) {
-        return (row.models || []).some(function (m) {
-          var hay = normAr(m);
-          return tokens.every(function (t) { return hay.indexOf(t) >= 0; });
-        });
-      });
-    }
-    var label = state.compatType ? typeMeta(state.compatType).label : "كل الأنواع";
-    $("cd-sub").textContent = pool.length + " قطعة · " + label;
-    if (!pool.length) {
-      list.innerHTML = '<div class="center">لا توجد قطع مطابقة<br><span class="dim">جرّب كتابة أخرى</span></div>';
-      return;
-    }
-    var shown = pool.slice(0, state.browseShown || BROWSE_STEP);
-    list.innerHTML = shown.map(function (row) { return compatCard(row, q); }).join("") +
-      (pool.length > shown.length
-        ? '<button class="tab" id="cd-more" style="flex:0 0 auto;align-self:center;margin:0 6px">عرض ' +
-          Math.min(MAX_ROWS, pool.length - shown.length) + ' أخرى (' +
-          (pool.length - shown.length) + ')</button>'
-        : "");
-    var more = $("cd-more");
-    if (more) more.addEventListener("click", function () {
-      state.browseShown = (state.browseShown || BROWSE_STEP) + MAX_ROWS;
-      renderCompatResults($("in-cd-search").value);
-    });
-    bindCompatChips(list, q);
-  }
-
-  function compatModelCard(m, query) {
-    var c = m.counts || {};
-    var chips = ["LCD", "BATTERY", "IC", "FLEX", "COVER"].map(function (k) {
-      var n = Number(c[k.toLowerCase()] || 0);
-      if (!n) return "";
-      var meta = typeMeta(k);
-      return '<span class="chip" style="color:' + meta.color + '">' + meta.icon + " " + esc(meta.label) +
-        ' · ' + n + '</span>';
-    }).join("");
-    if (!chips && m.rows) {
-      chips = '<span class="chip" style="color:' + typeMeta("SCREEN").color + '">▭ ' + m.rows + ' صف توافق</span>';
-    }
-    return '<div class="card" data-model="' + esc(m.id) + '" data-model-name="' + esc(m.model) + '">' +
-      '<div class="name" style="font-weight:800;font-size:15px;margin:2px 0 8px">' + mark(m.model, query) + '</div>' +
-      '<div class="chips">' + (chips || '<span class="chip dim">لا قطع مسجّلة</span>') + '</div></div>';
-  }
   function compatCard(row, query) {
     var meta = typeMeta(row.type);
     var pick = matchingModels(row, query);
@@ -1150,7 +1035,7 @@
     var q = String(value || "").trim();
     if (q.length < MIN_QUERY) {
       searchSeq += 1;
-      renderCompatResults(q);
+      renderEmptyState();
       return;
     }
     loadCompatSearchRows(q);
@@ -1162,14 +1047,14 @@
     $("cd-sub").textContent = "جارٍ البحث…";
     $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
     api("/v1/catalog/compat/search-rows?brand=" + encodeURIComponent(state.compatBrand) +
-        "&q=" + encodeURIComponent(q) + "&limit=150")
+        "&q=" + encodeURIComponent(q) + "&limit=200")
       .then(function (data) {
         if (seq !== searchSeq) return;
-        var family = TYPE_FAMILY[state.compatType] || [];
+        var family = state.compatTypePicked ? TYPE_FAMILY[state.compatType] || [] : [];
         var rows = data.rows || [];
         if (family.length) rows = rows.filter(function (r) { return family.indexOf(r.kind) >= 0; });
         state.compatSearch = rows;
-        state.browseShown = BROWSE_STEP;
+        state.browseShown = MAX_ROWS;
         renderCompatSearchRows(q);
       })
       .catch(function () {
@@ -1182,8 +1067,12 @@
     var rows = state.compatSearch || [], list = $("cd-list");
     list.classList.add("side");
     list.scrollLeft = 0;
-    $("cd-sub").textContent = rows.length + " نتيجة · " + (q ? "بحث: " + q : "");
+    var scope = state.compatTypePicked && state.compatType
+      ? typeMeta(state.compatType).label
+      : "بالأقرب أولاً";
+    $("cd-sub").textContent = rows.length + " نتيجة · " + scope;
     if (!rows.length) {
+      list.classList.remove("side");
       list.innerHTML = '<div class="center">لا توجد توافقات مطابقة<br>' +
         '<span class="dim">جرّب كتابة اسم الموديل كما في التطبيق: smart 7</span></div>';
       return;
@@ -1221,7 +1110,19 @@
       models.length + ' موديل' +
       (row.variants > 1 ? ' · ' + row.variants + ' قطعة' : "") + '</span></div>' +
       (row.extra ? '<div class="part-extra">' + esc(row.extra) + '</div>' : "") +
+      scoreLine(row, query) +
       '<div class="chips">' + chips + '</div></div>';
+  }
+
+  /** Exact matches read 100٪ and sink to the bottom as the number drops. */
+  function scoreLine(row, query) {
+    var score = Number(row.score || 0);
+    if (!score) return "";
+    var hit = String(row.hit || "").trim();
+    var same = normAr(hit) === normAr(query);
+    return '<div class="score"><span class="sbar"><i style="width:' + Math.max(4, Math.min(100, score)) +
+      '%"></i></span>تطابق ' + score + '٪' +
+      (hit && !same ? ' · ' + esc(hit) : "") + '</div>';
   }
 
   var view = { url: "", zoom: 1 };

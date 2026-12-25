@@ -1,6 +1,12 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
-import { MIN_QUERY, searchCompatRows, type CompatRow } from "../lib/compat-search";
+import {
+  MIN_QUERY,
+  compatBrandName,
+  compatScore,
+  searchCompatRows,
+  type CompatRow,
+} from "../lib/compat-search";
 import { requireAuth } from "../middleware/require-auth";
 
 const DEFAULT_LIMIT = 50;
@@ -586,6 +592,11 @@ type CompatCard = {
   variants: number;
   source?: string;
   model?: string;
+  /** 0-100 relevance to the typed query; the phone that earned it. */
+  score?: number;
+  hit?: string;
+  /** Brand of the model doc, so the brand word can be dropped before scoring. */
+  owner?: string;
 };
 
 /**
@@ -602,6 +613,55 @@ function dedupeCards(cards: CompatCard[]): CompatCard[] {
     else seen.set(key, card);
   }
   return [...seen.values()];
+}
+
+/** Screens first, then the rest: the app opens on screens and users expect them on top. */
+const TYPE_ORDER = ["LCD", "SCREEN", "GLASS", "TOUCH", "INCASSABLE", "BATTERY", "IC", "FLEX", "COVER"];
+function typeRank(kind: string): number {
+  const i = TYPE_ORDER.indexOf(String(kind ?? "").toUpperCase());
+  return i < 0 ? TYPE_ORDER.length : i;
+}
+
+/** compatScore: 0 = exact phrase at the start, 6 = letters scattered in the name. */
+function scorePercent(score: number): number {
+  if (!Number.isFinite(score) || score >= 99) return 0;
+  return Math.max(40, Math.min(100, Math.round(100 - Math.max(0, score) * 7)));
+}
+
+/** "Tecno Camon 15" and "camon 15" must score the same: drop the brand word. */
+function withoutBrand(brand: string, model: string): string {
+  const flatBrand = compatBrandName(brand).replace(/[^a-z0-9]/g, "");
+  const name = normModel(model);
+  if (!flatBrand) return name;
+  const cut = name.replace(new RegExp("^" + flatBrand + "[\\s_-]*"), "").trim();
+  return cut || name;
+}
+
+function rankCards(cards: CompatCard[], query: string): CompatCard[] {
+  const scored = cards.map((card, i) => {
+    let best = 99;
+    let hit = "";
+    const consider = (brand: string, model: string) => {
+      const s = Math.min(compatScore(model, query), compatScore(withoutBrand(brand, model), query));
+      if (s < best) {
+        best = s;
+        hit = model;
+      }
+    };
+    for (const m of card.models) consider(m.brand, m.model);
+    if (card.model) consider(card.owner ?? "", card.model);
+    if (card.title) {
+      // A part code ("BL-49FX") is a weaker signal than the phone the user typed.
+      const s = compatScore(card.title, query) + 1;
+      if (s < best) {
+        best = s;
+        if (!hit) hit = card.title;
+      }
+    }
+    return { card: { ...card, score: scorePercent(best), hit }, best, i };
+  });
+  scored.sort((a, b) => a.best - b.best || typeRank(a.card.kind) - typeRank(b.card.kind) || a.i - b.i);
+  return scored.map((x) => x.card);
 }
 
 /** Every part row of one brand that lists this model, with the full phone list. */
@@ -753,6 +813,7 @@ catalogRoutes.get("/catalog/compat/search-rows", async (c) => {
           variants: 1,
           source: "doc",
           model: doc.model,
+          owner: doc.brand,
           models: (part.compat ?? [])
             .map((m) => ({ brand: m.brand ?? "", model: m.model ?? "", image: m.image ?? "" }))
             .filter((m) => m.model),
@@ -760,8 +821,9 @@ catalogRoutes.get("/catalog/compat/search-rows", async (c) => {
       ).filter((p) => p.title || p.models.length);
     });
 
-  const all = dedupeCards([...rows, ...docs]).slice(0, limit);
-  return c.json({ total: all.length, rows: all });
+  // Closest match first, screens first among equals; the client shows the score.
+  const ranked = rankCards(dedupeCards([...rows, ...docs]), q);
+  return c.json({ total: ranked.length, rows: ranked.slice(0, limit) });
 });
 
 interface BrandRow {
