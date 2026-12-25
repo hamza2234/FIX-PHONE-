@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
+import { MIN_QUERY, searchCompatRows, type CompatRow } from "../lib/compat-search";
 import { requireAuth } from "../middleware/require-auth";
 
 const DEFAULT_LIMIT = 50;
@@ -197,6 +198,185 @@ catalogRoutes.get("/catalog/compat/device", async (c) => {
     .all();
   return c.json({ model, parts: results ?? [] });
 });
+
+catalogRoutes.get("/catalog/compat/types", async (c) => {
+  const brand = (c.req.query("brand") ?? "").trim().toLowerCase();
+  const { results } = await c.env.DB.prepare(
+    `SELECT upper(p.category) AS category,
+            COUNT(DISTINCT p.id) AS parts,
+            COUNT(DISTINCT m.id) AS models
+       FROM parts p
+       JOIN compatibilities c ON c.part_id = p.id
+       JOIN device_models m ON m.id = c.model_id
+      WHERE (? = '' OR lower(m.brand) = ?)
+      GROUP BY upper(p.category)
+      ORDER BY parts DESC`,
+  )
+    .bind(brand, brand)
+    .all<{ category: string; parts: number; models: number }>();
+  return c.json({ types: results ?? [] });
+});
+
+interface PartRow {
+  id: string;
+  category: string;
+  name: string;
+  sku: string | null;
+  model_count: number;
+  matched: number;
+}
+
+catalogRoutes.get("/catalog/compat/rows", async (c) => {
+  // One row per part; every row carries the full list of models that fit it.
+  const brand = (c.req.query("brand") ?? "").trim().toLowerCase();
+  const category = (c.req.query("category") ?? "").trim().toUpperCase();
+  const q = (c.req.query("q") ?? "").trim().toLowerCase();
+  const limit = clampLimit(c.req.query("limit"));
+  const like = `%${q}%`;
+
+  const parts = await c.env.DB.prepare(
+    `SELECT p.id, p.category, p.name, p.sku,
+            COUNT(DISTINCT c.model_id) AS model_count,
+            SUM(CASE WHEN lower(m.model) LIKE ?1 THEN 1 ELSE 0 END) AS matched
+       FROM parts p
+       JOIN compatibilities c ON c.part_id = p.id
+       JOIN device_models m ON m.id = c.model_id
+      WHERE (?2 = '' OR lower(m.brand) = ?2)
+        AND (?3 = '' OR upper(p.category) = ?3)
+      GROUP BY p.id
+     HAVING (?4 = '' OR matched > 0)
+      ORDER BY matched DESC, model_count DESC, p.name
+      LIMIT ?5`,
+  )
+    .bind(like, brand, category, q, limit)
+    .all<PartRow>();
+
+  const rows = parts.results ?? [];
+  if (!rows.length) return c.json({ rows: [] });
+
+  const placeholders = rows.map((_, i) => `?${i + 2}`).join(",");
+  const models = await c.env.DB.prepare(
+    `SELECT c.part_id AS partId, m.id, m.brand, m.model,
+            CASE WHEN lower(m.model) LIKE ?1 THEN 1 ELSE 0 END AS hit
+       FROM compatibilities c
+       JOIN device_models m ON m.id = c.model_id
+      WHERE c.part_id IN (${placeholders})
+      ORDER BY hit DESC, m.brand, m.model`,
+  )
+    .bind(like, ...rows.map((r) => r.id))
+    .all<{ partId: string; id: string; brand: string; model: string; hit: number }>();
+
+  const byPart = new Map<string, { id: string; brand: string; model: string; hit: number }[]>();
+  for (const m of models.results ?? []) {
+    const list = byPart.get(m.partId) ?? [];
+    list.push({ id: m.id, brand: m.brand, model: m.model, hit: m.hit });
+    byPart.set(m.partId, list);
+  }
+
+  return c.json({
+    rows: rows.map((r) => ({
+      id: r.id,
+      category: r.category,
+      name: r.name,
+      sku: r.sku,
+      modelCount: r.model_count,
+      matched: r.matched,
+      models: byPart.get(r.id) ?? [],
+    })),
+  });
+});
+
+catalogRoutes.get("/catalog/compat/library/brands", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT b.key, b.label, b.members, b.brand_file,
+            (SELECT COUNT(*) FROM compat_rows r WHERE r.brand = b.key) AS rows
+       FROM compat_brands b
+      ORDER BY b.sort, b.label`,
+  ).all<{ key: string; label: string; members: string; brand_file: string; rows: number }>();
+  return c.json({
+    brands: (results ?? []).map((b) => ({
+      key: b.key,
+      label: b.label,
+      file: b.brand_file,
+      rows: b.rows,
+      members: safeJson<string[]>(b.members, []),
+    })),
+  });
+});
+
+catalogRoutes.get("/catalog/compat/library/types", async (c) => {
+  const brand = (c.req.query("brand") ?? "").trim().toLowerCase();
+  const { results } = await c.env.DB.prepare(
+    `SELECT type, COUNT(*) AS rows
+       FROM compat_rows
+      WHERE (? = '' OR brand = ?)
+      GROUP BY type
+      ORDER BY CASE type WHEN 'SCREEN' THEN 0 WHEN 'BATTERY' THEN 1 WHEN 'GLASS' THEN 2 ELSE 3 END, rows DESC`,
+  )
+    .bind(brand, brand)
+    .all<{ type: string; rows: number }>();
+  return c.json({ types: results ?? [] });
+});
+
+/** Whole compat pool of one brand+type — the client searches it locally. */
+catalogRoutes.get("/catalog/compat/library/pool", async (c) => {
+  const brand = (c.req.query("brand") ?? "").trim().toLowerCase();
+  const type = (c.req.query("type") ?? "").trim().toUpperCase();
+  if (!brand) return c.json({ error: "brand_required" }, 400);
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, brand, type, sub, models
+       FROM compat_rows
+      WHERE brand = ? AND (? = '' OR type = ?)
+      ORDER BY sort, id
+      LIMIT 2000`,
+  )
+    .bind(brand, type, type)
+    .all<{ id: string; brand: string; type: string; sub: string; models: string }>();
+
+  const rows = (results ?? []).map(toCompatRow);
+  return c.json({ brand, type, total: rows.length, rows });
+});
+
+catalogRoutes.get("/catalog/compat/library/search", async (c) => {
+  const brand = (c.req.query("brand") ?? "").trim().toLowerCase();
+  const type = (c.req.query("type") ?? "").trim().toUpperCase();
+  const q = (c.req.query("q") ?? "").trim();
+  const limit = clampLimit(c.req.query("limit"));
+  if (q.length < MIN_QUERY) return c.json({ total: 0, rows: [] });
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, brand, type, sub, models
+       FROM compat_rows
+      WHERE (? = '' OR brand = ?)
+        AND (? = '' OR type = ?)
+      ORDER BY sort, id
+      LIMIT 4000`,
+  )
+    .bind(brand, brand, type, type)
+    .all<{ id: string; brand: string; type: string; sub: string; models: string }>();
+
+  const matches = searchCompatRows((results ?? []).map(toCompatRow), q, limit);
+  return c.json({ total: matches.length, rows: matches });
+});
+
+function safeJson<T>(raw: string, fallback: T): T {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function toCompatRow(row: { id: string; brand: string; type: string; sub: string; models: string }): CompatRow {
+  return {
+    id: row.id,
+    brand: row.brand,
+    type: row.type,
+    sub: row.sub ?? "",
+    models: safeJson<string[]>(row.models, []),
+  };
+}
 
 catalogRoutes.get("/catalog/compat/by-model", async (c) => {
   const q = (c.req.query("q") ?? "").trim().toLowerCase();

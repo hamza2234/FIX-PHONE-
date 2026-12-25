@@ -60,6 +60,7 @@ beforeAll(async () => {
   await applySql(testEnv.SQL_AUTH!);
   await applySql(testEnv.SQL_STORAGE!);
   await applySql(testEnv.SQL_BRANDS!);
+  await applySql(testEnv.SQL_COMPAT_LIBRARY!);
 
   const owner = await signUp("owner@fixphone.test", "owner-device");
   ownerToken = owner.token;
@@ -274,6 +275,80 @@ describe("compat library", () => {
     expect(body.parts[0].category).toBe("LCD");
     const others = JSON.parse(body.parts[0].others) as { model: string }[];
     expect(others.map((m) => m.model)).toContain("Galaxy A53C");
+  });
+
+  it("counts the compatibility types available for a brand", async () => {
+    const res = await call("/v1/catalog/compat/types?brand=Samsung");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { types: { category: string; parts: number }[] };
+    const lcd = body.types.find((t) => t.category === "LCD");
+    expect(lcd).toBeTruthy();
+    expect(Number(lcd!.parts)).toBeGreaterThan(0);
+  });
+
+  it("returns one row per part carrying every compatible model", async () => {
+    const res = await call("/v1/catalog/compat/rows?brand=Samsung&category=LCD&q=a53");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      rows: { name: string; matched: number; models: { model: string; hit: number }[] }[];
+    };
+    expect(body.rows.length).toBe(1);
+    const row = body.rows[0];
+    expect(row.matched).toBeGreaterThan(0);
+    expect(row.models.map((m) => m.model)).toEqual(
+      expect.arrayContaining(["Galaxy A52C", "Galaxy A53C"]),
+    );
+    expect(row.models.find((m) => m.model === "Galaxy A53C")!.hit).toBe(1);
+  });
+
+  it("drops rows whose models do not match the query", async () => {
+    const res = await call("/v1/catalog/compat/rows?brand=Samsung&category=LCD&q=hot%2030");
+    const body = (await res.json()) as { rows: unknown[] };
+    expect(body.rows.length).toBe(0);
+  });
+
+  it("serves the compat library brands with their member brands", async () => {
+    const res = await call("/v1/catalog/compat/library/brands");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      brands: { key: string; label: string; rows: number; members: string[] }[];
+    };
+    const xiaomi = body.brands.find((b) => b.key === "xiaomi");
+    expect(xiaomi?.label).toBe("Xiaomi");
+    expect(xiaomi?.members).toEqual(["Redmi", "Poco"]);
+    expect(Number(xiaomi?.rows)).toBeGreaterThan(0);
+  });
+
+  it("lists the component types a brand carries", async () => {
+    const res = await call("/v1/catalog/compat/library/types?brand=infinix");
+    const body = (await res.json()) as { types: { type: string; rows: number }[] };
+    expect(body.types.map((t) => t.type)).toEqual(
+      expect.arrayContaining(["SCREEN", "BATTERY", "GLASS"]),
+    );
+  });
+
+  it("returns the whole pool of one brand and type", async () => {
+    const res = await call("/v1/catalog/compat/library/pool?brand=infinix&type=SCREEN");
+    const body = (await res.json()) as {
+      total: number;
+      rows: { id: string; type: string; models: string[] }[];
+    };
+    expect(body.rows.length).toBe(body.total);
+    expect(body.total).toBeGreaterThan(50);
+    expect(body.rows.every((r) => r.type === "SCREEN")).toBe(true);
+    expect(Array.isArray(body.rows[0].models)).toBe(true);
+  });
+
+  it("ranks compat rows by the same strict rules the app uses", async () => {
+    const res = await call("/v1/catalog/compat/library/search?brand=infinix&type=SCREEN&q=smart%205");
+    const body = (await res.json()) as { rows: { models: string[] }[] };
+    expect(body.rows.length).toBeGreaterThan(0);
+    // every returned row must carry a model that starts a word with "smart 5"
+    for (const row of body.rows) {
+      expect(row.models.some((m) => /smart 5/i.test(m))).toBe(true);
+    }
+    const tooShort = await call("/v1/catalog/compat/library/search?brand=infinix&type=SCREEN&q=s");
+    expect(((await tooShort.json()) as { rows: unknown[] }).rows).toEqual([]);
   });
 
   it("rejects an unknown device id", async () => {

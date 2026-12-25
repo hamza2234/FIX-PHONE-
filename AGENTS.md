@@ -24,21 +24,43 @@
 ## Do not touch
 - `hamza2234/Bluesky` and branch `fixphone-isolated` (must stay at `6411dd1`). Work only on `fix-phone`.
 
-## Compat library (شاشات / بطاريات / آيسيات / لاصقات)
+## Compat library (mirrors the PhoneX app 1:1)
 
-Flow in `apps/web/index.html`: `home → التوافقات` shows a **brand grid with logos**
-(`/v1/catalog/compat/brands`), tapping a brand opens its device list
-(`/v1/catalog/compat/devices?brand=`), and tapping a device renders one section per
-part category with the **overlapping devices** of each part
-(`/v1/catalog/compat/device?id=`). The brand grid search box also searches devices
-across all brands once the query reaches 2 characters.
+The shipped screen is a straight port of the app's `CompatScreen`, backed by the
+canonical rows in `compat_rows` / `compat_brands` (`migrations/0006_compat_library.sql`,
+1,255 rows / 15 brands: SCREEN 886, BATTERY 196, GLASS 155, INCASSABLE 19).
+
+- One row = one component + every phone model that fits it (`models` is a JSON array).
+  Never split a row into per-model cards; the chips are the compatible models.
+- `GET /v1/catalog/compat/library/brands` → `{key,label,members,rows}`. `members` holds
+  brands folded into another one (Xiaomi → Redmi/Poco, Infinix → Tecno) so they are not
+  separate cards.
+- `GET /v1/catalog/compat/library/types?brand=` → what the brand carries, in display order.
+- `GET /v1/catalog/compat/library/pool?brand=&type=` → the whole pool (client searches it).
+- `GET /v1/catalog/compat/library/search?q=&brand=&type=` → server-side scoring fallback.
+- Ranking is `src/lib/compat-search.ts`, a port of the app's `compat-search.ts`
+  (`normAr`, `words`, `wordQuality`, `compatScore`, `compatRowScore`): word-prefix score,
+  digits only start a word (`5` matches `5a` but never `50`), strict rows (≤3) win outright,
+  otherwise loose matches fill in, then dedupe by brand+type+sub+models.
+- UI rules kept from the app: type tabs preselect the first available type, no results
+  before 2 characters, cards capped at 80 with "تُعرض الأولى N من M", only the matched
+  models are shown plus an "N أخرى" expander, and the first row carries ★ الأقرب.
 
 Gotchas learned the hard way:
 - Every element referenced as `$("id").addEventListener(...)` must still exist in the
   markup; a single stale id throws during boot and silently kills every listener
-  registered after it (the lists then stay on skeletons forever).
-- Search boxes need request-sequence guards (`cdSeq`/`devSeq`/`hitSeq`) and mode
-  guards in `.then` handlers, otherwise a slow earlier response overwrites a newer one.
-- `migrations/0005_brand_normalisation.sql` reassigns devices that the compat import
-  filed under a sibling brand (Oppo under Realme, Tecno under Infinix, Honor under
-  Huawei, Redmi/POCO under Xiaomi).
+  registered after it (the lists then stay on skeletons forever). `SCREENS` must match the
+  `<section class="screen">` ids exactly — a stale entry kills `show()`.
+- Search boxes need request-sequence guards (`poolSeq`/`devSeq`) and mode guards in
+  `.then` handlers, otherwise a slow earlier response overwrites a newer one.
+- Brand logos are plain `<img>` without `loading="lazy"`: lazy images inside a screen that
+  is still `display:none` never load and fall back to the letter monogram.
+- `migrations/0005_brand_normalisation.sql` still reassigns schematic devices that an older
+  compat import filed under a sibling brand (Oppo under Realme, Tecno under Infinix, Honor
+  under Huawei, Redmi/POCO under Xiaomi); the `compat_rows` library is unaffected.
+
+## Original app map (read-only reference)
+`https://story-api.hmzzhproxy29127.workers.dev` serves the app from D1 `story-db`:
+`story_compat` (same 1,255 rows, re-imported here) and `story_schem_index` (16,626 files).
+The app ranks rows client-side with a module-level cache per `brand|type`; `bulk=1`
+prefetches SCREEN, then BATTERY, then GLASS in the background.
