@@ -55,17 +55,23 @@ function deviceOf(header: (name: string) => string | undefined, body: unknown): 
 }
 
 async function signupCounts(db: D1Database, ip: string, deviceId: string, since: number) {
-  const [byIp, byDevice] = await Promise.all([
-    db
-      .prepare("SELECT COUNT(*) AS n FROM signup_attempts WHERE ip = ? AND ts > ?")
-      .bind(ip, since)
-      .first<{ n: number }>(),
-    db
-      .prepare("SELECT COUNT(*) AS n FROM signup_attempts WHERE device_id = ? AND ts > ?")
-      .bind(deviceId, since)
-      .first<{ n: number }>(),
-  ]);
-  return { byIp: byIp?.n ?? 0, byDevice: byDevice?.n ?? 0 };
+  try {
+    const [byIp, byDevice] = await Promise.all([
+      db
+        .prepare("SELECT COUNT(*) AS n FROM signup_attempts WHERE ip = ? AND ts > ?")
+        .bind(ip, since)
+        .first<{ n: number }>(),
+      db
+        .prepare("SELECT COUNT(*) AS n FROM signup_attempts WHERE device_id = ? AND ts > ?")
+        .bind(deviceId, since)
+        .first<{ n: number }>(),
+    ]);
+    return { byIp: byIp?.n ?? 0, byDevice: byDevice?.n ?? 0 };
+  } catch {
+    // The throttle is a guard, not the product: a table that a half-applied
+    // deployment never created must not turn sign-up into "server unavailable".
+    return { byIp: 0, byDevice: 0 };
+  }
 }
 
 async function supportPhone(db: D1Database): Promise<string> {
