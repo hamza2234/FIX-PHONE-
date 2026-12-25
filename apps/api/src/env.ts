@@ -14,6 +14,8 @@ export interface Env {
   ASSETS?: Fetcher;
   /** Cloudflare stamps a fresh id on every deploy; that is what the app watches. */
   CF_VERSION_METADATA?: { id: string };
+  /** Workers AI: the assistant's brain, no server of our own. */
+  AI?: { run: (model: string, input: unknown) => Promise<unknown> };
 }
 
 export interface AuthUser {

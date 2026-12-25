@@ -13,6 +13,8 @@
     "ENVIRONMENT": "production",
     "BETTER_AUTH_URL": "https://api.fixphone.example"
   },
+  "ai": { "binding": "AI" },
+
   "d1_databases": [
     {
       "binding": "DB",

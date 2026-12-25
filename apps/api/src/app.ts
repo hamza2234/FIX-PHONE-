@@ -9,6 +9,7 @@ import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { accountRoutes } from "./routes/account";
 import { announcementRoutes } from "./routes/announcement";
+import { assistantRoutes } from "./routes/assistant";
 import { appConfigRoutes } from "./routes/appconfig";
 import { catalogRoutes } from "./routes/catalog";
 import { dashboardRoutes } from "./routes/dashboard";
@@ -78,7 +79,7 @@ app.get("/v1/device/check", async (c) => {
   });
 });
 
-app.use("/v1/catalog/*", async (c, next) => {
+const libraryGate = async (c: any, next: any) => {
   const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   if (!session) return next();
   const role = (session.user as { role?: string | null }).role;
@@ -89,7 +90,9 @@ app.use("/v1/catalog/*", async (c, next) => {
     return c.json({ error: "subscription_required" }, 403);
   }
   return next();
-});
+};
+app.use("/v1/catalog/*", libraryGate);
+app.use("/v1/assistant", libraryGate);
 
 app.use("/v1/media/*", async (c, next) => {
   const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
@@ -106,6 +109,7 @@ app.route("/v1/admin", adminRoutes);
 app.route("/v1/me", accountRoutes);
 app.route("/v1/announcement", announcementRoutes);
 app.route("/v1/app", appConfigRoutes);
+app.route("/v1", assistantRoutes);
 app.route("/v1", catalogRoutes);
 app.route("/v1/media", mediaRoutes);
 app.route("/admin", dashboardRoutes);

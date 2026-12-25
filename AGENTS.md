@@ -205,3 +205,27 @@ Gotchas learned the hard way:
 `story_compat` (same 1,255 rows, re-imported here) and `story_schem_index` (16,626 files).
 The app ranks rows client-side with a module-level cache per `brand|type`; `bulk=1`
 prefetches SCREEN, then BATTERY, then GLASS in the background.
+
+## Assistant (مساعد تيكو)
+- `apps/api/src/routes/assistant.ts` is a router first: `readQuestion()` turns the Arabic or
+  English text into `{intent, bucket, tokens}`; the model is asked only when the intent is
+  unclear or the catalogue has nothing.
+- Part words are matched after stripping the Arabic article (`lookup()`), so «الشاشة» and
+  «شاشة» are the same part. Compat requests without a part answer with `choices` (part
+  chips) instead of dumping every table.
+- Compat data lives one row per variant (`Infinix Smart 7` / `(X6515)` / `HD (X6516)`), so
+  `docsFor()` returns the whole family and `compatAnswer()` merges their parts; each block
+  carries `variant` when the row is not the base name.
+- Numbers arrive as words far more often than digits («ايفون سفن»), so `MODEL_WORDS` maps
+  Arabic number words to digits and «عطل/أعطال» counts as a diagram request.
+- `wordIn()` matches tokens on word boundaries, so «6» never matches inside «X6516».
+  `deviceGroups()` returns every matching device with a distinct-title count, which lets one
+  answer show «IPHONE 7 PLUS INTEL / QCM» side by side instead of guessing.
+- Diagram answers never list every file: they return `options` — up to 14 short labels derived
+  from the folder's own file names («الشاشة أ», «الشحن والبيانات») that open the file on tap —
+  plus one `group` card for the full, searchable list. Exact device matches win; other variants
+  come back as `versions` chips that re-ask for that device.
+- A model that is missing from a library still gets an honest answer: nearest names, the count
+  of its diagrams if any, and never an invented repair checklist.
+- Latin names are always rendered inside `dir="ltr";unicode-bidi:isolate` spans; mixing them
+  into Arabic lines scrambles the bidi order.

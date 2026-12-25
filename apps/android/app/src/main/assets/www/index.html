@@ -285,13 +285,117 @@
   #canvas .center{position:absolute;inset:0;display:grid;place-items:center;z-index:2}
   #canvas .center[hidden]{display:none}
   /* Read, not crop: the page is laid out at fit size once, then moved by the transform. */
-  #viewer-stage{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform}
+  #viewer-stage{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform;
+    backface-visibility:hidden}
   #viewer-stage img,#viewer-stage canvas{display:block;max-width:none;max-height:none;
     height:auto;-webkit-user-drag:none}
   /* Marks live inside the stage, so they zoom with the board they belong to. */
   #viewer-crop{position:absolute;left:0;top:0;pointer-events:none}
-  #viewer-tint{position:absolute;left:0;top:0;pointer-events:none}
   #canvas iframe{width:100%;height:100%;border:0;background:#fff}
+  /* ---------- مساعد تيكو: زر عائم + ورقة دردشة ---------- */
+  .ai-fab{position:fixed;right:16px;bottom:20px;z-index:60;display:flex;align-items:center;gap:9px;
+    padding:9px 15px 9px 10px;border:0;border-radius:999px;cursor:pointer;color:#20130a;
+    background:linear-gradient(135deg,var(--accent2),var(--accent));
+    box-shadow:0 12px 26px -10px rgba(255,122,24,.75), 0 2px 6px rgba(15,23,42,.12);
+    font:600 13.5px/1 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+    animation:aibreathe 3.4s ease-in-out infinite;transform-origin:center}
+  .ai-fab .orb{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;
+    background:rgba(255,255,255,.28);box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)}
+  .ai-fab .orb svg{width:17px;height:17px}
+  @keyframes aibreathe{0%,100%{box-shadow:0 12px 26px -10px rgba(255,122,24,.75),0 2px 6px rgba(15,23,42,.12)}
+    50%{box-shadow:0 12px 30px -6px rgba(255,176,32,.95),0 2px 6px rgba(15,23,42,.12)}}
+  .ai-veil{position:fixed;inset:0;z-index:61;background:rgba(15,23,42,.42);backdrop-filter:blur(1.5px);
+    animation:aifade .18s ease-out}
+  @keyframes aifade{from{opacity:0}to{opacity:1}}
+  .ai-sheet{position:fixed;left:0;right:0;bottom:0;z-index:62;display:flex;flex-direction:column;
+    max-height:84vh;height:84vh;background:var(--bg);border-radius:22px 22px 0 0;
+    box-shadow:0 -18px 48px -22px rgba(15,23,42,.5);animation:aislide .22s cubic-bezier(.2,.9,.3,1);
+    padding-bottom:env(safe-area-inset-bottom)}
+  @keyframes aislide{from{transform:translateY(14%)}to{transform:translateY(0)}}
+  .ai-head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);
+    background:var(--surface);border-radius:22px 22px 0 0}
+  .ai-head .orb{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:#20130a;
+    background:linear-gradient(135deg,var(--accent2),var(--accent));box-shadow:0 6px 14px -6px rgba(255,122,24,.9)}
+  .ai-head .orb svg{width:19px;height:19px}
+  .ai-h{flex:1;min-width:0}
+  .ai-h b{display:block;font-size:14.5px}
+  .ai-h span{display:block;font-size:11.5px;color:var(--dim);margin-top:2px}
+  .ai-x{width:34px;height:34px;border-radius:11px;border:1px solid var(--surface2);background:var(--surface);
+    color:var(--text);font-size:15px;cursor:pointer}
+  .ai-log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;
+    -webkit-overflow-scrolling:touch}
+  .ai-b{max-width:86%;padding:10px 13px;border-radius:16px;font-size:13.5px;line-height:1.65;
+    background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);white-space:pre-wrap;
+    word-break:break-word;align-self:flex-start;border-start-start-radius:6px}
+  .ai-b.me{align-self:flex-end;background:linear-gradient(135deg,var(--accent2),var(--accent));color:#20130a;
+    border:0;border-start-start-radius:16px;border-start-end-radius:6px;font-weight:600}
+  .ai-cards{display:flex;flex-direction:column;gap:7px;margin-top:9px}
+  .ai-card{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:12px;
+    border:1px solid var(--line);background:var(--bg);cursor:pointer;text-align:start;color:var(--text)}
+  .ai-card:active{transform:scale(.99)}
+  .ai-card .ic{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;
+    background:rgba(255,122,24,.12);color:var(--accent);font-size:13px;flex:0 0 auto}
+  .ai-card .t{flex:1;min-width:0}
+  .ai-card .t b{display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ai-card .t span{display:block;font-size:11px;color:var(--dim);margin-top:2px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ai-card .go{color:var(--dim);font-size:15px}
+  .ai-pick{margin-top:8px;border:1px solid var(--line);border-radius:14px;background:var(--surface);
+    overflow:hidden}
+  .ai-pick-h{padding:9px 11px 0;font-size:11.5px;font-weight:700;color:var(--dim)}
+  .ai-pick-q{width:calc(100% - 16px);margin:7px 8px 0;padding:8px 10px;border-radius:10px;
+    border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:12.5px;font-family:inherit}
+  .ai-pick-q:focus{outline:none;border-color:rgba(255,122,24,.45)}
+  .ai-pick-list{display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow:auto;
+    -webkit-overflow-scrolling:touch;padding:8px}
+  .ai-file{display:flex;gap:8px;align-items:flex-start;width:100%;padding:8px 9px;border-radius:10px;
+    border:1px solid var(--line);background:var(--bg);cursor:pointer;text-align:start;color:var(--text)}
+  .ai-file:active{transform:scale(.995)}
+  .ai-file .ty{flex:0 0 auto;font-size:9.5px;font-weight:700;letter-spacing:.3px;color:var(--accent);
+    background:rgba(255,122,24,.12);border-radius:6px;padding:2px 5px;margin-top:1px}
+  .ai-file .nm{flex:1;min-width:0;font-size:12px;line-height:1.5;white-space:normal;
+    overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate;text-align:start}
+  .ai-file .go{flex:0 0 auto;color:var(--dim);font-size:13px;margin-top:1px}
+  .ai-group .ic{background:rgba(249,115,22,.14);color:#f97316;font-size:15px}
+  .ai-cmp{margin-top:9px;display:flex;flex-direction:column;gap:8px}
+  .ai-cmp-dev{font-size:12.5px;font-weight:700;padding:6px 9px;border-radius:10px;
+    background:rgba(255,122,24,.10);border:1px solid rgba(255,122,24,.22);
+    direction:ltr;unicode-bidi:isolate;text-align:start;color:var(--text)}
+  .ai-cmp-blk{border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:9px 10px}
+  .ai-cmp-t{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .ai-cmp-t .p{font-size:11px;font-weight:700;color:var(--accent);background:rgba(255,122,24,.12);
+    border-radius:7px;padding:2px 7px;flex:0 0 auto}
+  .ai-cmp-t .n{font-size:12px;font-weight:600;direction:ltr;unicode-bidi:isolate}
+  .ai-cmp-t .x{font-size:11px;color:var(--dim);direction:ltr;unicode-bidi:isolate}
+  .ai-cmp-m{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+  .ai-cmp-m span{font-size:11.5px;padding:3px 8px;border-radius:8px;background:var(--surface);
+    border:1px solid var(--line);direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+  .ai-choices{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+  .ai-choices button{font-size:12px;font-weight:600;padding:7px 12px;border-radius:999px;
+    border:1px solid rgba(255,122,24,.3);background:rgba(255,122,24,.10);color:var(--accent);cursor:pointer}
+  .ai-choices button:active{transform:scale(.97)}
+  .ai-chips{display:flex;gap:7px;overflow-x:auto;padding:0 14px 10px;scrollbar-width:none}
+  .ai-chips::-webkit-scrollbar{display:none}
+  .ai-chips button{flex:0 0 auto;padding:7px 12px;border-radius:999px;border:1px solid var(--line);
+    background:var(--surface);color:var(--dim);font-size:12px;cursor:pointer}
+  .ai-opts{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 9px}
+  .ai-opts button{flex:0 0 auto;max-width:100%;padding:8px 12px;border-radius:11px;cursor:pointer;
+    border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:12.5px;
+    line-height:1.35;text-align:right;white-space:normal;word-break:break-word}
+  .ai-opts button:hover{border-color:var(--accent);color:var(--accent)}
+  .ai-opts.ver button{color:var(--dim);border-style:dashed}
+  .ai-form{display:flex;gap:8px;padding:10px 12px 14px;border-top:1px solid var(--line);background:var(--surface)}
+  .ai-form textarea{flex:1;resize:none;max-height:96px;min-height:42px;padding:11px 13px;border-radius:14px;
+    border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:13.5px;line-height:1.4}
+  .ai-form textarea:focus{outline:none;border-color:var(--accent)}
+  .ai-form button{width:46px;height:46px;flex:0 0 auto;border:0;border-radius:14px;cursor:pointer;
+    background:linear-gradient(135deg,var(--accent2),var(--accent));color:#20130a;font-size:19px;font-weight:700}
+  .ai-form button[disabled]{opacity:.5;cursor:default}
+  .ai-dots{display:inline-flex;gap:4px;align-items:center}
+  .ai-dots i{width:6px;height:6px;border-radius:50%;background:var(--dim);animation:aipulse 1s infinite}
+  .ai-dots i:nth-child(2){animation-delay:.15s}
+  .ai-dots i:nth-child(3){animation-delay:.3s}
+  @keyframes aipulse{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
   .zoombar{position:absolute;inset-inline-end:12px;bottom:16px;display:flex;flex-direction:column;gap:8px}
   .zoombar button{width:40px;height:40px;border-radius:12px;border:1px solid var(--surface2);
     background:rgba(255,255,255,.94);color:var(--text);font-size:18px;cursor:pointer;box-shadow:var(--shadow)}
@@ -634,20 +738,44 @@
       <img id="viewer-img" alt="" decoding="async" hidden />
       <canvas id="viewer-canvas" hidden></canvas>
       <canvas id="viewer-crop" hidden></canvas>
-      <canvas id="viewer-tint" hidden></canvas>
     </div>
     <iframe id="viewer-frame" title="PDF" hidden></iframe>
     <div class="pager" id="viewer-pager" hidden>
       <button id="pg-prev">‹</button><span id="pg-info">1 / 1</span><button id="pg-next">›</button>
     </div>
     <div class="zoombar">
-      <button id="tint-toggle" title="عزل مسار اللون المحدد">◎</button>
-      <button id="tint-clear" title="إلغاء العزل">✕</button>
       <button id="zoom-in">+</button>
       <button id="zoom-out">−</button>
     </div>
   </div>
 </section>
+  <button id="ai-fab" class="ai-fab" hidden aria-label="مساعد تيكو">
+    <span class="orb"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2.6l1.9 5.1 5.1 1.9-5.1 1.9L12 16.6l-1.9-5.1L5 9.6l5.1-1.9L12 2.6z"/>
+      <path d="M18.6 15.2l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9.9-2.3z" opacity=".75"/></svg></span>
+    <span>مساعد تيكو</span>
+  </button>
+  <div id="ai-veil" class="ai-veil" hidden></div>
+  <section id="ai-sheet" class="ai-sheet" hidden aria-label="مساعد تيكو">
+    <div class="ai-head">
+      <span class="orb"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 2.6l1.9 5.1 5.1 1.9-5.1 1.9L12 16.6l-1.9-5.1L5 9.6l5.1-1.9L12 2.6z"/></svg></span>
+      <div class="ai-h"><b>مساعد تيكو</b><span>اسأل عن توافق قطعة أو مخطط جهاز</span></div>
+      <button id="ai-clear" class="ai-x" title="محادثة جديدة">⟲</button>
+      <button id="ai-close" class="ai-x" title="إغلاق">✕</button>
+    </div>
+    <div id="ai-log" class="ai-log"></div>
+    <div class="ai-chips" id="ai-chips">
+      <button data-ai="توافقات شاشة سمارت 7">توافقات شاشة سمارت 7</button>
+      <button data-ai="مخططات هونر">مخططات هونر</button>
+      <button data-ai="بطارية A32">بطارية A32</button>
+      <button data-ai="مخطط بصمة REDMI 12">مخطط بصمة REDMI 12</button>
+    </div>
+    <form id="ai-form" class="ai-form" autocomplete="off">
+      <textarea id="ai-input" rows="1" placeholder="اكتب سؤالك… مثال: مخطط بصمة REDMI 12"></textarea>
+      <button id="ai-send" type="submit" aria-label="إرسال">↑</button>
+    </form>
+  </section>
   <div class="blocked" id="update-wall" hidden>
     <div class="card">
       <div class="mark"><svg class="mk" aria-hidden="true"><use href="#mark"/></svg></div>
@@ -891,7 +1019,323 @@
     if (typeof keepAwake === "function") keepAwake(name === "viewer");
     if (name === "viewer" && typeof measure === "function") measure();
     if (push !== false) state.stack.push(name);
+    var fab = $("ai-fab");
+    if (fab) {
+      var hideFab = !state.token || name === "login" || name === "signup" || name === "viewer";
+      fab.hidden = hideFab || !!(typeof aiChat === "object" && aiChat && aiChat.open);
+    }
   }
+  /* ---------- مساعد تيكو: دردشة تجلب المخططات وتفتحها ---------- */
+  var aiChat = {open: false, busy: false, msgs: []};
+
+  function aiStore() {
+    try {
+      var slim = aiChat.msgs.slice(-12).map(function (m) {
+        return {
+          role: m.role, content: m.content, items: m.items || [],
+          group: m.group || null, compat: m.compat || null,
+          choices: m.choices || null, device: m.device || null
+        };
+      });
+      localStorage.setItem("fp.ai", JSON.stringify(slim));
+    } catch (e) {}
+  }
+  function aiLoad() {
+    try {
+      var raw = localStorage.getItem("fp.ai");
+      aiChat.msgs = raw ? (JSON.parse(raw) || []) : [];
+    } catch (e) { aiChat.msgs = []; }
+    if (!Array.isArray(aiChat.msgs)) aiChat.msgs = [];
+    aiChat.msgs.forEach(function (m, i) {
+      if (m && m.role === "assistant" && !m.id) m.id = "r" + i;
+    });
+  }
+
+  function aiCardHtml(item) {
+    var isPdf = /pdf/i.test(item.mime || "");
+    var meta = [item.device, item.section].filter(Boolean).join(" · ");
+    return '<button class="ai-card" data-ai-item="' + esc(item.id || "") +
+      '" data-ai-mime="' + esc(item.mime || "") + '" data-ai-title="' + esc(item.title || "") + '">' +
+      '<span class="ic">' + (isPdf ? "PDF" : "IMG") + '</span>' +
+      '<span class="t"><b>' + esc(item.title || "ملف") + '</b>' +
+      '<span>' + esc(meta || "من المكتبة") + '</span></span>' +
+      '<span class="go">‹</span></button>';
+  }
+
+  var aiSeq = 0;
+  function aiFileHtml(it) {
+    var ext = /pdf/i.test(it.mime || "") ? "PDF" : /image/i.test(it.mime || "") ? "IMG" : "FILE";
+    return '<button class="ai-file" data-ai-item="' + esc(it.id || "") +
+      '" data-ai-mime="' + esc(it.mime || "") + '" data-ai-title="' + esc(it.title || "") + '">' +
+      '<span class="ty">' + ext + '</span>' +
+      '<span class="nm">' + esc(it.title || "ملف") + '</span>' +
+      '<span class="go">\u2039</span></button>';
+  }
+
+  function aiPickRows(m, q) {
+    var needle = String(q || "").trim().toLowerCase();
+    var list = (m.picker || []).filter(function (it) {
+      return !needle || String(it.title || "").toLowerCase().indexOf(needle) !== -1;
+    });
+    if (!list.length) return '<div class="ai-pick-h">لا يوجد اسم مطابق.</div>';
+    return list.map(aiFileHtml).join("");
+  }
+
+  function aiOptionsHtml(m) {
+    return '<div class="ai-opts">' + m.options.map(function (o) {
+      return '<button data-ai-open="' + esc(o.id || "") + '"' +
+        ' data-ai-title="' + esc(o.title || o.label || "") + '"' +
+        ' data-ai-mime="' + esc(o.mime || "") + '">' + esc(o.label || "") + '</button>';
+    }).join("") + '</div>';
+  }
+
+  function aiGroupHtml(m) {
+    var g = m.group || {};
+    var list = (g.devices && g.devices.length) ? g.devices : [{ device: g.device, count: g.count }];
+    return list.map(function (d) {
+      var label = (d.count || 0) + " ملفاً — اضغط لعرض الأسماء";
+      var open = m.pickerOpen && m.pickerDevice === d.device;
+      return '<button class="ai-card ai-group' + (open ? " on" : "") + '" data-ai-group="' +
+        esc(m.id || "") + '" data-ai-device="' + esc(d.device || "") + '">' +
+        '<span class="ic">' + (open ? "\u2212" : "\u2630") + '</span>' +
+        '<span class="t"><b>' + esc(d.device || "المكتبة") + '</b><span>' + esc(label) +
+        '</span></span><span class="go">' + (open ? "\u2039" : "\u2039") + '</span></button>';
+    }).join("");
+  }
+
+  function aiCompatHtml(c) {
+    if (!c || !c.blocks || !c.blocks.length) return "";
+    var head = c.device
+      ? '<div class="ai-cmp-dev">' + esc(c.device) + '</div>'
+      : "";
+    var blocks = c.blocks.map(function (b) {
+      var rows = (b.groups || []).map(function (g) {
+        var title = g.title ? '<span class="n">' + esc(g.title) + '</span>' : "";
+        var extra = g.extra && g.extra !== g.title ? '<span class="x">' + esc(g.extra) + '</span>' : "";
+        var variant = b.variant ? '<span class="x">' + esc(b.variant) + '</span>' : "";
+        var models = (g.models || []).map(function (m) {
+          return '<span>' + esc(m) + '</span>';
+        }).join("");
+        return '<div class="ai-cmp-blk">' +
+          '<div class="ai-cmp-t">' + variant + '<span class="p">' + esc(b.label) + '</span>' + title + extra + '</div>' +
+          (models ? '<div class="ai-cmp-m">' + models + '</div>' : '') +
+          '</div>';
+      }).join("");
+      return rows;
+    }).join("");
+    return '<div class="ai-cmp">' + head + blocks + '</div>';
+  }
+
+  function aiRender() {
+    var log = $("ai-log");
+    if (!log) return;
+    var html;
+    if (!aiChat.msgs.length) {
+      html = '<div class="ai-b">مرحباً 👋 أنا مساعد تيكو.<br>اسألني عن قطعة أو مخطط، مثل: «توافقات شاشة سمارت 7» أو «مخططات هونر»، وأجلب لك الملفات وأفتحها.</div>';
+    } else {
+      html = aiChat.msgs.map(function (m) {
+        if (m.role === "user") return '<div class="ai-b me">' + esc(m.content) + '</div>';
+        var cards = (m.items && m.items.length)
+          ? '<div class="ai-cards">' + m.items.map(aiCardHtml).join("") + '</div>'
+          : "";
+        var more = "";
+        if (m.compat) more += aiCompatHtml(m.compat);
+        if (m.choices && m.choices.length) {
+          more += '<div class="ai-choices">' + m.choices.map(function (c) {
+            var ask = "توافقات " + (c.label || "") + " " + (m.device || "");
+            return '<button data-ai-ask="' + esc(ask) + '">' + esc(c.label || "") + '</button>';
+          }).join("") + '</div>';
+        }
+        if (m.options && m.options.length) more += aiOptionsHtml(m);
+        if (m.versions && m.versions.length) {
+          more += '<div class="ai-opts ver">' + m.versions.map(function (v) {
+            return '<button data-ai-ask="\u0645\u062e\u0637\u0637 ' + esc(v) + '">' + esc(v) + '</button>';
+          }).join("") + '</div>';
+        }
+        if (m.group) more += aiGroupHtml(m);
+        if (m.pickerLoading) more += '<span class="ai-dots"><i></i><i></i><i></i></span>';
+        if (m.pickerOpen && m.picker && m.picker.length) {
+          more += '<div class="ai-pick">' +
+            '<div class="ai-pick-h">اختر الملف (' + m.picker.length + ')</div>' +
+            '<input class="ai-pick-q" data-ai-q="' + esc(m.id || "") + '" placeholder="ابحث في الأسماء…" value="' +
+            esc(m.pickerQ || "") + '">' +
+            '<div class="ai-pick-list">' + aiPickRows(m, m.pickerQ) + '</div></div>';
+        }
+        if (m.group && m.pickerOpen && !m.pickerLoading && (!m.picker || !m.picker.length)) {
+          more += '<span class="ai-pick-empty">لا توجد ملفات لهذا الجهاز.</span>';
+        }
+        return '<div class="ai-b">' + esc(m.content) + cards +
+          (more ? '<div class="ai-cards">' + more + '</div>' : "") + '</div>';
+      }).join("");
+    }
+    if (aiChat.busy) html += '<div class="ai-b"><span class="ai-dots"><i></i><i></i><i></i></span></div>';
+    log.innerHTML = html;
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function aiOpen(on) {
+    aiChat.open = !!on;
+    $("ai-veil").hidden = !on;
+    $("ai-sheet").hidden = !on;
+    $("ai-fab").hidden = on || !state.token;
+    if (on) {
+      aiRender();
+      setTimeout(function () {
+        var input = $("ai-input");
+        if (input && !("ontouchstart" in window)) input.focus();
+      }, 140);
+    }
+  }
+
+  function aiAsk(text) {
+    text = String(text || "").trim();
+    if (!text || aiChat.busy) return;
+    if (!state.token) { show("login"); return; }
+    aiChat.msgs.push({role: "user", content: text});
+    aiChat.busy = true;
+    $("ai-send").disabled = true;
+    aiRender();
+    aiStore();
+    var payload = aiChat.msgs
+      .filter(function (m) { return m.role === "user" || m.role === "assistant"; })
+      .slice(-8)
+      .map(function (m) { return {role: m.role, content: m.content}; });
+    api("/v1/assistant", {
+      method: "POST",
+      headers: {"content-type": "application/json"},
+      body: JSON.stringify({messages: payload})
+    }).then(function (data) {
+      aiChat.msgs.push({
+        id: "a" + (++aiSeq),
+        role: "assistant",
+        content: (data && data.answer) || "لم أجد إجابة هذه المرة.",
+        items: (data && data.items) || [],
+        group: (data && data.group) || null,
+        compat: (data && data.compat) || null,
+        choices: (data && data.choices) || null,
+        options: (data && data.options) || null,
+        versions: (data && data.versions) || null,
+        device: (data && data.device) || null
+      });
+      aiChat.busy = false;
+      $("ai-send").disabled = false;
+      aiRender();
+      aiStore();
+    }).catch(function (err) {
+      aiChat.busy = false;
+      $("ai-send").disabled = false;
+      aiChat.msgs.push({
+        role: "assistant",
+        content: failText(err, "تعذّر الوصول إلى المساعد الآن. جرّب مرة أخرى.")
+      });
+      aiRender();
+    });
+  }
+
+  aiLoad();
+  $("ai-fab").addEventListener("click", function () { aiOpen(true); });
+  $("ai-close").addEventListener("click", function () { aiOpen(false); });
+  $("ai-veil").addEventListener("click", function () { aiOpen(false); });
+  $("ai-clear").addEventListener("click", function () {
+    aiChat.msgs = [];
+    aiStore();
+    aiRender();
+  });
+  $("ai-chips").addEventListener("click", function (e) {
+    var chip = e.target.closest ? e.target.closest("[data-ai]") : null;
+    if (!chip) return;
+    aiAsk(chip.getAttribute("data-ai"));
+  });
+  $("ai-log").addEventListener("input", function (e) {
+    var box = e.target.closest ? e.target.closest("[data-ai-q]") : null;
+    if (!box) return;
+    var id = box.getAttribute("data-ai-q");
+    var msg = aiChat.msgs.filter(function (m) { return m.id === id; })[0];
+    if (!msg) return;
+    msg.pickerQ = box.value;
+    var list = box.parentElement.querySelector(".ai-pick-list");
+    if (list) list.innerHTML = aiPickRows(msg, box.value);
+  });
+
+  $("ai-log").addEventListener("click", function (e) {
+    if (!e.target.closest) return;
+    var chip = e.target.closest("[data-ai-ask]");
+    if (chip) {
+      aiAsk(chip.getAttribute("data-ai-ask"));
+      return;
+    }
+    var openChip = e.target.closest("[data-ai-open]");
+    if (openChip) {
+      var openId = openChip.getAttribute("data-ai-open");
+      if (!openId) return;
+      aiOpen(false);
+      openItem(openId, openChip.getAttribute("data-ai-title"), openChip.getAttribute("data-ai-mime"));
+      return;
+    }
+    var folder = e.target.closest("[data-ai-group]");
+    if (folder) {
+      var msgId = folder.getAttribute("data-ai-group");
+      var device = folder.getAttribute("data-ai-device");
+      var msg = aiChat.msgs.filter(function (m) { return m.id === msgId; })[0];
+      if (!msg || msg.pickerLoading) return;
+      if (msg.pickerOpen && msg.pickerDevice === device) {   // same folder: fold it back
+        msg.picker = [];
+        msg.pickerQ = "";
+        msg.pickerOpen = false;
+        msg.pickerDevice = "";
+        aiRender();
+        return;
+      }
+      msg.pickerLoading = true;
+      msg.pickerOpen = true;
+      msg.pickerDevice = device;
+      msg.pickerQ = "";
+      aiRender();
+      api("/v1/library/items?limit=300&device=" + encodeURIComponent(device))
+        .then(function (data) {
+          var seen = {};
+          msg.picker = ((data && data.items) || []).filter(function (it) {
+            var key = String(it.title || "").toLowerCase();
+            if (seen[key]) return false;
+            seen[key] = 1;
+            return true;
+          });
+          msg.pickerLoading = false;
+          aiRender();
+        })
+        .catch(function () {
+          msg.pickerLoading = false;
+          msg.picker = [];
+          aiRender();
+        });
+      return;
+    }
+    var card = e.target.closest("[data-ai-item]");
+    if (!card) return;
+    var id = card.getAttribute("data-ai-item");
+    if (!id) return;
+    aiOpen(false);
+    openItem(id, card.getAttribute("data-ai-title"), card.getAttribute("data-ai-mime"));
+  });
+  $("ai-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var input = $("ai-input");
+    var text = input.value;
+    input.value = "";
+    input.style.height = "";
+    aiAsk(text);
+  });
+  $("ai-input").addEventListener("input", function () {
+    this.style.height = "auto";
+    this.style.height = Math.min(96, this.scrollHeight) + "px";
+  });
+  $("ai-input").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      $("ai-form").dispatchEvent(new Event("submit", {cancelable: true}));
+    }
+  });
+
   function back() {
     state.stack.pop();
     show(state.stack[state.stack.length - 1] || "brands", false);
@@ -2908,7 +3352,6 @@
     // Written before the page is shown: one frame at the wrong place is the
     // flicker the user sees at open.
     paintNow();
-    paintTint();
     paintCrop();
     var st = stageEl();
     if (st) st.style.visibility = "";
@@ -2975,7 +3418,6 @@
   function sharpenSoon() {
     clearTimeout(view.sharpTimer);
     view.sharpTimer = setTimeout(function () {
-      paintTint();
       paintCrop();
     }, 200);
   }
@@ -3043,114 +3485,10 @@
     view.glide = requestAnimationFrame(step);
   }
 
-  /* ---------- عزل خط لوني مرسوم أصلاً على البوردة ----------
-     المخططات تحمل مسارات ملوّنة جاهزة. نضغط على اللون فنقرأ بكسله ونُبهت كل ما ليس
-     من عائلته، فيبقى المسار وحده ظاهراً ببصره الأصلي. لا نرسم مساراً من عندنا. */
   var markItem = "";
-  var tintPick = null, tintKey = "";
-  var tintPixels = null, tintPixelsFor = "", tintData = null;
-
-  function tintSource() {
-    var canvas = $("viewer-canvas");
-    if (!canvas || !canvas.width || !canvas.height) return null;
-    if (tintPixelsFor === markItem && tintPixels) return tintPixels;
-    var ctx = canvas.getContext("2d");
-    tintPixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    tintPixelsFor = markItem;
-    tintData = null;
-    tintKey = "";
-    return tintPixels;
-  }
-
-  function tintReset() {
-    tintPick = null;
-    tintKey = "";
-    var layer = $("viewer-tint");
-    if (layer) layer.hidden = true;
-  }
-
-  /** Press a coloured line: that colour stays, the rest of the board fades. */
-  function pickTrace(clientX, clientY) {
-    var layer = $("viewer-tint");
-    if (!layer) return;
-    var box = viewBox();
-    var canvas = $("viewer-canvas");
-    var src = tintSource();
-    if (!src) return;
-    var fx = (clientX - box.left - view.tx) / view.scale;
-    var fy = (clientY - box.top - view.ty) / view.scale;
-    if (fx < 0 || fy < 0 || fx > view.baseW || fy > view.baseH) return;
-    var px = Math.min(canvas.width - 1, Math.max(0, Math.round(fx / view.baseW * canvas.width)));
-    var py = Math.min(canvas.height - 1, Math.max(0, Math.round(fy / view.baseH * canvas.height)));
-    var i = (py * canvas.width + px) * 4;
-    var r = src.data[i], g = src.data[i + 1], b = src.data[i + 2];
-    var max = Math.max(r, g, b), min = Math.min(r, g, b);
-    if (max - min < 45 || max < 70) {
-      tintPick = null;
-      tintReset();
-      return;
-    }
-    tintPick = {r: r, g: g, b: b};
-    paintTint();
-  }
-
-  function paintTint() {
-    var layer = $("viewer-tint");
-    if (!layer) return;
-    if (!tintPick || !view.baseW) {
-      layer.hidden = true;
-      return;
-    }
-    var src = tintSource();
-    if (!src) {
-      layer.hidden = true;
-      return;
-    }
-    var w = src.width, h = src.height;
-    if (layer.width !== w || layer.height !== h) {
-      layer.width = w;
-      layer.height = h;
-      tintData = null;
-      tintKey = "";
-    }
-    var key = tintPick.r + "," + tintPick.g + "," + tintPick.b;
-    if (key !== tintKey || !tintData) {
-      if (!tintData) tintData = new ImageData(w, h);
-      var from = src.data, to = tintData.data;
-      var tr = tintPick.r, tg = tintPick.g, tb = tintPick.b;
-      for (var i = 0; i < from.length; i += 4) {
-        var r = from[i], g = from[i + 1], b = from[i + 2];
-        var sat = Math.max(r, g, b) - Math.min(r, g, b);
-        var near = Math.abs(r - tr) + Math.abs(g - tg) + Math.abs(b - tb) < 115;
-        to[i] = 255;
-        to[i + 1] = 255;
-        to[i + 2] = 255;
-        to[i + 3] = sat > 45 && near ? 0 : 216;
-      }
-      tintKey = key;
-    }
-    layer.getContext("2d").putImageData(tintData, 0, 0);
-    layer.style.width = view.baseW.toFixed(2) + "px";
-    layer.style.height = view.baseH.toFixed(2) + "px";
-    layer.hidden = false;
-  }
-
-  $("tint-toggle").addEventListener("click", function () {
-    var layer = $("viewer-tint");
-    if (!layer) return;
-    if (!tintPick) {
-      var box = viewBox();
-      pickTrace(box.left + box.w / 2, box.top + box.h / 2);
-      return;
-    }
-    if (layer.hidden) paintTint();
-    else layer.hidden = true;
-  });
-  $("tint-clear").addEventListener("click", tintReset);
 
   var g = {mode: "", x: 0, y: 0, tx: 0, ty: 0, d: 1, s: 1, ax: 0, ay: 0,
            lx: 0, ly: 0, lt: 0, vx: 0, vy: 0, moved: false, tap: 0, tapX: 0, tapY: 0};
-  var tapTimer = 0;
 
   function touchGap(a, b) {
     return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
@@ -3200,7 +3538,6 @@
       view.ty = mid.y - box.top - g.ay * next;
       clampView();
       paintView();
-      cropSoon();
       return;
     }
     if (g.mode === "pan" && e.touches.length === 1) {
@@ -3218,7 +3555,6 @@
       g.lt = e.timeStamp;
       clampView();
       paintView();
-      cropSoon();
     }
   }, {passive: true});
 
@@ -3228,7 +3564,6 @@
       if (g.mode === "pan" && !g.moved) {
         var doubleTap = now - g.tap < 320 && Math.abs(g.x - g.tapX) < 40 && Math.abs(g.y - g.tapY) < 40;
         if (doubleTap) {
-          clearTimeout(tapTimer);
           g.tap = 0;
           var box = viewBox();
           animateZoom(view.scale > view.min + 0.05 ? view.min : Math.min(view.max, 2.6),
@@ -3237,10 +3572,6 @@
           g.tap = now;
           g.tapX = g.x;
           g.tapY = g.y;
-          // A tap on a coloured line isolates it; a double tap still zooms.
-          var tapX = g.x, tapY = g.y;
-          clearTimeout(tapTimer);
-          tapTimer = setTimeout(function () { pickTrace(tapX, tapY); }, 260);
         }
       } else if (g.mode === "pan" && g.moved) {
         glide(g.vx, g.vy);
@@ -3266,12 +3597,6 @@
     sharpenSoon();
   }, {passive: true});
 
-  // Desktop: the click itself picks the trace colour.
-  canvasEl.addEventListener("click", function (e) {
-    if ("ontouchstart" in window) return;
-    pickTrace(e.clientX, e.clientY);
-  });
-
   // A mouse or a trackpad on the desktop build zooms at the pointer.
   canvasEl.addEventListener("wheel", function (e) {
     if (!view.baseW) return;
@@ -3280,16 +3605,7 @@
     zoomAt(view.scale * Math.pow(1.0016, -e.deltaY), e.clientX - box.left, e.clientY - box.top);
   }, {passive: false});
 
-  var cropTimer = 0;
-  function cropSoon() {
-    // A PDF window costs a full render: wait for the fingers to stop.
-    if (view.pdf || cropTimer) return;
-    cropTimer = setTimeout(function () {
-      cropTimer = 0;
-      paintCrop();
-    }, 110);
-  }
-  var resizeTimer = 0;
+    var resizeTimer = 0;
   window.addEventListener("resize", function () {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(function () {
@@ -3510,8 +3826,8 @@
     }
     var job = ++cropJob;
     var w = Math.round(box.w * dpr), h = Math.round(box.h * dpr);
-    if (w * h > 9e6) {
-      var f = Math.sqrt(9e6 / (w * h));
+    if (w * h > 4.2e6) {
+      var f = Math.sqrt(4.2e6 / (w * h));
       w = Math.round(w * f);
       h = Math.round(h * f);
     }
@@ -3570,7 +3886,7 @@
     var y0 = Math.max(0, Math.min(view.baseH - hh, -view.ty / s - (hh - h) / 2));
     var k = Math.min(s * dpr, density);
     var bw = Math.round(ww * k), bh = Math.round(hh * k);
-    var cap = 3000;
+    var cap = 2400;
     if (bw > cap || bh > cap) {
       var f = cap / Math.max(bw, bh);
       bw = Math.max(1, Math.round(bw * f));
@@ -3645,10 +3961,6 @@
     $("viewer-pager").hidden = true;
     resetView();
     markItem = id;
-    tintReset();
-    tintPixels = null;
-    tintPixelsFor = "";
-    tintData = null;
     if (sharp && sharp.close) sharp.close();
     sharp = null;
     sharpFor = "";

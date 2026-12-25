@@ -1,0 +1,748 @@
+import { Hono } from "hono";
+import type { AppEnv, Env } from "../env";
+import { meterCatalog } from "../middleware/meter-catalog";
+import { requireAuth } from "../middleware/require-auth";
+
+/**
+ * The assistant is a router, not a search engine: every fact in the reply comes
+ * from D1, and the model is asked only when the rule-based reading cannot tell
+ * what was meant. A chat that answers "أهلاً" with a list of PDFs is worse than
+ * no chat at all.
+ */
+const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const MAX_ITEMS = 10;
+const MAX_HISTORY = 8;
+const MAX_QUESTION = 300;
+
+const BUCKETS = ["lcd", "battery", "ic", "flex", "cover"] as const;
+type Bucket = (typeof BUCKETS)[number];
+
+const BUCKET_LABEL: Record<Bucket, string> = {
+  lcd: "الشاشة",
+  battery: "البطارية",
+  ic: "الآيسيهات",
+  flex: "الفلكس والشحن",
+  cover: "الكفر",
+};
+
+/** Words that name a part, mapped to the bucket the compat docs use. */
+const PART_WORDS: Record<string, Bucket> = {
+  شاشه: "lcd", شاشة: "lcd", ديسپلاي: "lcd", ديسبلاي: "lcd", display: "lcd",
+  lcd: "lcd", تاتش: "lcd", لمس: "lcd", screen: "lcd",
+  بطاريه: "battery", بطارية: "battery", بطاريات: "battery", battery: "battery",
+  ايسي: "ic", ايسيه: "ic", ايسيهات: "ic", شريحه: "ic", شريحة: "ic", ic: "ic",
+  فلاته: "flex", فلاتة: "flex", فليكس: "flex", flex: "flex", شحن: "flex",
+  الشحن: "flex", بصمه: "flex", بصمة: "flex", شاحن: "flex", charger: "flex",
+  كفر: "cover", غطاء: "cover", cover: "cover", خلفيه: "cover", خلفية: "cover",
+};
+
+/** "الشاشة" and "شاشة" are the same part; Arabic definite article is noise. */
+function lookup<T>(table: Record<string, T>, word: string): T | undefined {
+  return table[word] ?? (word.startsWith("ال") ? table[word.slice(2)] : undefined);
+}
+
+const BRAND_WORDS: Record<string, string> = {
+  سامسونج: "samsung", سامسونغ: "samsung", شاومي: "xiaomi", ريدمي: "redmi",
+  هونر: "honor", هواوي: "huawei", اوبو: "oppo", فيفو: "vivo", ريلمي: "realme",
+  انفينكس: "infinix", تكنو: "tecno", ايتل: "itel", نوكيا: "nokia", سوني: "sony",
+  لينوفو: "lenovo", جوجل: "google", موتورولا: "motorola", ونبلس: "oneplus",
+  بوكو: "poco", ميزو: "meizu", ايفون: "iphone", ابل: "apple",
+};
+
+/** Model-name words written in Arabic script; the catalogue stores them in Latin. */
+const MODEL_WORDS: Record<string, string> = {
+  // Numbers are written in words far more often than in digits.
+  سفن: "7", سبعه: "7", سته: "6", ست: "6", خمسه: "5", اربعه: "4", ثلاثه: "3",
+  تلاته: "3", اثنين: "2", اتنين: "2", واحد: "1", ثمانيه: "8", تمانيه: "8",
+  تسعه: "9", عشره: "10", حداشر: "11", اتناشر: "12",
+  سمارت: "smart", ذكي: "smart", نوت: "note", برو: "pro", بلس: "plus",
+  بلسه: "plus", لايت: "lite", ايدج: "edge", ماكس: "max", الترا: "ultra",
+  ميني: "mini", بلاي: "play", برايم: "prime", بلاس: "plus", شاومي: "xiaomi",
+};
+
+const COMPAT_WORDS = ["توافق", "متوافق", "ينفع", "تنفع", "بديل", "بدائل", "compat", "يقبل"];
+const FILE_WORDS = [
+  "مخطط", "مخططات", "بورده", "بوردة", "بورد", "ملف", "ملفات", "schematic",
+  "board", "pdf", "صورة", "صوره", "عطل", "اعطال", "عطب", "بوردة",
+];
+const GREETING =
+  /^(اهلا|اهلين|هلا|هلا والله|مرحبا|مرحبتين|السلام عليكم|وعليكم السلام|سلام|صباح الخير|صباح النور|مساء الخير|مساء النور|هاي|hi|hello|hey|شكرا|شكرا لك|مشكور|تسلم|يعطيك العافيه|كيف حالك|كيفك|اخبارك|من انت|ما اسمك|مساعدة|help|الو|تمام|اوك|ok)$/;
+
+const STOP = new Set([
+  "من", "في", "على", "عن", "الى", "لي", "ل", "اريد", "ابحث", "اعرض", "هات",
+  "جيب", "هل", "يوجد", "عندي", "عايز", "عاوز", "ابغى", "بدي", "هاتلي",
+  "من فضلك", "لو سمحت", "the", "for", "of", "show", "me", "and", "please",
+  "want", "need", "ممكن", "ايه", "ما", "هي", "هو", "هذا", "هذه", "ده", "دي",
+  "اسماء", "اسم", "قائمه", "قائمه الملفات", "جهاز", "لجهاز", "الجهاز", "هاتف",
+  "الهاتف", "تليفون", "موبايل", "نفسه", "نفسها", "كل", "جميع", "اي", "وش",
+]);
+
+const fold = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[^\p{L}\p{N} ]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const like = (value: string) => `%${value.replace(/[%_]/g, " ")}%`;
+
+interface AssistantItem {
+  id: string;
+  title: string;
+  mime: string;
+  device?: string | null;
+  section?: string | null;
+  bytes?: number | null;
+}
+
+interface ChatMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+interface Plan {
+  intent: "greet" | "compat" | "files" | "ask";
+  bucket?: Bucket;
+  brand?: string;
+  device: string;
+  tokens: string[];
+}
+
+/** A name with a number or a known brand is a catalogue lookup, not chit-chat. */
+function looksLikeModel(plan: Plan): boolean {
+  return Boolean(plan.brand) || plan.tokens.some((token) => /\d/.test(token));
+}
+
+/** Rule-based reading of the question; the model only fills the gaps. */
+export function readQuestion(text: string): Plan {
+  const folded = fold(text);
+  // A greeting is never a search: it must not reach the catalogue at all.
+  if (GREETING.test(folded)) return { intent: "greet", device: "", tokens: [] };
+  const words = folded.split(" ").filter(Boolean);
+  const bucket = words.map((w) => lookup(PART_WORDS, w)).find(Boolean);
+  const brand = words.map((w) => lookup(BRAND_WORDS, w)).find(Boolean);
+  const wantsCompat = COMPAT_WORDS.some((w) => folded.includes(w));
+
+  const keep: string[] = [];
+  for (const word of words) {
+    if (STOP.has(word) || lookup(PART_WORDS, word)) continue;
+    if (COMPAT_WORDS.some((w) => word.includes(w))) continue;
+    if (FILE_WORDS.some((w) => word.includes(w))) continue;
+    if (word.length < 2 && !/\d/.test(word)) continue;
+    keep.push(lookup(BRAND_WORDS, word) ?? lookup(MODEL_WORDS, word) ?? word);
+  }
+  const tokens = [...new Set(keep)].slice(0, 6);
+
+  if (!tokens.length) return { intent: "ask", device: "", tokens: [], brand };
+  const wantsFiles = FILE_WORDS.some((w) => folded.includes(w));
+  return {
+    intent: wantsFiles ? "files" : wantsCompat || bucket ? "compat" : "files",
+    bucket,
+    brand,
+    device: tokens.join(" "),
+    tokens,
+  };
+}
+
+/* ------------------------------------------------------------------ compat */
+
+interface DocRow {
+  id: string;
+  brand: string;
+  model: string;
+  data: string;
+  parts: number;
+}
+
+/** "6" must be the model's own number, not a digit inside "X6516". */
+function wordIn(hay: string, token: string): boolean {
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(hay);
+}
+
+function modelHits(row: DocRow, token: string): boolean {
+  return wordIn(`${row.brand} ${row.model}`, token);
+}
+
+async function docsFor(env: Env, plan: Plan): Promise<DocRow[]> {
+  if (!plan.tokens.length) return [];
+  const sql = (joiner: " AND " | " OR ") =>
+    `SELECT id, brand, model, data,
+            (SELECT COUNT(*) FROM json_each(data, '$.lcd'))
+          + (SELECT COUNT(*) FROM json_each(data, '$.battery'))
+          + (SELECT COUNT(*) FROM json_each(data, '$.ic'))
+          + (SELECT COUNT(*) FROM json_each(data, '$.flex'))
+          + (SELECT COUNT(*) FROM json_each(data, '$.cover')) AS parts
+       FROM compat_model_docs
+      WHERE ${plan.tokens.map(() => `search_text LIKE ?`).join(joiner)}${bucketSql}
+      ORDER BY parts DESC, LENGTH(model)
+      LIMIT 60`;
+  const binds = plan.tokens.map((t) => like(t));
+  // Ask for a screen and the model without a screen bucket is the wrong answer,
+  // even when it is the better name match.
+  const bucketSql = plan.bucket
+    ? ` AND EXISTS (SELECT 1 FROM json_each(data, '$.${plan.bucket}'))`
+    : "";
+
+  let rows = ((await env.DB.prepare(sql(" AND ")).bind(...binds).all<DocRow>()).results ?? []) as DocRow[];
+  if (!rows.length) {
+    const loose = ((await env.DB.prepare(sql(" OR ")).bind(...binds).all<DocRow>()).results ?? []) as DocRow[];
+    // A single loose hit is noise; keep only docs that cover most of the name.
+    rows = loose.filter((row) => {
+      const hay = `${row.brand} ${row.model}`.toLowerCase();
+      return plan.tokens.filter((t) => hay.includes(t) || row.data.toLowerCase().includes(t)).length >=
+        Math.ceil(plan.tokens.length / 2);
+    });
+  }
+  // A partial name match is how "Smart 6" turned into "Smart 7": every token
+  // must be the model's own word before the row is allowed to answer.
+  rows = rows.filter((row) => plan.tokens.every((token) => modelHits(row, token)));
+  if (!rows.length) return [];
+  const withParts = rows.filter((row) => row.parts > 0);
+  const pool = withParts.length ? withParts : rows;
+  const exact = pool.find((row) => fold(row.model) === plan.device);
+  if (exact) return [exact, ...pool.filter((row) => row !== exact)];
+  return [...pool].sort((a, b) => a.model.length - b.model.length);
+}
+
+async function bestDoc(env: Env, plan: Plan): Promise<DocRow | null> {
+  return (await docsFor(env, plan))[0] ?? null;
+}
+
+interface CompatGroup {
+  title?: string;
+  panel?: string;
+  extra?: string;
+  compat?: { brand?: string; model?: string }[];
+}
+
+interface CompatBlock {
+  part: Bucket;
+  label: string;
+  variant?: string;
+  groups: { title: string; extra: string; models: string[] }[];
+}
+
+/** One part of a compat doc, shaped for the chat instead of for a <pre>. */
+function bucketBlock(doc: DocRow, bucket: Bucket): CompatBlock | null {
+  let data: Record<string, unknown> = {};
+  try {
+    data = JSON.parse(doc.data) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const groups = Array.isArray(data[bucket]) ? (data[bucket] as CompatGroup[]) : [];
+  if (!groups.length) return null;
+  return {
+    part: bucket,
+    label: BUCKET_LABEL[bucket],
+    groups: groups.slice(0, 5).map((group) => ({
+      title: (group.panel || group.title || "").trim(),
+      extra: (group.extra || "").trim(),
+      models: (group.compat ?? []).map((c) => (c.model || "").trim()).filter(Boolean).slice(0, 10),
+    })),
+  };
+}
+
+interface CompatAnswer {
+  answer: string;
+  device?: string;
+  compat?: { device: string; blocks: CompatBlock[] };
+  choices?: { part: Bucket; label: string }[];
+  items: AssistantItem[];
+}
+
+async function compatAnswer(env: Env, plan: Plan, docs: DocRow[]): Promise<CompatAnswer> {
+  // The model exists but has no row for the requested part: answer with what it
+  // does have instead of "not found", which reads like a broken search.
+  if (!docs.length && plan.bucket) {
+    const relaxed = await docsFor(env, { ...plan, bucket: undefined });
+    if (relaxed.length) {
+      const rest = await compatAnswer(env, { ...plan, bucket: undefined }, relaxed);
+      const model = rest.device ?? relaxed[0]!.model;
+      return {
+        ...rest,
+        answer: `لا توجد ${BUCKET_LABEL[plan.bucket]} مسجّلة لـ ${model}. ` + rest.answer,
+      };
+    }
+  }
+  if (!docs.length) {
+    const hint = await similarModels(env, plan);
+    // The compat library is parts-oriented and has no iPhone rows at all; when
+    // the model is missing here but its diagrams exist, say so.
+    const files = await deviceGroups(env, { ...plan, bucket: undefined });
+    const diagrams = files.length
+      ? ` لكن عندي ${files.reduce((sum, row) => sum + row.count, 0)} مخططاً له: اكتب «مخطط ${plan.tokens.join(" ")}».`
+      : "";
+    return {
+      answer:
+        (hint
+          ? `لم أجد توافقات مطابقة. أقرب ما في المكتبة: ${hint}.`
+          : "لم أجد هذا الموديل في مكتبة التوافقات.") + diagrams,
+      items: [] as AssistantItem[],
+    };
+  }
+
+  const first = docs[0]!;
+  const name = first.model.trim();
+  const label = name.toLowerCase().startsWith(first.brand.toLowerCase())
+    ? name
+    : `${first.brand} ${name}`.replace(/\s+/g, " ").trim();
+
+  // Only rows that are this exact model, or the same model with a part code in
+  // brackets ("Smart 7" + "Smart 7 (X6515)"); "Smart 7 HD" is another device.
+  const base = name.toLowerCase();
+  const family = docs.filter((doc) => {
+    const model = doc.model.trim().toLowerCase();
+    if (model === base) return true;
+    if (!model.startsWith(base)) return false;
+    return /^\([^)]*\)$/.test(model.slice(base.length).trim());
+  });
+  const pool = family.length ? family : [first];
+
+  // The library keeps one row per variant, so the parts of one device are
+  // spread across rows: gather them all.
+  const parts = new Map<Bucket, { doc: DocRow; block: CompatBlock }[]>();
+  for (const doc of pool.slice(0, 8)) {
+    for (const bucket of BUCKETS) {
+      const block = bucketBlock(doc, bucket);
+      if (!block) continue;
+      block.variant = doc.model.trim() === name ? "" : doc.model.trim();
+      parts.set(bucket, [...(parts.get(bucket) ?? []), { doc, block }]);
+    }
+  }
+
+  const available = [...parts.keys()];
+  const choices = available.map((part) => ({ part, label: BUCKET_LABEL[part] }));
+
+  if (!available.length) {
+    return {
+      answer: "لا توجد تفاصيل توافق مسجّلة لهذا الموديل في المكتبة.",
+      device: label,
+      items: [] as AssistantItem[],
+    };
+  }
+
+  // "توافقات Smart 7" without a part is a question, not an answer: ask which
+  // part before spending the screen on five unrelated tables.
+  if (!plan.bucket) {
+    if (available.length === 1) {
+      const only = available[0]!;
+      return {
+        answer: `توافقات ${BUCKET_LABEL[only]}:`,
+        device: label,
+        compat: { device: label, blocks: (parts.get(only) ?? []).map((p) => p.block) },
+        items: [] as AssistantItem[],
+      };
+    }
+    return {
+      answer: "أي قطعة تريد توافقها؟",
+      device: label,
+      choices,
+      items: [] as AssistantItem[],
+    };
+  }
+
+  const found = parts.get(plan.bucket);
+  if (!found) {
+    const near = await nearestWithPart(env, plan, plan.bucket);
+    return {
+      answer:
+        `لا توجد ${BUCKET_LABEL[plan.bucket]} مسجّلة لـ ${label} في المكتبة.` +
+        (near ? ` أقرب موديل فيه ${BUCKET_LABEL[plan.bucket]}: ${near}.` : "") +
+        " أو اختر قطعة أخرى:",
+      device: label,
+      choices,
+      items: [] as AssistantItem[],
+    };
+  }
+
+  // Mixed Arabic/Latin in one line scrambles under bidi, so the device name and
+  // the part names travel as data and the chat lays them out itself.
+  return {
+    answer: `توافقات ${BUCKET_LABEL[plan.bucket]}:`,
+    device: label,
+    compat: { device: label, blocks: found.map((p) => p.block) },
+    items: [] as AssistantItem[],
+  };
+}
+
+/** A model of the same family that does have the part, for a useful hint. */
+async function nearestWithPart(env: Env, plan: Plan, bucket: Bucket): Promise<string | null> {
+  const word = plan.tokens.find((token) => !/^\d+$/.test(token));
+  if (!word) return null;
+  const { results } = await env.DB.prepare(
+    `SELECT brand, model FROM compat_model_docs
+      WHERE lower(brand || ' ' || model) LIKE ?
+        AND EXISTS (SELECT 1 FROM json_each(data, '$.${bucket}'))
+      ORDER BY LENGTH(model) LIMIT 3`,
+  )
+    .bind(like(word))
+    .all<{ brand: string; model: string }>();
+  // Skip the model the user already asked about: the hint must be a neighbour.
+  const hit = (results ?? []).find((row) => !plan.tokens.every((t) => modelHits(row as DocRow, t)));
+  if (!hit) return null;
+  return hit.model.trim().toLowerCase().startsWith(hit.brand.toLowerCase())
+    ? hit.model.trim()
+    : `${hit.brand} ${hit.model}`.trim();
+}
+
+async function similarModels(env: Env, plan: Plan): Promise<string> {
+  // Numbers alone match half the catalogue ("6" is inside X6516), so the hint
+  // leans on the name words and keeps only whole-word hits.
+  const words = plan.tokens.filter((token) => !/^\d+$/.test(token));
+  if (!words.length) return "";
+  const { results } = await env.DB.prepare(
+    `SELECT brand, model FROM compat_model_docs
+      WHERE ${words.map(() => "lower(brand || ' ' || model) LIKE ?").join(" AND ")}
+      ORDER BY LENGTH(model) LIMIT 40`,
+  )
+    .bind(...words.map(like))
+    .all<{ brand: string; model: string }>();
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const row of results ?? []) {
+    if (!words.every((word) => modelHits(row as DocRow, word))) continue;
+    const name = row.model.trim();
+    const full = name.toLowerCase().startsWith(row.brand.toLowerCase())
+      ? name
+      : `${row.brand} ${name}`.trim();
+    if (seen.has(full.toLowerCase())) continue;
+    seen.add(full.toLowerCase());
+    names.push(full);
+    if (names.length === 3) break;
+  }
+  return names.join("، ");
+}
+
+/* ------------------------------------------------------------------- files */
+
+const BUCKET_FILE_WORDS: Record<Bucket, string[]> = {
+  lcd: ["lcd", "display", "screen"],
+  battery: ["battery", "batt"],
+  ic: ["ic", "power"],
+  flex: ["flex", "charging", "charger", "fingerprint"],
+  cover: ["cover", "housing"],
+};
+
+async function fileRows(env: Env, plan: Plan, withPart: boolean) {
+  const clause = plan.tokens.map(() => "lower(i.device) LIKE ?").join(" AND ");
+  const binds: string[] = plan.tokens.map((t) => like(t));
+  let partSql = "";
+  const partWords = plan.bucket ? BUCKET_FILE_WORDS[plan.bucket] : undefined;
+  if (withPart && partWords) {
+    partSql = " AND (" + partWords.map(() => "lower(i.title) LIKE ?").join(" OR ") + ")";
+    binds.push(...partWords.map((w) => like(w)));
+  }
+  const { results } = await env.DB.prepare(
+    `SELECT i.id, i.title, i.mime, i.device, i.bytes, s.title AS section
+       FROM items i JOIN sections s ON s.id = i.section_id
+      WHERE i.is_honeytoken = 0 AND ${clause}${partSql}
+      ORDER BY i.device, i.title
+      LIMIT ${MAX_ITEMS}`,
+  )
+    .bind(...binds)
+    .all<AssistantItem>();
+  // "SMART 6" must not land on "SMART 7" through a shared digit.
+  return (results ?? []).filter((item) =>
+    plan.tokens.every((token) => wordIn(String(item.device ?? ""), token)),
+  );
+}
+
+/** "IPHONE 12 — LCD A (مخطط عطل الشاشة أ)" reads as "الشاشة أ" in a chip. */
+function shortLabel(title: string, device: string): string {
+  const escaped = device.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  let tail = title.replace(new RegExp(`^${escaped}\\s*[\u2014\u2013-]*\\s*`, "i"), "").trim();
+  // Prefer the Arabic gloss; a Latin bracket is usually a tool name like SANWA.
+  const arabic = tail.match(/\(([^)]*[\u0600-\u06FF][^)]*)\)/);
+  tail = arabic ? arabic[1]!.trim() : tail.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+  return tail.replace(/^مخطط عطل\s+/, "").replace(/^مخطط\s+/, "").trim();
+}
+
+/** The file names of a folder, deduped, as the fault options the tech picks from. */
+async function folderOptions(env: Env, device: string, bucket?: Bucket) {
+  const words = bucket ? BUCKET_FILE_WORDS[bucket] : undefined;
+  const partSql = words ? " AND (" + words.map(() => "lower(title) LIKE ?").join(" OR ") + ")" : "";
+  const { results } = await env.DB.prepare(
+    `SELECT id, title, mime FROM items
+      WHERE is_honeytoken = 0 AND device = ?${partSql}
+      ORDER BY title LIMIT 120`,
+  )
+    .bind(device, ...(words ?? []).map(like))
+    .all<{ id: string; title: string; mime: string }>();
+  const seen = new Set<string>();
+  const options: { id: string; label: string; title: string; mime: string }[] = [];
+  for (const row of results ?? []) {
+    const label = shortLabel(row.title, device);
+    if (!label || seen.has(label.toLowerCase())) continue;
+    seen.add(label.toLowerCase());
+    options.push({ id: row.id, label, title: row.title, mime: row.mime });
+    if (options.length === 14) break;
+  }
+  return options;
+}
+
+/** Every device that matches, so "iPhone 7 Plus" shows INTEL and QCM both. */
+async function deviceGroups(env: Env, plan: Plan): Promise<{ device: string; count: number }[]> {
+  const clause = plan.tokens.map(() => "lower(i.device) LIKE ?").join(" AND ");
+  const binds: string[] = plan.tokens.map((token) => like(token));
+  let partSql = "";
+  const partWords = plan.bucket ? BUCKET_FILE_WORDS[plan.bucket] : undefined;
+  if (partWords) {
+    partSql = " AND (" + partWords.map(() => "lower(i.title) LIKE ?").join(" OR ") + ")";
+    binds.push(...partWords.map((word) => like(word)));
+  }
+  const { results } = await env.DB.prepare(
+    `SELECT i.device AS device, COUNT(DISTINCT i.title) AS count
+       FROM items i
+      WHERE i.is_honeytoken = 0 AND ${clause}${partSql}
+      GROUP BY i.device
+      ORDER BY count DESC, LENGTH(i.device)
+      LIMIT 8`,
+  )
+    .bind(...binds)
+    .all<{ device: string; count: number }>();
+  return (results ?? []).filter(
+    (row) => row.device && plan.tokens.every((token) => wordIn(row.device, token)),
+  );
+}
+
+async function countFiles(env: Env, plan: Plan): Promise<number> {
+  const clause = plan.tokens.map(() => "lower(device) LIKE ?").join(" AND ");
+  const { results } = await env.DB.prepare(
+    `SELECT COUNT(*) AS files FROM items WHERE is_honeytoken = 0 AND ${clause}`,
+  )
+    .bind(...plan.tokens.map((t) => like(t)))
+    .all<{ files: number }>();
+  return results?.[0]?.files ?? 0;
+}
+
+async function filesAnswer(env: Env, plan: Plan) {
+  if (!plan.tokens.length) {
+    return {
+      answer: "أي جهاز تقصد؟ اكتب الموديل كما هو على الجهاز، مثل: REDMI 12 أو A32.",
+      items: [] as AssistantItem[],
+    };
+  }
+  let groups = await deviceGroups(env, plan);
+  if (!groups.length && plan.bucket) groups = await deviceGroups(env, { ...plan, bucket: undefined });
+
+  if (!groups.length) {
+    const hint = await similarDevices(env, plan);
+    return {
+      answer: hint
+        ? `لا توجد مخططات بهذا الاسم. أسماء قريبة في المكتبة: ${hint}.`
+        : "لا توجد مخططات بهذا الاسم في المكتبة. جرّب اسم الموديل كما هو مكتوب على الجهاز.",
+      items: [] as AssistantItem[],
+    };
+  }
+
+  const what = plan.bucket ? `ملفات ${BUCKET_LABEL[plan.bucket]}` : "ملفات";
+  const total = groups.reduce((sum, row) => sum + row.count, 0);
+  // "iPhone 12" should answer about iPhone 12 itself; the Pro Max and Mini are
+  // offered as one-tap neighbours instead of a wall of version cards.
+  const exact = groups.filter(
+    (row) => row.device.split(/\s+/).length === plan.tokens.length,
+  );
+  const first = (exact[0] ?? groups[0])!;
+  const versions = groups
+    .filter((row) => row.device !== first.device)
+    .map((row) => row.device)
+    .slice(0, 4);
+  const options = await folderOptions(env, first.device, plan.bucket);
+  // The folder opens only when asked for: dumping every file of a device into
+  // the chat hands the whole library to anyone who types a model name.
+  return {
+    answer:
+      `مكتبة ${first.device}: ${first.count} ${what}. ما العطل الذي تعمل عليه؟ هذه أسماء الملفات:` +
+      (versions.length ? ` (ولنسخ أخرى: ${total - first.count} ملفاً)` : ""),
+    items: [] as AssistantItem[],
+    options,
+    versions,
+    group: {
+      device: first.device,
+      count: first.count,
+      devices: exact.length ? [first] : groups,
+      bucket: plan.bucket ?? null,
+    },
+  };
+}
+
+async function similarDevices(env: Env, plan: Plan): Promise<string> {
+  const token = plan.tokens[0];
+  if (!token) return "";
+  const { results } = await env.DB.prepare(
+    `SELECT DISTINCT device FROM items
+      WHERE device IS NOT NULL AND lower(device) LIKE ?
+      ORDER BY LENGTH(device) LIMIT 4`,
+  )
+    .bind(like(token))
+    .all<{ device: string }>();
+  return (results ?? []).map((row) => row.device).join("، ");
+}
+
+/* -------------------------------------------------------------------- chat */
+
+/** The model reads a messy question and returns a plan; anything it cannot
+ *  state cleanly is dropped rather than guessed. */
+async function modelPlan(env: Env, question: string): Promise<Plan | null> {
+  if (!env.AI) return null;
+  try {
+    const out = (await env.AI.run(MODEL, {
+      messages: [
+        {
+          role: "system",
+          content:
+            "استخرج من سؤال الفني حقولاً فقط وأعد JSON بلا شرح: " +
+            '{"device":"اسم الموديل بالإنجليزية كما في المكتبة أو فراغ",' +
+            '"part":"lcd|battery|ic|flex|cover|فراغ",' +
+            '"intent":"compat|files|greet"}. ' +
+            "compat إذا سأل عن توافق قطعة، files إذا طلب مخططاً، greet للتحية.",
+        },
+        { role: "user", content: question.slice(0, MAX_QUESTION) },
+      ],
+      max_tokens: 90,
+    })) as {
+      response?: unknown;
+      choices?: { message?: { content?: unknown } }[];
+    };
+    const raw = out.choices?.[0]?.message?.content ?? out.response;
+    const text = typeof raw === "string" ? raw : Array.isArray(raw) ? raw.map(String).join(" ") : "";
+    const match = text.match(/\{[\s\S]*\}/);
+    if (!match) return null;
+    const parsed = JSON.parse(match[0]) as { device?: string; part?: string; intent?: string };
+    const device = fold(String(parsed.device ?? "")).trim();
+    const part = String(parsed.part ?? "").toLowerCase();
+    const bucket = (BUCKETS as readonly string[]).includes(part) ? (part as Bucket) : undefined;
+    const intent = parsed.intent === "compat" ? "compat" : parsed.intent === "files" ? "files" : "ask";
+    if (!device && !bucket) return null;
+    return {
+      intent,
+      bucket,
+      device,
+      tokens: device
+        .split(" ")
+        .filter((t) => t.length > 1 || /\d/.test(t))
+        .slice(0, 6),
+    };
+  } catch {
+    return null;
+  }
+}
+
+const SYSTEM_CHAT = [
+  "أنت «مساعد تيكو»، فني صيانة هواتف خبير يتحدث العربية ببساطة.",
+  "أجب من خبرتك عن الأعطال وخطوات الفحص عندما يسأل سؤالاً عاماً، بجمل قصيرة عملية.",
+  "إن احتجت موديل الجهاز فاطلبه بسؤال واحد.",
+  "لا تخترع أسماء ملفات أو مخططات أو موديلات؛ الملفات تأتي من مكتبة التطبيق فقط.",
+  "لا تكرر تحذيرات قانونية، واذكر تحذير السلامة مرة واحدة عند التعامل مع البطارية أو الحرارة.",
+].join("\n");
+
+/** Free-form repair talk: the model's own knowledge, no catalogue needed. */
+async function chatReply(env: Env, history: ChatMessage[], question: string, context = ""): Promise<string | null> {
+  if (!env.AI) return null;
+  try {
+    const out = (await env.AI.run(MODEL, {
+      messages: [
+        { role: "system", content: SYSTEM_CHAT + (context ? `\n\nمعلومات من مكتبة التطبيق (اذكرها إن كانت مفيدة):\n${context}` : "") },
+        ...history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+      ],
+      max_tokens: 380,
+    })) as { response?: unknown; choices?: { message?: { content?: unknown } }[] };
+    const raw = out.choices?.[0]?.message?.content ?? out.response;
+    const text = typeof raw === "string" ? raw : Array.isArray(raw) ? raw.map(String).join(" ") : "";
+    return text.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export const assistantRoutes = new Hono<AppEnv>();
+
+assistantRoutes.use("*", requireAuth, meterCatalog);
+
+assistantRoutes.post("/assistant", async (c) => {
+  let body: { messages?: { role?: string; content?: string }[] };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "invalid_json" }, 400);
+  }
+
+  const history = (body.messages ?? [])
+    .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+    .slice(-MAX_HISTORY)
+    .map((m) => ({ role: m.role as "user" | "assistant", content: String(m.content).slice(0, 600) }));
+
+  const last = [...history].reverse().find((m) => m.role === "user");
+  if (!last || !last.content.trim()) return c.json({ error: "empty_question" }, 400);
+  if (last.content.length > MAX_QUESTION) return c.json({ error: "question_too_long" }, 400);
+
+  const question = last.content.trim();
+  let plan = readQuestion(question);
+
+  // "والبطارية؟" — the device lives in the previous turn, not this one.
+  if (!plan.tokens.length) {
+    const previous = [...history]
+      .reverse()
+      .filter((m) => m.role === "user" && m.content !== question)
+      .map((m) => readQuestion(m.content))
+      .find((p) => p.tokens.length);
+    if (previous) {
+      plan = {
+        ...plan,
+        intent: plan.intent === "greet" ? "compat" : plan.intent,
+        device: previous.device,
+        tokens: previous.tokens,
+      };
+    }
+  }
+
+  if (plan.intent === "ask") {
+    const modelled = await modelPlan(c.env, question);
+    if (modelled) plan = { ...modelled, brand: plan.brand };
+  }
+
+  if (plan.intent === "greet") {
+    return c.json({
+      answer:
+        "أهلاً بك 👋 أنا مساعد تيكو.\nاسألني عن توافق قطعة: «توافقات شاشة Infinix Smart 7»\nأو عن مخطط: «مخططات REDMI 12».",
+      items: [],
+      source: "chat",
+    });
+  }
+
+  if (!plan.tokens.length && !plan.bucket) {
+    const talked = await chatReply(c.env, history, question);
+    return c.json({
+      answer:
+        talked ??
+        "أحتاج اسم الجهاز لأبحث: مثلاً «توافقات بطارية A32» أو «مخططات Honor X8». ما الجهاز الذي تعمل عليه؟",
+      items: [],
+      source: "chat",
+    });
+  }
+
+  if (plan.intent === "compat") {
+    const docs = await docsFor(c.env, plan);
+    const doc = docs[0] ?? null;
+    const result = await compatAnswer(c.env, plan, docs);
+    if (doc) return c.json({ ...result, source: "compat" });
+    // A real model name that the library does not hold gets the honest "not
+    // found" plus neighbours; only a vague question goes to the model.
+    if (looksLikeModel(plan)) return c.json({ ...result, source: "compat" });
+    const talked = await chatReply(c.env, history, question);
+    return c.json({ answer: talked ?? result.answer, items: [], source: talked ? "chat" : "compat" });
+  }
+
+  const result = await filesAnswer(c.env, plan);
+  const group = (result as { group?: unknown }).group;
+  if (result.items.length || group) return c.json({ ...result, source: "files" });
+  if (looksLikeModel(plan)) return c.json({ ...result, source: "files" });
+  const talked = await chatReply(c.env, history, question, result.answer);
+  return c.json({ answer: talked ?? result.answer, items: [], source: talked ? "chat" : "files" });
+});
