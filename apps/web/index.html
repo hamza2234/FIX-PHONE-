@@ -370,6 +370,8 @@
   .ai-cmp-m{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
   .ai-cmp-m span{font-size:11.5px;padding:3px 8px;border-radius:8px;background:var(--surface);
     border:1px solid var(--line);direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+  .ai-cmp-m span.hit{background:rgba(255,122,24,.12);border-color:rgba(255,122,24,.34);
+    color:#8F4400;font-weight:700}
   .ai-choices{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
   .ai-choices button{font-size:12px;font-weight:600;padding:7px 12px;border-radius:999px;
     border:1px solid rgba(255,122,24,.3);background:rgba(255,122,24,.10);color:var(--accent);cursor:pointer}
@@ -1064,7 +1066,7 @@
       var slim = aiChat.msgs.slice(-12).map(function (m) {
         return {
           role: m.role, content: m.content, items: m.items || [],
-          group: m.group || null, compat: m.compat || null,
+          group: m.group || null, compat: m.compat || null, compatRows: m.compatRows || null,
           choices: m.choices || null, device: m.device || null
         };
       });
@@ -1195,6 +1197,28 @@
     }).join("");
   }
 
+  /** Part rows straight from parts/compatibilities, same source as the compat screen. */
+  function aiCompatRowsHtml(rows) {
+    if (!rows || !rows.length) return "";
+    var html = rows.map(function (r) {
+      var chips = (r.models || []).map(function (m) {
+        var name = typeof m === "string" ? m : (m.model || "");
+        var hit = typeof m === "string" ? false : !!m.hit;
+        return '<span' + (hit ? ' class="hit"' : '') + '>' + esc(name) + '</span>';
+      }).join("");
+      var score = Number(r.score || 0);
+      return '<div class="ai-cmp-blk">' +
+        '<div class="ai-cmp-t"><span class="p">' + esc(r.label || r.category || "") + '</span>' +
+        (r.name ? '<span class="n">' + esc(r.name) + '</span>' : '') +
+        '<span class="x">' + (r.modelCount || 0) + ' موديل</span></div>' +
+        (score ? '<div class="score"><span class="sbar"><i style="width:' + Math.min(100, score) +
+          '%"></i></span>تطابق ' + score + '٪' + (r.hit ? ' · ' + esc(r.hit) : "") + '</div>' : "") +
+        (chips ? '<div class="ai-cmp-m">' + chips + '</div>' : '') +
+        '</div>';
+    }).join("");
+    return '<div class="ai-cmp">' + html + '</div>';
+  }
+
   function aiCompatHtml(c) {
     if (!c || !c.blocks || !c.blocks.length) return "";
     var head = c.device
@@ -1232,6 +1256,7 @@
           : "";
         var more = "";
         if (m.compat) more += aiCompatHtml(m.compat);
+        if (m.compatRows) more += aiCompatRowsHtml(m.compatRows);
         if (m.choices && m.choices.length) {
           more += '<div class="ai-choices">' + m.choices.map(function (c) {
             var ask = "توافقات " + (c.label || "") + " " + (m.device || "");
@@ -1300,6 +1325,7 @@
         items: (data && data.items) || [],
         group: (data && data.group) || null,
         compat: (data && data.compat) || null,
+        compatRows: (data && data.compatRows) || null,
         choices: (data && data.choices) || null,
         options: (data && data.options) || null,
         versions: (data && data.versions) || null,

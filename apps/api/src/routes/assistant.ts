@@ -229,6 +229,135 @@ async function docsFor(env: Env, plan: Plan): Promise<DocRow[]> {
   return [...pool].sort((a, b) => a.model.length - b.model.length);
 }
 
+const CATEGORY_OF: Record<Bucket, string> = {
+  lcd: "LCD",
+  battery: "BATTERY",
+  ic: "IC",
+  flex: "FLEX",
+  cover: "COVER",
+};
+const LABEL_OF: Record<string, string> = {
+  LCD: BUCKET_LABEL.lcd,
+  BATTERY: BUCKET_LABEL.battery,
+  IC: BUCKET_LABEL.ic,
+  FLEX: BUCKET_LABEL.flex,
+  COVER: BUCKET_LABEL.cover,
+};
+
+interface CompatRowOut {
+  category: string;
+  label: string;
+  name: string;
+  sku: string | null;
+  models: { model: string; hit: boolean }[];
+  modelCount: number;
+  score: number;
+  hit: string;
+}
+
+/** 100 for the model itself, then by how many of the typed words it carries. */
+function rowScore(model: string, plan: Plan): number {
+  const hay = fold(model);
+  const device = fold(plan.device);
+  if (!device) return 0;
+  if (hay === device || hay.endsWith(" " + device)) return 100;
+  const hits = plan.tokens.filter((token) => hay.includes(token)).length;
+  return Math.max(40, Math.round((hits / Math.max(1, plan.tokens.length)) * 96));
+}
+
+/**
+ * The compat screen and the chat must answer from one table. The screen reads
+ * parts/compatibilities (device_models), so the chat does the same: every part
+ * of the closest models, with the models that fit it, ranked by the typed name.
+ */
+async function compatRows(env: Env, plan: Plan): Promise<CompatRowOut[]> {
+  if (!plan.tokens.length) return [];
+  const likes = plan.tokens.map((token) => like(token));
+  const modelRows = await env.DB.prepare(
+    `SELECT id, brand, model FROM device_models
+      WHERE ${plan.tokens.map(() => "lower(model) LIKE ?").join(" AND ")}
+      ORDER BY LENGTH(model)
+      LIMIT 12`,
+  )
+    .bind(...likes)
+    .all<{ id: string; brand: string; model: string }>();
+  const models = modelRows.results ?? [];
+  if (!models.length) return [];
+
+  const category = plan.bucket ? CATEGORY_OF[plan.bucket] : "";
+  const ids = models.map((row) => row.id);
+  const { results: parts } = await env.DB.prepare(
+    `SELECT p.id, p.category, p.name, p.sku, c.model_id
+       FROM compatibilities c JOIN parts p ON p.id = c.part_id
+      WHERE c.model_id IN (${ids.map(() => "?").join(",")})
+        AND (? = '' OR upper(p.category) = ?)
+      ORDER BY p.category, p.name
+      LIMIT 40`,
+  )
+    .bind(...ids, category, category)
+    .all<{ id: string; category: string; name: string; sku: string | null; model_id: string }>();
+  if (!parts?.length) return [];
+
+  const partIds = [...new Set(parts.map((row) => row.id))];
+  const { results: fits } = await env.DB.prepare(
+    `SELECT c.part_id, m.model FROM compatibilities c
+       JOIN device_models m ON m.id = c.model_id
+      WHERE c.part_id IN (${partIds.map(() => "?").join(",")})
+      ORDER BY m.model`,
+  )
+    .bind(...partIds)
+    .all<{ part_id: string; model: string }>();
+
+  const byPart = new Map<string, string[]>();
+  for (const fit of fits ?? []) {
+    const list = byPart.get(fit.part_id) ?? [];
+    list.push(fit.model);
+    byPart.set(fit.part_id, list);
+  }
+
+  // One part can belong to several names we matched ("Smart 7" and its HD
+  // variant): the row is labelled with the closest of them, not with whichever
+  // row the query happened to return first.
+  const owners = new Map<string, string[]>();
+  for (const part of parts) {
+    const list = owners.get(part.id) ?? [];
+    list.push(models.find((row) => row.id === part.model_id)?.model ?? "");
+    owners.set(part.id, list);
+  }
+
+  const rows = new Map<string, CompatRowOut>();
+  for (const part of parts) {
+    if (rows.has(part.id)) continue;
+    const device = (owners.get(part.id) ?? [])
+      .filter(Boolean)
+      .sort((a, b) => rowScore(b, plan) - rowScore(a, plan))[0] ?? "";
+    const all = byPart.get(part.id) ?? [];
+    // The searched model goes first so the row reads "this is the one you asked about".
+    const ordered = all
+      .map((model) => ({ model, hit: fold(model) === fold(device) }))
+      .sort((a, b) => Number(b.hit) - Number(a.hit));
+    rows.set(part.id, {
+      category: part.category,
+      label: LABEL_OF[part.category] ?? part.category,
+      name: part.name,
+      sku: part.sku,
+      models: ordered.slice(0, 12),
+      modelCount: all.length,
+      score: rowScore(device, plan),
+      hit: device,
+    });
+  }
+
+  return [...rows.values()].sort((a, b) => b.score - a.score || b.modelCount - a.modelCount).slice(0, 6);
+}
+
+function compatHead(rows: CompatRowOut[], device: string, prefix: string): string {
+  const label = rows[0]!.label;
+  const near = rows[0]!.score >= 100 ? "" : " القريبة من";
+  const count = rows.length === 1 ? "صف واحد" : rows.length === 2 ? "صفّان" : `${rows.length} صفوف`;
+  return `${prefix}توافقات ${label}${near} «${device}»: ${count} من المكتبة.`;
+}
+
 async function bestDoc(env: Env, plan: Plan): Promise<DocRow | null> {
   return (await docsFor(env, plan))[0] ?? null;
 }
@@ -1049,6 +1178,27 @@ assistantRoutes.post("/assistant", async (c) => {
   }
 
   if (plan.intent === "compat") {
+    const rows = await compatRows(c.env, plan);
+    if (rows.length) {
+      return c.json({
+        answer: compatHead(rows, plan.device, ""),
+        items: [],
+        compatRows: rows,
+        source: "compat",
+      });
+    }
+    if (plan.bucket) {
+      // The part is missing for this model, but the rest of its rows are real.
+      const rest = await compatRows(c.env, { ...plan, bucket: undefined });
+      if (rest.length) {
+        return c.json({
+          answer: compatHead(rest, plan.device, `لا توجد ${BUCKET_LABEL[plan.bucket]} مسجّلة. `),
+          items: [],
+          compatRows: rest,
+          source: "compat",
+        });
+      }
+    }
     const docs = await docsFor(c.env, plan);
     const doc = docs[0] ?? null;
     const result = await compatAnswer(c.env, plan, docs);
