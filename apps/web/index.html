@@ -630,14 +630,19 @@
   window.addEventListener("offline", syncNet);
   syncNet();
 
-  var pullFrom = null, pulled = false;
+  var pullFrom = null, pulled = false, pullX = 0;
   document.addEventListener("touchstart", function (e) {
     pulled = false;
-    pullFrom = (window.scrollY <= 0 && e.touches.length === 1) ? e.touches[0].clientY : null;
+    // A drag inside a sideways strip is browsing, never a refresh request.
+    var strip = e.target.closest && e.target.closest(".bstrip, .btrack, .chips, .hscroll");
+    pullFrom = (window.scrollY <= 0 && e.touches.length === 1 && !strip) ? e.touches[0].clientY : null;
+    pullX = e.touches.length === 1 ? e.touches[0].clientX : 0;
   }, { passive: true });
   document.addEventListener("touchmove", function (e) {
     if (pullFrom === null || pulled) return;
-    if (e.touches[0].clientY - pullFrom > 90) { pulled = true; location.reload(); }
+    var dy = e.touches[0].clientY - pullFrom;
+    var dx = Math.abs(e.touches[0].clientX - pullX);
+    if (dy > 90 && dx < 40) { pulled = true; location.reload(); }
   }, { passive: true });
   document.addEventListener("touchend", function () { pullFrom = null; }, { passive: true });
 
@@ -1553,6 +1558,8 @@
       '<div class="top"><span class="tag" style="color:' + meta.color + ';background:' +
       rgba(meta.color, .1) + ';border-color:' + rgba(meta.color, .28) + '">' +
       meta.icon + " " + esc(meta.label) + '</span>' +
+      (row.brand ? '<span class="tag" style="color:#475569;background:#F1F5F9;border-color:#E2E8F0">' +
+        esc(brandNameOf(row.brand)) + '</span>' : "") +
       (row.sub ? '<span class="sub-inline">' + mark(row.sub, query) + '</span>' : "") +
       '<span class="dim" style="font-size:11px;font-weight:700;margin-inline-start:auto">' +
       (row.models || []).length + ' موديل</span>' +
