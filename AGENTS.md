@@ -12,6 +12,7 @@
 - Device slots are per-plan (`plans.max_devices`); staff get 10 so the owner can stay signed in on the dashboard and a phone at once. Failing that check returns `403 device_already_bound`.
 - One account per handset. `device_bindings` holds `device_id` plus `fp_hash`/`ip_hash`; browser clients send `x-device-fp` (a hash of the handset profile, not the id) because a browser can mint a fresh id at will. `bindDevice` refuses a phone whose fingerprint already owns another account (`409 device_claimed`), and `/v1/device/check` reports the claim with a masked label so the login screen can explain the block before a password is typed.
 - Sign-ups are throttled in `signup_attempts`: 3 per hour per IP and 3 per hour per device (`migrations/0017`/`0018`).
+- The account key is the phone as text: `<digits>@phone.local`. Sign-up asks for a country (`apps/web/index.html` ships 247 of them with dialling codes) and stores it in `user.country` (`migrations/0020`). A number from any country is stored as `<dial><national>`, but Iraq keeps the digits exactly as typed, because every account made before the country list existed is keyed that way.
 - Catalog reads go through `meterCatalog` (`src/middleware/meter-catalog.ts` + `request_buckets`, `migrations/0019`): 300 requests/hour and 1,500/day per account, and at most 4 compat snapshots per day. Staff are exempt. Over-budget calls answer `429 too_much_traffic` with `retry_after`.
 
 ## Production stack (live)
