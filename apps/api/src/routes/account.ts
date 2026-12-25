@@ -63,7 +63,7 @@ accountRoutes.get("/status", async (c) => {
   // Null means "no end date", which is a lifetime plan, not a missing account.
   // An account with no subscription has zero days, so the app never shows it as
   // unlimited just because the row is absent.
-  const unlimited = !!subscription && live && periodEnd === null;
+  const unlimited = user.role === "owner" || (!!subscription && live && periodEnd === null);
   const daysLeft = unlimited ? null : periodEnd ? Math.max(0, Math.ceil((periodEnd - now) / DAY)) : 0;
 
   // An account without a subscription still sits on the free plan, so the sheet

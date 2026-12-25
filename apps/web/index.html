@@ -839,7 +839,7 @@
     var sec = document.createElement("section");
     sec.id = "s-signup";
     sec.className = "screen";
-    sec.hidden = true;
+    sec.hidden = false;
     sec.innerHTML = '<div class="card"><h2>إنشاء حساب</h2>' +
       '<input class="field" id="in-phone2" type="tel" inputmode="numeric" placeholder="رقم الهاتف" maxlength="15" />' +
       '<input class="field" id="in-pass2" type="password" placeholder="كلمة السر" />' +
@@ -847,6 +847,7 @@
       '<button class="btn ghost" id="btn-back-login">رجوع لتسجيل الدخول</button>' +
       '<div class="hint" id="signup-status"></div></div>';
     document.body.appendChild(sec);
+    SCREENS.push("signup");
     $("btn-back-login").onclick = function () { show("login", false); };
     $("btn-signup2").onclick = function () { signUp(); };
   }
