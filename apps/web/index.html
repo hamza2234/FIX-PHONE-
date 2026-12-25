@@ -619,6 +619,27 @@
     show(state.stack[state.stack.length - 1] || "brands", false);
   }
   setTimeout(function () { document.body.classList.remove("booting"); }, 3500);
+  // Connection state shows itself, and a pull from the very top reloads the app
+  // before the WebView's own scroll bounce can confuse the user.
+  function syncNet() {
+    var bar = $("offline-bar");
+    if (bar) bar.hidden = navigator.onLine;
+  }
+  window.addEventListener("online", syncNet);
+  window.addEventListener("offline", syncNet);
+  syncNet();
+
+  var pullFrom = null, pulled = false;
+  document.addEventListener("touchstart", function (e) {
+    pulled = false;
+    pullFrom = (window.scrollY <= 0 && e.touches.length === 1) ? e.touches[0].clientY : null;
+  }, { passive: true });
+  document.addEventListener("touchmove", function (e) {
+    if (pullFrom === null || pulled) return;
+    if (e.touches[0].clientY - pullFrom > 90) { pulled = true; location.reload(); }
+  }, { passive: true });
+  document.addEventListener("touchend", function () { pullFrom = null; }, { passive: true });
+
   document.addEventListener("click", function (e) {
     if (e.target.closest("[data-back]")) back();
   });
@@ -1081,7 +1102,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26y", APP_VERSION = "2.1.1";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26z", APP_VERSION = "2.1.1";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
