@@ -1,8 +1,13 @@
 package com.fixphone.app;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -85,10 +90,7 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 // Offline or the Worker is down: keep the app usable with the copy
                 // shipped inside the APK, which still talks to the same server.
-                if (request.isForMainFrame() && !showingFallback) {
-                    showingFallback = true;
-                    view.loadUrl("https://" + FALLBACK_HOST + "/index.html");
-                }
+                if (request.isForMainFrame() && !showingFallback) openFallback();
             }
         });
 
@@ -114,13 +116,42 @@ public class MainActivity extends Activity {
 
         setContentView(webView, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        openLive();
+        if (online()) openLive(); else openFallback();
     }
 
     /** A fresh query on every cold start, so an update is never hidden by the cache. */
     private void openLive() {
         showingFallback = false;
         webView.loadUrl(LIVE + "?u=" + System.currentTimeMillis());
+    }
+
+    /**
+     * With no network the shell still has to feel like an installed app, so it opens
+     * the bundled copy straight away instead of showing the browser's error page and
+     * waiting for a failure. Search and schematics then explain that they need a
+     * connection.
+     */
+    private void openFallback() {
+        showingFallback = true;
+        webView.loadUrl("https://" + FALLBACK_HOST + "/index.html");
+    }
+
+    private boolean online() {
+        ConnectivityManager manager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (manager == null) return true;
+        if (Build.VERSION.SDK_INT >= 23) {
+            NetworkCapabilities caps = manager.getNetworkCapabilities(manager.getActiveNetwork());
+            return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        }
+        NetworkInfo info = manager.getActiveNetworkInfo();
+        return info != null && info.isConnected();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Back online: swap the offline copy for the live site without a restart.
+        if (webView != null && showingFallback && online()) openLive();
     }
 
     @Override

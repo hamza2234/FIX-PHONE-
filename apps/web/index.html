@@ -160,9 +160,13 @@
     background:linear-gradient(90deg,var(--surface),var(--surface2),var(--surface));background-size:200% 100%;
     animation:sh 1.2s infinite}
   @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
-</style>
+#offline-bar{position:fixed;left:0;right:0;top:0;z-index:60;background:#7a2f1f;color:#fff;
+    font-size:13px;padding:7px 14px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+    #offline-bar[hidden]{display:none}
+  </style>
 </head>
 <body>
+  <div id="offline-bar" hidden>لا يوجد اتصال بالإنترنت — التطبيق يعمل، لكن البحث وعرض المخططات يحتاجان اتصالاً.</div>
 <section class="screen active" id="s-login">
   <div class="login">
     <div class="mark">FX</div>
@@ -377,6 +381,21 @@
     if (e.target.closest("[data-back]")) back();
   });
 
+  var OFFLINE_MSG = "تحقّق من اتصال الإنترنت ثم أعد المحاولة";
+
+  /** Both the live page and the copy inside the APK run this, so the offline
+   *  state has to be visible to the user instead of a spinner or a broken tab. */
+  function syncOffline() {
+    var bar = $("offline-bar");
+    if (!bar) return;
+    bar.hidden = navigator.onLine !== false;
+  }
+  function failText(e, fallback) {
+    return e && e.offline ? OFFLINE_MSG : fallback;
+  }
+  window.addEventListener("online", syncOffline);
+  window.addEventListener("offline", syncOffline);
+
   function api(path, options) {
     options = options || {};
     // API answers are per-session; a browser cache replay would show stale counts.
@@ -386,7 +405,11 @@
       state.token ? {authorization: "Bearer " + state.token} : {},
       options.headers || {}
     );
-    return fetch(path, options).then(function (res) {
+    return fetch(path, options).catch(function () {
+      var offline = new Error(OFFLINE_MSG);
+      offline.offline = true;
+      throw offline;
+    }).then(function (res) {
       return res.text().then(function (text) {
         var data = {};
         try { data = text ? JSON.parse(text) : {}; } catch (err) { data = {raw: text}; }
@@ -480,7 +503,7 @@
       })
       .catch(function (e) {
         if (e.status === 401) return show("login", false);
-        grid.innerHTML = '<div class="center">تعذر تحميل الشركات</div>';
+        grid.innerHTML = '<div class="center">' + failText(e, "تعذر تحميل الشركات") + '</div>';
       });
   }
   function renderSections(query) {
@@ -538,8 +561,8 @@
           node.addEventListener("click", function () { openFiles(node.dataset.device); });
         });
       })
-      .catch(function () {
-        if (seq === cdSeq) list.innerHTML = '<div class="center">تعذر تحميل الأجهزة</div>';
+      .catch(function (e) {
+        if (seq === cdSeq) list.innerHTML = '<div class="center">' + failText(e, "تعذر تحميل الأجهزة") + '</div>';
       });
   }
   var devTimer = null;
@@ -576,11 +599,11 @@
       })
       .catch(function (e) {
         $("file-list").innerHTML = '<div class="center">' +
-          (e.status === 403 ? "لا تملك صلاحية هذا القسم" : "تعذر تحميل الملفات") + '</div>';
+          (e.status === 403 ? "لا تملك صلاحية هذا القسم" : failText(e, "تعذر تحميل الملفات")) + '</div>';
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25s";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25t";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -720,7 +743,7 @@
       })
       .catch(function (e) {
         if (e.status === 401) return show("login", false);
-        grid.innerHTML = '<div class="center">تعذر تحميل الشركات</div>';
+        grid.innerHTML = '<div class="center">' + failText(e, "تعذر تحميل الشركات") + '</div>';
       });
   }
 
@@ -812,9 +835,9 @@
           rows.map(function (row) { return compatSearchCard(row, q); }).join("");
         bindCompatChips(grid, q);
       })
-      .catch(function () {
+      .catch(function (e) {
         if (seq !== globalSeq) return;
-        grid.innerHTML = '<div class="center">تعذر البحث</div>';
+        grid.innerHTML = '<div class="center">' + failText(e, "تعذر البحث") + '</div>';
       });
   }
 
@@ -1038,7 +1061,7 @@
       })
       .catch(function (e) {
         $("cm-list").innerHTML = '<div class="center">' +
-          (e.status === 401 ? "انتهت الجلسة" : "تعذر تحميل قطع الجهاز") + '</div>';
+          (e.status === 401 ? "انتهت الجلسة" : failText(e, "تعذر تحميل قطع الجهاز")) + '</div>';
       });
   }
 
@@ -1111,9 +1134,9 @@
         state.browseShown = MAX_ROWS;
         renderCompatSearchRows(q);
       })
-      .catch(function () {
+      .catch(function (e) {
         if (seq !== searchSeq) return;
-        $("cd-list").innerHTML = '<div class="center">تعذر البحث</div>';
+        $("cd-list").innerHTML = '<div class="center">' + failText(e, "تعذر البحث") + '</div>';
       });
   }
 
@@ -1290,6 +1313,8 @@
   });
 
   $("device-hint").textContent = "الجهاز: " + state.deviceId;
+  syncOffline();
+
   if (state.token) {
     state.stack = ["home"];
     show("home", false);
