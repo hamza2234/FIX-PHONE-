@@ -66,20 +66,27 @@ adminRoutes.post("/users/:id/revoke-sessions", async (c) => {
 
 adminRoutes.post("/users/:id/ban", async (c) => {
   const userId = c.req.param("id");
-  await getAuth(c.env).api.banUser({
-    body: { userId },
-    headers: c.req.raw.headers,
-  });
+  const body = (await c.req.json().catch(() => ({}))) as { reason?: string };
+  // Written straight to D1: the library refuses banned accounts on every request,
+  // and their sessions go immediately so a live token cannot outlive the ban.
+  await c.env.DB.prepare(
+    'UPDATE "user" SET banned = 1, "banReason" = ?, "banExpires" = NULL, "updatedAt" = ? WHERE id = ?',
+  )
+    .bind((body.reason ?? "owner decision").slice(0, 200), new Date().toISOString(), userId)
+    .run();
+  await c.env.DB.prepare('DELETE FROM "session" WHERE "userId" = ?').bind(userId).run();
+  await releaseDevice(c.env.DB, userId);
   await audit(c.env.DB, c.get("user").id, "ban_user", userId);
   return c.json({ ok: true });
 });
 
 adminRoutes.post("/users/:id/unban", async (c) => {
   const userId = c.req.param("id");
-  await getAuth(c.env).api.unbanUser({
-    body: { userId },
-    headers: c.req.raw.headers,
-  });
+  await c.env.DB.prepare(
+    'UPDATE "user" SET banned = 0, "banReason" = NULL, "banExpires" = NULL, "updatedAt" = ? WHERE id = ?',
+  )
+    .bind(new Date().toISOString(), userId)
+    .run();
   await audit(c.env.DB, c.get("user").id, "unban_user", userId);
   return c.json({ ok: true });
 });
