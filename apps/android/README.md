@@ -7,8 +7,8 @@
 
 | البند | القيمة |
 |---|---|
-| اسم الحزمة | `com.fixphone.fixphone.client` |
-| الإصدار | 2.1.0 (versionCode 5) |
+| اسم الحزمة | `com.fixphone.app` |
+| الإصدار | 2.2.0 (versionCode 7) |
 | minSdk / targetSdk | 24 / 34 |
 | الوجهة | الموقع الحقيقي على `fixphone-gate` (احتياطي: `app.fixphone.local` من الأصول) |
 
@@ -35,3 +35,16 @@ gradle :app:assembleRelease
 ```
 
 الأصول تُقرأ مباشرة من `apps/web` (`assets.srcDirs`)، فلا نسخة مكرّرة من الواجهة.
+
+الأيقونة مولّدة لا مرسومة يدويًا: `python3 apps/web/scripts/make-icon.py` يكتب الأيقونة التكيّفية وكثافات الـmipmap وأيقونة الويب، وتغيير الشكل يتم من ثوابت الهندسة في ذلك الملف.
+
+## التوقيع
+
+`.github/workflows/android.yml` ينشر APK موقّعًا على وسم `android-v*`. إن وُجد السر `ANDROID_KEYSTORE_B64` (مع `ANDROID_KEY_ALIAS`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_PASSWORD`) يُستخدم فتصبح الترقيات فوق بعضها ممكنة. بدونه يولّد كل بناء مفتاحًا جديدًا، فيرفض أندرويد الترقية ويحتاج المستخدم إلى حذف الإصدار القديم أولًا.
+
+```bash
+openssl genrsa -out key.pem 2048
+openssl req -new -x509 -key key.pem -out cert.pem -days 10000 -subj "/CN=Tekko/O=Tekko/C=SA"
+openssl pkcs12 -export -name fixphone -inkey key.pem -in cert.pem -out keystore.p12
+base64 -w0 keystore.p12    # ← هذا ما يوضع في ANDROID_KEYSTORE_B64
+```
