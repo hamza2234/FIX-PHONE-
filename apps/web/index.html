@@ -21,11 +21,11 @@
   body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
     display:flex;flex-direction:column;overscroll-behavior:none}
   body.booting .screen{visibility:hidden}
-  .bstrip{position:relative;overflow:hidden;padding:4px 0 10px;mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent)}
-  .btrack{display:flex;gap:8px;width:max-content;animation:bslide 26s linear infinite}
-  .bstrip:hover .btrack,.bstrip:active .btrack{animation-play-state:paused}
-  @keyframes bslide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-  @media (prefers-reduced-motion:reduce){.btrack{animation:none}.bstrip{overflow-x:auto}}
+  .bstrip{position:relative;overflow-x:auto;overflow-y:hidden;padding:4px 0 10px;
+    scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x;
+    mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent)}
+  .bstrip::-webkit-scrollbar{display:none}
+  .btrack{display:flex;gap:8px;width:max-content}
   .bchip{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 10px;border-radius:16px;border:1px solid var(--line);background:var(--card);min-width:68px}
   .bchip.on{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,196,84,.28)}
   .bchip .bglyph{position:relative;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:13px;background:var(--bg);color:var(--ink);overflow:hidden}
@@ -835,8 +835,12 @@
     state.compatSearch = [];
     $("cd-list").innerHTML = "";
     $("cd-sub").textContent = "اكتب اسم الهاتف أو اختر شركة";
-    renderBrandStrip();
-    if (!compatSnapshot()) prefetchCompat();
+    if (compatSnapshot()) {
+      renderBrandStrip();
+    } else {
+      $("cd-brands").innerHTML = '<div class="hint dim" style="padding:6px 2px">جارٍ تحميل الشركات…</div>';
+      prefetchCompat(function () { renderBrandStrip(); });
+    }
   }
 
   /** Brand icons in a scrolling strip; nothing else fills the screen until you type. */
@@ -881,6 +885,20 @@
       '<span>' + esc(k.replace("_", " ")) + '</span></button>';
   }
 
+  /** The strip moves only by finger, and loops so the brands never run out. */
+  function autoScrollStrip() {
+    var box = $("cd-brands");
+    if (!box || box._drift) return;
+    box._drift = true;
+    box.addEventListener("scroll", function () {
+      var half = box.scrollWidth / 2;
+      if (half <= 0) return;
+      // Arabic layout: scrolling towards the end makes scrollLeft negative.
+      if (box.scrollLeft <= -half) box.scrollLeft += half;
+      else if (box.scrollLeft >= half) box.scrollLeft -= half;
+    }, { passive: true });
+  }
+
   function renderBrandStrip() {
     var box = $("cd-brands");
     if (!box) return;
@@ -904,6 +922,7 @@
         loadCompatSearchRows(q);
       };
     });
+    autoScrollStrip();
   }
 
   function loadSections() {
@@ -1017,7 +1036,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26s", APP_VERSION = "2.1.1";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26w", APP_VERSION = "2.1.1";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -1661,18 +1680,19 @@
     catch (e) { return null; }
   }
 
-  function prefetchCompat() {
+  function prefetchCompat(done) {
     var cur = compatSnapshot();
     api("/v1/catalog/compat/snapshot?v=" + encodeURIComponent(cur ? cur.version : ""))
       .then(function (d) {
-        if (!d || d.unchanged || !d.rows) return;
+        if (!d || d.unchanged || !d.rows) { if (done) done(compatSnapshot()); return; }
         try {
           localStorage.setItem("fp_compat", JSON.stringify({
             version: d.version, rows: d.rows, brands: d.brands || {}, at: Date.now()
           }));
         } catch (e) {}
+        if (done) done(compatSnapshot());
       })
-      .catch(function () {});
+      .catch(function () { if (done) done(compatSnapshot()); });
   }
 
   function localSearch(q) {
