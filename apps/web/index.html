@@ -384,6 +384,18 @@
     line-height:1.35;text-align:right;white-space:normal;word-break:break-word}
   .ai-opts button:hover{border-color:var(--accent);color:var(--accent)}
   .ai-opts.ver button{color:var(--dim);border-style:dashed}
+  .ai-optwrap{margin:6px 0 10px;padding:10px 11px;border:1px solid var(--line);border-radius:14px;
+    background:var(--surface);box-shadow:0 1px 2px rgba(15,23,42,.04)}
+  .ai-optwrap.ver{border-style:dashed;background:var(--surface2)}
+  .ai-opt-h{font-size:12px;font-weight:700;color:var(--dim);margin-bottom:8px}
+  .ai-opt-g{margin-top:2px}
+  .ai-opt-t{display:block;font-size:11px;color:var(--muted);opacity:.85;margin:4px 0 5px}
+  .ai-opt-g .ai-opts{margin:0 0 6px}
+  .ai-opt-s{margin-top:6px;font-size:10.5px;color:var(--muted);opacity:.75}
+  .ai-opts.ver button{display:flex;align-items:center;gap:7px}
+  .ai-opts.ver button b{font-weight:600}
+  .ai-opts.ver button .n{font-size:10.5px;color:var(--muted);border:1px solid var(--line);
+    border-radius:999px;padding:1px 6px}
   .ai-form{display:flex;gap:8px;padding:10px 12px 14px;border-top:1px solid var(--line);background:var(--surface)}
   .ai-form textarea{flex:1;resize:none;max-height:96px;min-height:42px;padding:11px 13px;border-radius:14px;
     border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:13.5px;line-height:1.4}
@@ -1090,12 +1102,47 @@
     return list.map(function (it) { return aiFileHtml(it, device); }).join("");
   }
 
+  var AI_OPT_ORDER = ["الشاشة واللمس", "الشحن والطاقة", "القياسات", "الشبكة والأطراف", "ملفات أخرى"];
+
+  function aiOptGroup(label) {
+    var t = String(label || "");
+    if (/شاشة|لمس|lcd|إضاءة|اضاءة|انارة|display|screen|backlight|touch|glass/i.test(t)) return AI_OPT_ORDER[0];
+    if (/شحن|بيانات|فلكس|دايود|كونكتر|charg|flex|usb|power|batt/i.test(t)) return AI_OPT_ORDER[1];
+    if (/جهد|معالج|ذاكرة|بنوت|قياس|volt|cpu|memory|diode|point/i.test(t)) return AI_OPT_ORDER[2];
+    if (/شبكة|واي فاي|بلوتوث|شريحة|كرت|بصمة|هاندز|مايك|سبيكر|أزرار|بورد|سماعة|sim|wifi|gps/i.test(t)) return AI_OPT_ORDER[3];
+    return AI_OPT_ORDER[4];
+  }
+
   function aiOptionsHtml(m) {
-    return '<div class="ai-opts">' + m.options.map(function (o) {
-      return '<button data-ai-open="' + esc(o.id || "") + '"' +
-        ' data-ai-title="' + esc(o.title || o.label || "") + '"' +
-        ' data-ai-mime="' + esc(o.mime || "") + '">' + esc(o.label || "") + '</button>';
-    }).join("") + '</div>';
+    var groups = {};
+    m.options.forEach(function (o) {
+      var key = aiOptGroup(o.label);
+      (groups[key] = groups[key] || []).push(o);
+    });
+    var html = '<div class="ai-optwrap"><div class="ai-opt-h">ماذا تريد بالضبط؟</div>';
+    AI_OPT_ORDER.forEach(function (key) {
+      if (!groups[key]) return;
+      html += '<div class="ai-opt-g"><span class="ai-opt-t">' + esc(key) + '</span><div class="ai-opts">' +
+        groups[key].map(function (o) {
+          return '<button data-ai-open="' + esc(o.id || "") + '"' +
+            ' data-ai-title="' + esc(o.title || o.label || "") + '"' +
+            ' data-ai-mime="' + esc(o.mime || "") + '">' + esc(o.label || "") + '</button>';
+        }).join("") + '</div></div>';
+    });
+    return html + '</div>';
+  }
+
+  function aiVersionsHtml(m) {
+    var list = m.versions.map(function (v) {
+      var name = typeof v === "string" ? v : (v.device || "");
+      var files = typeof v === "string" ? 0 : (v.files || 0);
+      return '<button data-ai-ask="مخطط ' + esc(name) + '"><b>' + esc(name) + '</b>' +
+        (files ? '<span class="n">' + files + ' ملف</span>' : '') + '</button>';
+    }).join("");
+    return '<div class="ai-optwrap ver"><div class="ai-opt-h">الإصدارات المتاحة (' +
+      m.versions.length + ')</div>' +
+      '<div class="ai-opts ver">' + list + '</div>' +
+      '<div class="ai-opt-s">الأسماء والأعداد من مكتبتك نفسها</div></div>';
   }
 
   function aiGroupHtml(m) {
@@ -1156,11 +1203,7 @@
           }).join("") + '</div>';
         }
         if (m.options && m.options.length) more += aiOptionsHtml(m);
-        if (m.versions && m.versions.length) {
-          more += '<div class="ai-opts ver">' + m.versions.map(function (v) {
-            return '<button data-ai-ask="\u0645\u062e\u0637\u0637 ' + esc(v) + '">' + esc(v) + '</button>';
-          }).join("") + '</div>';
-        }
+        if (m.versions && m.versions.length) more += aiVersionsHtml(m);
         if (m.group) more += aiGroupHtml(m);
         if (m.pickerLoading) more += '<span class="ai-dots"><i></i><i></i><i></i></span>';
         if (m.pickerOpen && m.picker && m.picker.length) {

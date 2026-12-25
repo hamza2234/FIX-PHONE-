@@ -253,3 +253,10 @@ acquires a connection through a promise-based mutex; a module-level instance sha
 mutex across requests, and Workers drops a promise created by an already-ended request
 ("handle_cross_request_promise_resolution"), which surfaces as `Failed to get session`
 and a 500 on whatever route was running. Do not memoise the instance.
+
+## Device variants must be real and de-duplicated
+- `mergeVariants` folds device names by upper-case: the library stores `IPHONE 11` and `iPhone 11` as separate rows, which used to show one board as two choices.
+- The chooser carries `{ device, files }` so the buttons prove the names and counts come from D1, not from the model.
+- An exact name match skips the chooser: `IPHONE 11 PRO` must not re-ask between PRO and PRO MAX.
+- The part filter never hides a second board; the variant question comes before the file list.
+- `planFromArgs` translates Arabic model words (ايفون/سفن/بلس) before querying, so tool calls with Arabic names still hit the catalogue.

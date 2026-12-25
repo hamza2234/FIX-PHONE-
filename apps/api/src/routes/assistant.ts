@@ -39,6 +39,8 @@ const BUCKET_LABEL: Record<Bucket, string> = {
 const PART_WORDS: Record<string, Bucket> = {
   شاشه: "lcd", شاشة: "lcd", ديسپلاي: "lcd", ديسبلاي: "lcd", display: "lcd",
   lcd: "lcd", تاتش: "lcd", لمس: "lcd", screen: "lcd",
+  اناره: "lcd", انارة: "lcd", اضاءه: "lcd", اضاءة: "lcd", إضاءه: "lcd", إضاءة: "lcd",
+  backlight: "lcd", touch: "lcd",
   بطاريه: "battery", بطارية: "battery", بطاريات: "battery", battery: "battery",
   ايسي: "ic", ايسيه: "ic", ايسيهات: "ic", شريحه: "ic", شريحة: "ic", ic: "ic",
   فلاته: "flex", فلاتة: "flex", فليكس: "flex", flex: "flex", شحن: "flex",
@@ -440,7 +442,7 @@ async function similarModels(env: Env, plan: Plan): Promise<string> {
 /* ------------------------------------------------------------------- files */
 
 const BUCKET_FILE_WORDS: Record<Bucket, string[]> = {
-  lcd: ["lcd", "display", "screen"],
+  lcd: ["lcd", "display", "screen", "backlight", "touch"],
   battery: ["battery", "batt"],
   ic: ["ic", "power"],
   flex: ["flex", "charging", "charger", "fingerprint"],
@@ -487,7 +489,7 @@ async function folderOptions(env: Env, device: string, bucket?: Bucket) {
   const partSql = words ? " AND (" + words.map(() => "lower(title) LIKE ?").join(" OR ") + ")" : "";
   const { results } = await env.DB.prepare(
     `SELECT id, title, mime FROM items
-      WHERE is_honeytoken = 0 AND device = ?${partSql}
+      WHERE is_honeytoken = 0 AND device = ? COLLATE NOCASE${partSql}
       ORDER BY title LIMIT 120`,
   )
     .bind(device, ...(words ?? []).map(like))
@@ -502,6 +504,26 @@ async function folderOptions(env: Env, device: string, bucket?: Bucket) {
     if (options.length === 18) break;
   }
   return options;
+}
+
+/**
+ * The library stores the same board under several casings ("IPHONE 11" and
+ * "iPhone 11"); every list of devices folds them into one row.
+ */
+function mergeVariants(rows: { device: string; count: number }[]): { device: string; count: number }[] {
+  const merged = new Map<string, { device: string; count: number }>();
+  for (const row of rows) {
+    const name = (row.device ?? "").trim();
+    if (!name) continue;
+    const key = name.toUpperCase();
+    const seen = merged.get(key);
+    if (!seen) merged.set(key, { device: name, count: row.count });
+    else {
+      if (row.count > seen.count) seen.device = name;
+      seen.count += row.count;
+    }
+  }
+  return [...merged.values()].sort((a, b) => b.count - a.count || a.device.length - b.device.length);
 }
 
 /** Every device that matches, so "iPhone 7 Plus" shows INTEL and QCM both. */
@@ -519,14 +541,13 @@ async function deviceGroups(env: Env, plan: Plan): Promise<{ device: string; cou
        FROM items i
       WHERE i.is_honeytoken = 0 AND ${clause}${partSql}
       GROUP BY i.device
-      ORDER BY count DESC, LENGTH(i.device)
-      LIMIT 8`,
+      LIMIT 60`,
   )
     .bind(...binds)
     .all<{ device: string; count: number }>();
-  return (results ?? []).filter(
-    (row) => row.device && plan.tokens.every((token) => wordIn(row.device, token)),
-  );
+  return mergeVariants(
+    (results ?? []).filter((row) => row.device && plan.tokens.every((token) => wordIn(row.device, token))),
+  ).slice(0, 8);
 }
 
 async function countFiles(env: Env, plan: Plan): Promise<number> {
@@ -547,7 +568,20 @@ async function filesAnswer(env: Env, plan: Plan) {
     };
   }
   let groups = await deviceGroups(env, plan);
-  if (!groups.length && plan.bucket) groups = await deviceGroups(env, { ...plan, bucket: undefined });
+  // The part filter must not hide a second board: "iPhone 7 Plus" stays a
+  // question about INTEL vs QCM even when only one of them has LCD files.
+  const allGroups = await deviceGroups(env, { ...plan, bucket: undefined });
+  // An exact name ends the guessing: "IPHONE 11 PRO" is not a question about PRO MAX.
+  const exact = allGroups.find((row) => row.device.toUpperCase() === plan.device.toUpperCase());
+  if (!exact && allGroups.length > 1) {
+    return {
+      answer: `«${plan.device}» موجود بـ${allGroups.length} إصدارات في مكتبتك:`,
+      items: [] as AssistantItem[],
+      options: [] as { id: string; label: string; title: string; mime: string }[],
+      versions: allGroups.map((row) => ({ device: row.device, files: row.count })),
+    };
+  }
+  if (!groups.length && plan.bucket) groups = allGroups;
 
   if (!groups.length) {
     const hint = await similarDevices(env, plan);
@@ -559,34 +593,14 @@ async function filesAnswer(env: Env, plan: Plan) {
     };
   }
 
-  const what = plan.bucket ? `ملفات ${BUCKET_LABEL[plan.bucket]}` : "ملفات";
-  const total = groups.reduce((sum, row) => sum + row.count, 0);
-  // "iPhone 12" should answer about iPhone 12 itself; the Pro Max and Mini are
-  // offered as one-tap neighbours instead of a wall of version cards.
-  const exact = groups.filter(
-    (row) => row.device.split(/\s+/).length === plan.tokens.length,
-  );
-  const first = (exact[0] ?? groups[0])!;
-  const versions = groups
-    .filter((row) => row.device !== first.device)
-    .map((row) => row.device)
-    .slice(0, 4);
+  const first = exact ?? groups[0]!;
   const options = await folderOptions(env, first.device, plan.bucket);
-  // The folder opens only when asked for: dumping every file of a device into
-  // the chat hands the whole library to anyone who types a model name.
   return {
-    answer:
-      `مكتبة ${first.device}: ${first.count} ${what}. ما العطل الذي تعمل عليه؟ هذه أسماء الملفات:` +
-      (versions.length ? ` (ولنسخ أخرى: ${total - first.count} ملفاً)` : ""),
+    answer: `مكتبة ${first.device} — ${first.count} ملفاً.`,
     items: [] as AssistantItem[],
     options,
-    versions,
-    group: {
-      device: first.device,
-      count: first.count,
-      devices: exact.length ? [first] : groups,
-      bucket: plan.bucket ?? null,
-    },
+    versions: [] as Variant[],
+    group: { device: first.device, count: first.count, devices: [first], bucket: plan.bucket ?? null },
   };
 }
 
@@ -594,13 +608,16 @@ async function similarDevices(env: Env, plan: Plan): Promise<string> {
   const token = plan.tokens[0];
   if (!token) return "";
   const { results } = await env.DB.prepare(
-    `SELECT DISTINCT device FROM items
+    `SELECT device, COUNT(*) AS count FROM items
       WHERE device IS NOT NULL AND lower(device) LIKE ?
-      ORDER BY LENGTH(device) LIMIT 4`,
+      GROUP BY device LIMIT 40`,
   )
     .bind(like(token))
-    .all<{ device: string }>();
-  return (results ?? []).map((row) => row.device).join("، ");
+    .all<{ device: string; count: number }>();
+  return mergeVariants(results ?? [])
+    .slice(0, 4)
+    .map((row) => row.device)
+    .join("، ");
 }
 
 /* -------------------------------------------------------------------- chat */
@@ -718,11 +735,14 @@ async function chatReply(env: Env, history: ChatMessage[], question: string, con
  * built only from what came back. That is what makes dialect-heavy questions
  * ("مش بياخد شحن") land on real files instead of a generic lecture.
  */
+/** A device name with the number of files this library actually holds for it. */
+type Variant = { device: string; files: number };
+
 interface AgentUi {
   answer?: string;
   items?: AssistantItem[];
   options?: { id: string; label: string; title: string; mime: string }[];
-  versions?: string[];
+  versions?: Variant[];
   group?: {
     device: string;
     count: number;
@@ -786,6 +806,9 @@ const AGENT_PROMPT = [
   "كل اسم ملف أو موديل أو توافق تذكره يجب أن يكون مأخوذاً من نتيجة أداة. لا تخترع شيئاً.",
   "لو رجعت الأداة «لا يوجد»، قل ذلك بصراحة واقترح أقرب اسم رجعته، واطلب من المستخدم تأكيده.",
   "بعد نتيجة الأداة: قل ماذا وجدت باختصار، واقترح خطوة واحدة واضحة (مثلاً: افتح مخطط الشحن).",
+  "لو رجعت الأداة variants: اعرض الأسماء كسؤال اختيار فقط، ولا تختر إصداراً بدل المستخدم.",
+  "لا تضف إصداراً من عندك (INTEL، QCM، INDIA، PRO…) إن لم يذكره المستخدم؛ استخدم اسمه كما قاله حرفياً.",
+  "لا تكتب «ماذا تريد بالضبط؟» ولا تسرد أسماء الملفات: الواجهة تعرضها كأزرار تحت ردك. اكتب سطراً واحداً فقط: «مكتبة <الجهاز> — <العدد> ملفاً.»",
   "لأسئلة الأعطال العامة أجب من خبرتك بخطوات فحص قصيرة مرتبة، وبتحذير سلامة واحد فقط عند البطارية أو الحرارة.",
   "الرد بالعربية، جمل قصيرة، بلا مقدمات ولا خاتمة طويلة.",
 ].join("\n");
@@ -800,11 +823,12 @@ function safeJson(text: string): Record<string, unknown> {
 }
 
 function planFromArgs(args: Record<string, unknown>): Plan {
-  const device = fold(String(args.device ?? args.q ?? "")).trim();
-  const tokens = device
+  const words = fold(String(args.device ?? args.q ?? ""))
     .split(" ")
-    .filter((t) => t.length > 1 || /\d/.test(t))
-    .slice(0, 6);
+    .map((word) => BRAND_WORDS[word] ?? MODEL_WORDS[word] ?? lookup(BRAND_WORDS, word) ?? lookup(MODEL_WORDS, word) ?? word)
+    .filter((word) => !STOP.has(word));
+  const device = words.join(" ").trim();
+  const tokens = words.filter((t) => t.length > 1 || /\d/.test(t)).slice(0, 6);
   const part = fold(String(args.part ?? "")).trim();
   const bucket = part ? (lookup(PART_WORDS, part) ?? (BUCKETS as readonly string[]).includes(part) ? (part as Bucket) : undefined) : undefined;
   return { intent: "files", device: tokens.join(" "), tokens, bucket };
@@ -848,8 +872,8 @@ async function runTool(env: Env, name: string, args: Record<string, unknown>): P
     };
   }
 
-  const groups = await deviceGroups(env, plan);
-  if (!groups.length) {
+  const allGroups = await deviceGroups(env, { ...plan, bucket: undefined });
+  if (!allGroups.length) {
     const near = await similarDevices(env, plan);
     return {
       content: near
@@ -858,22 +882,29 @@ async function runTool(env: Env, name: string, args: Record<string, unknown>): P
       ui: {},
     };
   }
-  const first = groups[0]!;
+  const variants = allGroups.map((row) => ({ device: row.device, files: row.count }));
+  const exact = allGroups.find((row) => row.device.toUpperCase() === plan.device.toUpperCase());
+  if (!exact && variants.length > 1) {
+    return {
+      content: JSON.stringify({
+        variants,
+        note: "عدة إصدارات تحمل نفس الاسم: اسأل المستخدم أي إصدار يملك. لا تسرد أسماء ملفات قبل الاختيار.",
+      }),
+      ui: { versions: variants, options: [], device: plan.device },
+    };
+  }
+  const groups = await deviceGroups(env, plan);
+  const first = groups[0] ?? exact ?? allGroups[0]!;
   const options = await folderOptions(env, first.device, plan.bucket);
-  const versions = groups
-    .filter((row) => row.device !== first.device)
-    .map((row) => row.device)
-    .slice(0, 4);
   return {
     content: JSON.stringify({
       device: first.device,
       files: first.count,
       fileNames: options.map((option) => option.label),
-      otherVersions: versions,
     }),
     ui: {
       options,
-      versions,
+      versions: [] as Variant[],
       device: first.device,
       group: { device: first.device, count: first.count, devices: [first], bucket: plan.bucket ?? null },
     },
@@ -894,7 +925,7 @@ async function agentReply(env: Env, history: ChatMessage[], question: string): P
     const message = await runAIMessage(env, {
       messages,
       tools: AGENT_TOOLS,
-      max_tokens: 700,
+      max_tokens: 900,
       temperature: 0.3,
     });
     if (!message) return null;
@@ -910,7 +941,11 @@ async function agentReply(env: Env, history: ChatMessage[], question: string): P
     }
     const text = typeof message.content === "string" ? message.content.trim() : "";
     if (!text) return null;
-    return { ...ui, answer: text };
+    // The chooser is a UI decision, not prose: one short line, then the buttons.
+    const answer = ui.versions?.length && !ui.options?.length
+      ? `«${ui.device ?? "الجهاز"}» موجود بـ${ui.versions.length} إصدارات في مكتبتك:`
+      : text;
+    return { ...ui, answer };
   }
   return null;
 }
