@@ -21,6 +21,8 @@
   body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
     display:flex;flex-direction:column;overscroll-behavior:none}
   body.booting .screen{visibility:hidden}
+  .claimbox{margin-top:12px;padding:12px 14px;border-radius:16px;border:1px solid rgba(226,84,60,.35);background:rgba(226,84,60,.07)}
+  .claimbox p{margin:8px 0 10px;font-size:12.5px;line-height:1.7;color:var(--ink)}
   .bstrip{position:relative;overflow-x:auto;overflow-y:hidden;padding:4px 0 10px;
     scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x;
     mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent)}
@@ -320,6 +322,11 @@
     <button class="btn ghost" id="btn-signup">إنشاء حساب</button>
     <div class="status" id="login-status"></div>
     <div class="hint" id="device-hint"></div>
+    <div class="claimbox" id="claimbox" hidden>
+      <b>لديك حساب مسبق على هذا الهاتف</b>
+      <p id="claim-text"></p>
+      <a class="btn ghost" id="claim-support" href="#">تواصل مع الدعم</a>
+    </div>
   </div>
 </section>
 
@@ -773,11 +780,31 @@
         afterLogin(data.token);
       })
       .catch(function (e) {
+        if (path.indexOf("sign-up") >= 0 && /device_claimed/.test(String(e && e.message || ""))) {
+          return showClaim({});
+        }
         setStatus(loginError(e), true);
       });
   }
   $("btn-login").addEventListener("click", function () { submit("/api/auth/sign-in/email"); });
-  $("btn-signup").addEventListener("click", function () { submit("/api/auth/sign-up/email"); });
+  $("btn-signup").addEventListener("click", function () {
+    $("claimbox").hidden = true;
+    api("/v1/device/check?device=" + encodeURIComponent(state.deviceId))
+      .then(function (d) { if (d && d.claimed) return showClaim(d); submit("/api/auth/sign-up/email"); })
+      .catch(function () { submit("/api/auth/sign-up/email"); });
+  });
+
+  /** One account per phone: say whose account it is and how to get help. */
+  function showClaim(d) {
+    var mail = d && d.email ? "<b>" + esc(d.email) + "</b>" : "المسجّل على هذا الهاتف";
+    $("claim-text").innerHTML = "سجّل الدخول بالبريد " + mail +
+      " — لا يجوز إنشاء حساب جديد إلا بعد فك ارتباط الحساب القديم من هذا الهاتف. تواصل مع الدعم لفك الارتباط.";
+    var a = $("claim-support");
+    a.href = d && d.support ? "tel:" + d.support : "#";
+    a.textContent = d && d.support ? "تواصل مع الدعم: " + d.support : "تواصل مع الدعم";
+    $("claimbox").hidden = false;
+    setStatus("");
+  }
   $("blocked-out").addEventListener("click", function () {
     $("blocked").hidden = true;
   });
@@ -1036,7 +1063,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26w", APP_VERSION = "2.1.1";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26x", APP_VERSION = "2.1.1";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { getAuth } from "../auth";
 import { grantDays, trialDays } from "../lib/access";
-import { bindDevice, boundDevice } from "../lib/device-binding";
+import { bindDevice, boundDevice, deviceOwner, maskEmail } from "../lib/device-binding";
 import type { AppEnv } from "../env";
 
 export const authRoutes = new Hono<AppEnv>();
@@ -25,6 +25,23 @@ authRoutes.use("*", async (c, next) => {
   if (!deviceId) return c.json({ message: "device_id_required" }, 400);
 
   const email = (body?.email ?? "").trim().toLowerCase();
+
+  if (path === "/sign-up/email") {
+    const owner = await deviceOwner(c.env.DB, deviceId);
+    if (owner) {
+      const support = await c.env.DB.prepare("SELECT value FROM app_config WHERE key = 'support_phone'")
+        .first<{ value: string }>();
+      return c.json(
+        {
+          code: "device_claimed",
+          email: maskEmail(owner.email),
+          support: support?.value ?? "",
+          message: "device_claimed",
+        },
+        409,
+      );
+    }
+  }
 
   if (path === "/sign-up/email" || !email) {
     await next();

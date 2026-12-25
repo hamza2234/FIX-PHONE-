@@ -4,6 +4,7 @@ import type { QuotaPolicy, QuotaRequest } from "./lib/quota";
 import { timingSafeEqualString } from "./lib/timing-safe";
 import { getAuth } from "./auth";
 import { hasActiveSubscription, lockMode } from "./lib/access";
+import { deviceOwner, maskEmail } from "./lib/device-binding";
 import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { accountRoutes } from "./routes/account";
@@ -47,6 +48,20 @@ app.get("/health", (c) => c.json({ ok: true, environment: c.env.ENVIRONMENT }));
  * "subscribers" lets only accounts with live days through, so the owner can
  * switch the whole app on or off from the dashboard.
  */
+/** The app asks this before sign-up so the phone can explain the block itself. */
+app.get("/v1/device/check", async (c) => {
+  const deviceId = (c.req.query("device") ?? c.req.header("x-device-id") ?? "").trim();
+  if (!deviceId) return c.json({ claimed: false });
+  const owner = await deviceOwner(c.env.DB, deviceId);
+  const support = await c.env.DB.prepare("SELECT value FROM app_config WHERE key = 'support_phone'")
+    .first<{ value: string }>();
+  return c.json({
+    claimed: !!owner,
+    email: owner ? maskEmail(owner.email) : "",
+    support: support?.value ?? "",
+  });
+});
+
 app.use("/v1/catalog/*", async (c, next) => {
   const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   if (!session) return next();
