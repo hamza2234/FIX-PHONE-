@@ -655,10 +655,28 @@
       state.token ? {authorization: "Bearer " + state.token} : {},
       options.headers || {}
     );
-    return fetch(path, options).catch(function () {
+    function markOffline() {
       var offline = new Error(OFFLINE_MSG);
       offline.offline = true;
-      throw offline;
+      return offline;
+    }
+    function once() {
+      var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      var timer = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : null;
+      var opts = ctl ? Object.assign({}, options, { signal: ctl.signal }) : options;
+      return fetch(path, opts).then(
+        function (r) { if (timer) clearTimeout(timer); return r; },
+        function (err) { if (timer) clearTimeout(timer); throw err; }
+      );
+    }
+    // A weak mobile network drops the first attempt often; reads retry once before
+    // the user is told anything, writes never retry on their own.
+    var isRead = !options.method || options.method === "GET";
+    return once().catch(function (err) {
+      if (!isRead) throw markOffline();
+      return new Promise(function (done) { setTimeout(done, 700); })
+        .then(once)
+        .catch(function () { throw markOffline(); });
     }).then(function (res) {
       return res.text().then(function (text) {
         var data = {};
@@ -1063,7 +1081,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26x", APP_VERSION = "2.1.1";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26y", APP_VERSION = "2.1.1";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
