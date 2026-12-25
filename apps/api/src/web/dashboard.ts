@@ -69,9 +69,31 @@ export const dashboardHtml = `<!doctype html>
               <div class="text-secondary">تنبيهات مفتوحة</div>
               <div class="h1 m-0 text-danger" id="stat-alerts">-</div>
             </div></div></div>
+            <div class="col-sm-6 col-lg-3"><div class="card"><div class="card-body">
+              <div class="text-secondary">ملفات مشفّرة</div>
+              <div class="h1 m-0" id="stat-encrypted">-</div>
+            </div></div></div>
+            <div class="col-sm-6 col-lg-3"><div class="card"><div class="card-body">
+              <div class="text-secondary">طلبات الوصول اليوم</div>
+              <div class="h1 m-0" id="stat-events">-</div>
+            </div></div></div>
           </div>
 
           <div class="card mt-3">
+            <div class="card-body">
+              <ul class="nav nav-pills" id="tabs">
+                <li class="nav-item"><button class="nav-link active" data-tab="users">المستخدمون</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="subs">الاشتراكات</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="library">المكتبة</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="sessions">الجلسات والأجهزة</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="limits">حدود الاستخدام</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="alerts">التنبيهات</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="audit">سجل العمليات</button></li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="card mt-3" id="panel-users">
             <div class="card-header"><h3 class="card-title">المستخدمون</h3>
               <div class="card-actions">
                 <input class="form-control form-control-sm" id="user-search" placeholder="بحث بالبريد">
@@ -85,7 +107,88 @@ export const dashboardHtml = `<!doctype html>
             </div>
           </div>
 
-          <div class="card mt-3">
+          <div class="card mt-3" id="panel-subs" hidden>
+            <div class="card-header"><h3 class="card-title">الاشتراكات</h3></div>
+            <div class="table-responsive">
+              <table class="table table-vcenter card-table">
+                <thead><tr><th>البريد</th><th>الخطة</th><th>الأجهزة</th><th>الحالة</th><th>نهاية الفترة</th></tr></thead>
+                <tbody id="subs"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-3" id="panel-sessions" hidden>
+            <div class="card-header"><h3 class="card-title">الجلسات والأجهزة</h3>
+              <div class="card-actions"><input class="form-control form-control-sm" id="session-search" placeholder="بحث بالبريد"></div>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-vcenter card-table">
+                <thead><tr><th>البريد</th><th>الجهاز</th><th>IP</th><th>أُنشئت</th><th>تنتهي</th></tr></thead>
+                <tbody id="sessions"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-3" id="panel-limits" hidden>
+            <div class="card-header"><h3 class="card-title">حدود الاستخدام</h3>
+              <div class="card-actions text-secondary small">آخر 24 ساعة لكل حساب</div>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-vcenter card-table">
+                <thead><tr><th>البريد</th><th>مشاهدات</th><th>ملفات مختلفة</th><th>مرفوض</th><th>بايت</th></tr></thead>
+                <tbody id="usage"></tbody>
+              </table>
+            </div>
+            <div class="card-body">
+              <h4 class="card-title">سياسات الحصص</h4>
+              <div class="table-responsive">
+                <table class="table table-vcenter">
+                  <thead><tr><th>المعرّف</th><th>ملفات/يوم</th><th>تغطية القسم %</th><th>متزامن</th><th>بايت/يوم</th><th></th></tr></thead>
+                  <tbody id="policies"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mt-3" id="panel-alerts" hidden>
+            <div class="card-header"><h3 class="card-title">التنبيهات الأمنية</h3></div>
+            <div class="table-responsive">
+              <table class="table table-vcenter card-table">
+                <thead><tr><th>البريد</th><th>القاعدة</th><th>الخطورة</th><th>الحالة</th><th>الوقت</th><th></th></tr></thead>
+                <tbody id="alerts"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-3" id="panel-audit" hidden>
+            <div class="card-header"><h3 class="card-title">سجل العمليات الإدارية</h3></div>
+            <div class="table-responsive">
+              <table class="table table-vcenter card-table">
+                <thead><tr><th>المشرف</th><th>العملية</th><th>الهدف</th><th>الوقت</th></tr></thead>
+                <tbody id="audit"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-3" id="panel-library" hidden>
+            <div class="card-header"><h3 class="card-title">المكتبة والأقسام</h3>
+              <div class="card-actions"><input class="form-control form-control-sm" id="item-search" placeholder="بحث في الملفات"></div>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-vcenter card-table">
+                <thead><tr><th>القسم</th><th>الملفات</th><th>الحجم</th></tr></thead>
+                <tbody id="sections"></tbody>
+              </table>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-vcenter card-table">
+                <thead><tr><th>العنوان</th><th>القسم</th><th>النوع</th><th>الحجم</th><th></th></tr></thead>
+                <tbody id="items"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mt-3" id="panel-upload">
             <div class="card-header"><h3 class="card-title">رفع مخطط جديد</h3></div>
             <div class="card-body">
               <div class="row">
@@ -162,8 +265,147 @@ export const dashboardJs = `
       el('stat-items').textContent = s.items;
       el('stat-alerts').textContent = s.openAlerts;
     }).catch(showLogin);
+    api('/v1/admin/storage').then(function (s) {
+      el('stat-encrypted').textContent = s.encrypted + ' / ' + s.items;
+      el('stat-events').textContent = s.eventsToday;
+    }).catch(function () {});
     loadUsers('');
     loadSections();
+    loadSubs();
+    loadSessions('');
+    loadUsage();
+    loadAlerts();
+    loadAudit();
+    loadLibrary('');
+  }
+
+  function fmtDate(value) {
+    if (!value) return '-';
+    var d = new Date(value);
+    return isNaN(d.getTime()) ? String(value) : d.toLocaleString('ar');
+  }
+  function fmtBytes(n) {
+    var v = Number(n) || 0;
+    var units = ['بايت', 'ك.ب', 'م.ب', 'ج.ب'];
+    var i = 0;
+    while (v >= 1024 && i < units.length - 1) { v = v / 1024; i++; }
+    return v.toFixed(i ? 1 : 0) + ' ' + units[i];
+  }
+  function row(cells) {
+    var tr = document.createElement('tr');
+    cells.forEach(function (cell) {
+      var td = document.createElement('td');
+      if (cell instanceof Node) td.appendChild(cell); else td.textContent = cell == null ? '-' : String(cell);
+      tr.appendChild(td);
+    });
+    return tr;
+  }
+  function button(label, cls, onClick) {
+    var b = document.createElement('button');
+    b.className = 'btn btn-sm ' + cls;
+    b.textContent = label;
+    b.onclick = onClick;
+    return b;
+  }
+  function fill(id, rows) {
+    var body = el(id);
+    body.innerHTML = '';
+    if (!rows.length) { body.appendChild(row(['لا توجد بيانات'])); return; }
+    rows.forEach(function (tr) { body.appendChild(tr); });
+  }
+
+  function loadSubs() {
+    api('/v1/admin/subscriptions').then(function (data) {
+      fill('subs', (data.subscriptions || []).map(function (s) {
+        return row([s.email || s.user_id, s.plan || '-', s.max_devices, s.status, fmtDate(s.period_end)]);
+      }));
+    }).catch(function () {});
+  }
+
+  function loadSessions(q) {
+    api('/v1/admin/sessions?q=' + encodeURIComponent(q || '')).then(function (data) {
+      fill('sessions', (data.sessions || []).map(function (s) {
+        return row([s.email || s.userId, s.deviceId || '-', s.ipAddress || '-', fmtDate(s.createdAt), fmtDate(s.expiresAt)]);
+      }));
+    }).catch(function () {});
+  }
+
+  function loadUsage() {
+    api('/v1/admin/usage?hours=24').then(function (data) {
+      fill('usage', (data.usage || []).map(function (u) {
+        return row([u.email || u.user_id, u.views, u.items, u.denied, fmtBytes(u.bytes)]);
+      }));
+    }).catch(function () {});
+    api('/v1/admin/policies').then(function (data) {
+      var body = el('policies');
+      body.innerHTML = '';
+      (data.policies || []).forEach(function (p) {
+        var inputs = {};
+        function box(key, value) {
+          var input = document.createElement('input');
+          input.type = 'number';
+          input.className = 'form-control form-control-sm';
+          input.value = value;
+          inputs[key] = input;
+          return input;
+        }
+        var save = button('حفظ', 'btn-outline-primary', function () {
+          var payload = {};
+          Object.keys(inputs).forEach(function (k) { payload[k] = Number(inputs[k].value); });
+          api('/v1/admin/policies/' + encodeURIComponent(p.id), {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload),
+          }).then(function () { loadUsage(); loadAudit(); });
+        });
+        body.appendChild(row([
+          p.id,
+          box('distinct_items_per_day', p.distinct_items_per_day),
+          box('section_coverage_pct', p.section_coverage_pct),
+          box('max_concurrent', p.max_concurrent),
+          box('max_bytes_per_day', p.max_bytes_per_day),
+          save,
+        ]));
+      });
+    }).catch(function () {});
+  }
+
+  function loadAlerts() {
+    api('/v1/admin/alerts?status=all').then(function (data) {
+      fill('alerts', (data.alerts || []).map(function (a) {
+        var action = a.status === 'open'
+          ? button('إقرار', 'btn-outline-secondary', function () {
+              api('/v1/admin/alerts/' + a.id + '/ack', { method: 'POST' }).then(function () { loadAlerts(); });
+            })
+          : '';
+        return row([a.email || a.user_id, a.rule, a.severity, a.status, fmtDate(a.ts), action]);
+      }));
+    }).catch(function () {});
+  }
+
+  function loadAudit() {
+    api('/v1/admin/audit').then(function (data) {
+      fill('audit', (data.entries || []).map(function (e) {
+        return row([e.email || e.actor_id, e.action, e.target || '-', fmtDate(e.ts)]);
+      }));
+    }).catch(function () {});
+  }
+
+  function loadLibrary(q) {
+    api('/v1/admin/library?q=' + encodeURIComponent(q || '')).then(function (data) {
+      fill('sections', (data.sections || []).map(function (s) {
+        return row([s.title, s.items, fmtBytes(s.bytes)]);
+      }));
+      fill('items', (data.items || []).map(function (i) {
+        var remove = button('حذف', 'btn-outline-danger', function () {
+          if (!confirm('حذف الملف من المكتبة؟')) return;
+          api('/v1/admin/items/' + encodeURIComponent(i.id), { method: 'DELETE' }).then(function () {
+            loadLibrary(el('item-search').value); loadAudit();
+          });
+        });
+        return row([i.title, i.section_id, i.mime, fmtBytes(i.bytes), remove]);
+      }));
+    }).catch(function () {});
   }
 
   function loadUsers(q) {
@@ -254,6 +496,26 @@ export const dashboardJs = `
   el('user-search').oninput = function (event) {
     loadUsers(event.target.value);
   };
+
+  el('session-search').oninput = function (event) {
+    loadSessions(event.target.value);
+  };
+
+  el('item-search').oninput = function (event) {
+    loadLibrary(event.target.value);
+  };
+
+  Array.prototype.forEach.call(document.querySelectorAll('#tabs [data-tab]'), function (tab) {
+    tab.onclick = function () {
+      Array.prototype.forEach.call(document.querySelectorAll('#tabs .nav-link'), function (n) {
+        n.classList.toggle('active', n === tab);
+      });
+      ['users', 'subs', 'library', 'sessions', 'limits', 'alerts', 'audit'].forEach(function (name) {
+        var panel = el('panel-' + name);
+        if (panel) panel.hidden = name !== tab.dataset.tab;
+      });
+    };
+  });
 
   el('upload').onclick = function () {
     var file = el('upload-file').files[0];

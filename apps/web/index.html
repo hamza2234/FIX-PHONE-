@@ -196,6 +196,11 @@
       <small>اختر الشركة ثم اكتب موديل الهاتف</small>
     </button>
   </div>
+  <button class="tile owner" id="go-owner" hidden>
+    <span class="tico">◈</span>
+    <b>لوحة التحكم</b>
+    <small>إدارة المستخدمين والاشتراكات والملفات والحدود</small>
+  </button>
   <div class="hint" id="home-hint"></div>
   <div class="hint dim" id="home-build"></div>
 </section>
@@ -406,6 +411,19 @@
     state.stack = ["home"];
     show("home", false);
     loadSections();
+    loadRole();
+  }
+
+  /** The owner gets the dashboard tile; nobody else is offered it. */
+  function loadRole() {
+    var tile = $("go-owner");
+    if (!tile) return;
+    api("/api/auth/get-session")
+      .then(function (session) {
+        var owner = !!(session && session.user && session.user.role === "owner");
+        tile.hidden = !owner;
+      })
+      .catch(function () { tile.hidden = true; });
   }
   function submit(path) {
     var email = $("in-email").value.trim(), password = $("in-pass").value;
@@ -562,7 +580,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25r";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25s";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -1056,6 +1074,9 @@
       .catch(function () {});
   }
 
+  var ownerTile = $("go-owner");
+  if (ownerTile) ownerTile.addEventListener("click", function () { window.location.assign("/admin"); });
+
   var cdTimer = null;
   $("in-cd-search").addEventListener("input", function (e) {
     clearTimeout(cdTimer);
@@ -1273,6 +1294,7 @@
     state.stack = ["home"];
     show("home", false);
     loadSections();
+    loadRole();
   } else {
     show("login", false);
   }

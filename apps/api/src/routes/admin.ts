@@ -261,3 +261,145 @@ async function audit(db: D1Database, actorId: string, action: string, target: st
     .bind(actorId, action, target, Date.now())
     .run();
 }
+
+adminRoutes.get("/sessions", async (c) => {
+  const q = (c.req.query("q") ?? "").trim().toLowerCase();
+  const { results } = await c.env.DB.prepare(
+    `SELECT s.id, s."userId", s."deviceId", s."ipAddress", s."createdAt", s."expiresAt", u.email
+       FROM "session" s LEFT JOIN "user" u ON u.id = s."userId"
+      WHERE (? = '' OR lower(u.email) LIKE '%' || ? || '%')
+      ORDER BY s."createdAt" DESC LIMIT 100`,
+  )
+    .bind(q, q)
+    .all();
+  return c.json({ sessions: results ?? [] });
+});
+
+adminRoutes.get("/subscriptions", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT s.id, s.user_id, s.status, s.period_end, u.email, p.name AS plan, p.max_devices
+       FROM subscriptions s
+       LEFT JOIN "user" u ON u.id = s.user_id
+       LEFT JOIN plans p ON p.id = s.plan_id
+      ORDER BY s.updated_at DESC LIMIT 200`,
+  ).all();
+  return c.json({ subscriptions: results ?? [] });
+});
+
+adminRoutes.get("/alerts", async (c) => {
+  const status = (c.req.query("status") ?? "open").toLowerCase();
+  const { results } = await c.env.DB.prepare(
+    `SELECT a.id, a.user_id, a.rule, a.severity, a.evidence, a.status, a.ts, u.email
+       FROM security_alerts a LEFT JOIN "user" u ON u.id = a.user_id
+      WHERE (? = 'all' OR a.status = ?)
+      ORDER BY a.ts DESC LIMIT 200`,
+  )
+    .bind(status, status)
+    .all();
+  return c.json({ alerts: results ?? [] });
+});
+
+adminRoutes.post("/alerts/:id/ack", async (c) => {
+  const id = Number(c.req.param("id"));
+  await c.env.DB.prepare("UPDATE security_alerts SET status = 'ack' WHERE id = ?").bind(id).run();
+  await audit(c.env.DB, c.get("user").id, "ack_alert", String(id));
+  return c.json({ ok: true });
+});
+
+adminRoutes.get("/audit", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT l.id, l.actor_id, l.action, l.target, l.detail, l.ts, u.email
+       FROM admin_audit_log l LEFT JOIN "user" u ON u.id = l.actor_id
+      ORDER BY l.ts DESC LIMIT 200`,
+  ).all();
+  return c.json({ entries: results ?? [] });
+});
+
+// Who is pulling what right now: the bulk-extraction page of the dashboard.
+adminRoutes.get("/usage", async (c) => {
+  const hours = Math.min(720, Math.max(1, Number(c.req.query("hours") ?? 24)));
+  const since = Date.now() - hours * 3600 * 1000;
+  const { results } = await c.env.DB.prepare(
+    `SELECT e.user_id, u.email,
+            SUM(CASE WHEN e.action = 'view' THEN 1 ELSE 0 END) AS views,
+            SUM(CASE WHEN e.action = 'denied' THEN 1 ELSE 0 END) AS denied,
+            COUNT(DISTINCT e.item_id) AS items,
+            SUM(e.bytes) AS bytes
+       FROM access_events e LEFT JOIN "user" u ON u.id = e.user_id
+      WHERE e.ts >= ? GROUP BY e.user_id
+      ORDER BY items DESC, views DESC LIMIT 100`,
+  )
+    .bind(since)
+    .all();
+  return c.json({ hours, since, usage: results ?? [] });
+});
+
+adminRoutes.get("/library", async (c) => {
+  const q = (c.req.query("q") ?? "").trim().toLowerCase();
+  const [sections, items] = await c.env.DB.batch<Record<string, unknown>>([
+    c.env.DB.prepare(
+      `SELECT s.id, s.title, COUNT(i.id) AS items, COALESCE(SUM(i.bytes), 0) AS bytes
+         FROM sections s LEFT JOIN items i ON i.section_id = s.id
+        GROUP BY s.id ORDER BY s.sort, s.title`,
+    ),
+    c.env.DB.prepare(
+      `SELECT i.id, i.title, i.section_id, i.mime, i.bytes, i.is_honeytoken, i.created_at
+         FROM items i
+        WHERE (? = '' OR lower(i.title) LIKE '%' || ? || '%' OR lower(i.r2_key) LIKE '%' || ? || '%')
+        ORDER BY i.created_at DESC LIMIT 100`,
+    ).bind(q, q, q),
+  ]);
+  return c.json({ sections: sections?.results ?? [], items: items?.results ?? [] });
+});
+
+adminRoutes.get("/policies", async (c) => {
+  const { results } = await c.env.DB.prepare("SELECT * FROM quota_policies ORDER BY id").all();
+  return c.json({ policies: results ?? [] });
+});
+
+adminRoutes.post("/policies/:id", async (c) => {
+  const id = c.req.param("id");
+  const body = await c.req.json<{
+    distinct_items_per_day?: number;
+    section_coverage_pct?: number;
+    max_concurrent?: number;
+    max_bytes_per_day?: number;
+  }>();
+  await c.env.DB.prepare(
+    `UPDATE quota_policies
+        SET distinct_items_per_day = COALESCE(?, distinct_items_per_day),
+            section_coverage_pct = COALESCE(?, section_coverage_pct),
+            max_concurrent = COALESCE(?, max_concurrent),
+            max_bytes_per_day = COALESCE(?, max_bytes_per_day)
+      WHERE id = ?`,
+  )
+    .bind(
+      body.distinct_items_per_day ?? null,
+      body.section_coverage_pct ?? null,
+      body.max_concurrent ?? null,
+      body.max_bytes_per_day ?? null,
+      id,
+    )
+    .run();
+  await audit(c.env.DB, c.get("user").id, "update_policy", id + " " + JSON.stringify(body));
+  return c.json({ ok: true });
+});
+
+adminRoutes.get("/storage", async (c) => {
+  const [items, keys, events, honey] = await c.env.DB.batch<{ n: number; bytes: number }>([
+    c.env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS bytes FROM items"),
+    c.env.DB.prepare("SELECT COUNT(*) AS n FROM object_keys"),
+    c.env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS bytes FROM access_events WHERE ts >= ?").bind(
+      Date.now() - 86400000,
+    ),
+    c.env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE is_honeytoken = 1"),
+  ]);
+  return c.json({
+    items: items?.results?.[0]?.n ?? 0,
+    bytes: items?.results?.[0]?.bytes ?? 0,
+    encrypted: keys?.results?.[0]?.n ?? 0,
+    eventsToday: events?.results?.[0]?.n ?? 0,
+    bytesToday: events?.results?.[0]?.bytes ?? 0,
+    honeytokens: honey?.results?.[0]?.n ?? 0,
+  });
+});
