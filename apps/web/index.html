@@ -1063,12 +1063,20 @@
   }
 
   var aiSeq = 0;
-  function aiFileHtml(it) {
-    var ext = /pdf/i.test(it.mime || "") ? "PDF" : /image/i.test(it.mime || "") ? "IMG" : "FILE";
+  // The folder already names the device, so the row shows only the file's own name.
+  function cleanName(title, device) {
+    var name = String(title || "");
+    if (device) {
+      var d = String(device).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      name = name.replace(new RegExp("^" + d + "\\s*[\u2014\u2013-]*\\s*", "i"), "");
+    }
+    return name.trim() || String(title || "ملف");
+  }
+
+  function aiFileHtml(it, device) {
     return '<button class="ai-file" data-ai-item="' + esc(it.id || "") +
       '" data-ai-mime="' + esc(it.mime || "") + '" data-ai-title="' + esc(it.title || "") + '">' +
-      '<span class="ty">' + ext + '</span>' +
-      '<span class="nm">' + esc(it.title || "ملف") + '</span>' +
+      '<span class="nm">' + esc(cleanName(it.title, device)) + '</span>' +
       '<span class="go">\u2039</span></button>';
   }
 
@@ -1078,7 +1086,8 @@
       return !needle || String(it.title || "").toLowerCase().indexOf(needle) !== -1;
     });
     if (!list.length) return '<div class="ai-pick-h">لا يوجد اسم مطابق.</div>';
-    return list.map(aiFileHtml).join("");
+    var device = (m.group && m.group.device) || "";
+    return list.map(function (it) { return aiFileHtml(it, device); }).join("");
   }
 
   function aiOptionsHtml(m) {
@@ -1093,7 +1102,7 @@
     var g = m.group || {};
     var list = (g.devices && g.devices.length) ? g.devices : [{ device: g.device, count: g.count }];
     return list.map(function (d) {
-      var label = (d.count || 0) + " ملفاً — اضغط لعرض الأسماء";
+      var label = "كل الأسماء (" + (d.count || 0) + ")";
       var open = m.pickerOpen && m.pickerDevice === d.device;
       return '<button class="ai-card ai-group' + (open ? " on" : "") + '" data-ai-group="' +
         esc(m.id || "") + '" data-ai-device="' + esc(d.device || "") + '">' +
@@ -1278,6 +1287,12 @@
       var device = folder.getAttribute("data-ai-device");
       var msg = aiChat.msgs.filter(function (m) { return m.id === msgId; })[0];
       if (!msg || msg.pickerLoading) return;
+      // Another version: ask about it, so its own fault chips come back instead
+      // of dropping the user into a raw list.
+      if (!msg.group || msg.group.device !== device) {
+        aiAsk("\u0645\u062e\u0637\u0637 " + device);
+        return;
+      }
       if (msg.pickerOpen && msg.pickerDevice === device) {   // same folder: fold it back
         msg.picker = [];
         msg.pickerQ = "";

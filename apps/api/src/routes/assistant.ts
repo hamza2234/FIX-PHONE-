@@ -9,7 +9,17 @@ import { requireAuth } from "../middleware/require-auth";
  * what was meant. A chat that answers "أهلاً" with a list of PDFs is worse than
  * no chat at all.
  */
-const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+/**
+ * Open-weights models on Workers AI, best first. Every one is free to self-host
+ * and Apache/MIT-style licensed; the chain means a retired id costs one retry,
+ * not a dead assistant.
+ */
+const MODEL_CHAIN = [
+  "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "@cf/openai/gpt-oss-120b",
+  "@cf/meta/llama-4-scout-17b-16e-instruct",
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+];
 const MAX_ITEMS = 10;
 const MAX_HISTORY = 8;
 const MAX_QUESTION = 300;
@@ -58,6 +68,8 @@ const MODEL_WORDS: Record<string, string> = {
   سمارت: "smart", ذكي: "smart", نوت: "note", برو: "pro", بلس: "plus",
   بلسه: "plus", لايت: "lite", ايدج: "edge", ماكس: "max", الترا: "ultra",
   ميني: "mini", بلاي: "play", برايم: "prime", بلاس: "plus", شاومي: "xiaomi",
+  // "هونر اكس 8" is the catalogue's HONOR X8.
+  اكس: "x",
 };
 
 const COMPAT_WORDS = ["توافق", "متوافق", "ينفع", "تنفع", "بديل", "بدائل", "compat", "يقبل"];
@@ -135,7 +147,13 @@ export function readQuestion(text: string): Plan {
     if (word.length < 2 && !/\d/.test(word)) continue;
     keep.push(lookup(BRAND_WORDS, word) ?? lookup(MODEL_WORDS, word) ?? word);
   }
-  const tokens = [...new Set(keep)].slice(0, 6);
+  const merged: string[] = [];
+  for (const word of keep) {
+    const prev = merged[merged.length - 1];
+    if (prev === "x" && /^\d/.test(word)) merged[merged.length - 1] = prev + word;
+    else merged.push(word);
+  }
+  const tokens = [...new Set(merged)].slice(0, 6);
 
   if (!tokens.length) return { intent: "ask", device: "", tokens: [], brand };
   const wantsFiles = FILE_WORDS.some((w) => folded.includes(w));
@@ -481,7 +499,7 @@ async function folderOptions(env: Env, device: string, bucket?: Bucket) {
     if (!label || seen.has(label.toLowerCase())) continue;
     seen.add(label.toLowerCase());
     options.push({ id: row.id, label, title: row.title, mime: row.mime });
-    if (options.length === 14) break;
+    if (options.length === 18) break;
   }
   return options;
 }
@@ -589,29 +607,67 @@ async function similarDevices(env: Env, plan: Plan): Promise<string> {
 
 /** The model reads a messy question and returns a plan; anything it cannot
  *  state cleanly is dropped rather than guessed. */
+interface AIMessage {
+  content?: unknown;
+  tool_calls?: { id: string; type?: string; function: { name: string; arguments: string } }[];
+}
+
+/** Raw assistant message, so tool calls survive; null when every model failed. */
+async function runAIMessage(env: Env, input: Record<string, unknown>): Promise<AIMessage | null> {
+  if (!env.AI) return null;
+  const chain = env.AI_MODEL ? [env.AI_MODEL, ...MODEL_CHAIN] : MODEL_CHAIN;
+  for (const model of chain) {
+    try {
+      const out = (await env.AI.run(model, input)) as {
+        response?: unknown;
+        choices?: { message?: AIMessage }[];
+      };
+      const message = out.choices?.[0]?.message;
+      if (message?.tool_calls?.length) return message;
+      const raw = message?.content ?? out.response;
+      const text = typeof raw === "string" ? raw : Array.isArray(raw) ? raw.map(String).join(" ") : "";
+      if (text.trim()) return { ...message, content: text.trim() };
+    } catch {
+      // Model retired or unavailable on this account: fall through to the next.
+    }
+  }
+  return null;
+}
+
+async function runAI(env: Env, input: Record<string, unknown>): Promise<string> {
+  const message = await runAIMessage(env, input);
+  const raw = message?.content;
+  return typeof raw === "string" ? raw : "";
+}
+
+const PLAN_PROMPT = [
+  "اقرأ سؤال فني صيانة هواتف وأعد JSON فقط بلا شرح ولا علامات كود:",
+  '{"device":"اسم الموديل بحروف إنجليزية صغيرة كما يُكتب في المكتبة أو \"\"",' +
+    '"part":"lcd|battery|ic|flex|cover|\"\"",' +
+    '"intent":"compat|files|greet"}',
+  "الأرقام المكتوبة بالحروف تُحوَّل لأرقام: سفن=7، عشرة=10، بلس=plus، برو=pro.",
+  "part: الشاشة/التاتش/اللمس=lcd، البطارية=battery، آيسي/شريحة/بصمة=ic،" +
+    " فلاتة/شحن/سوكت/هاندز فري=flex، كفر/غطاء=cover.",
+  "intent=compat إذا سأل عن توافق أو بديل قطعة، files إذا طلب مخطط/عطل/بوردة،" +
+    " greet للتحية أو الكلام العام.",
+  "أمثلة:",
+  '«عطل لجهاز ايفون سفن بلس» -> {"device":"iphone 7 plus","part":"","intent":"files"}',
+  '«توافق شاشة سمارت 7» -> {"device":"smart 7","part":"lcd","intent":"compat"}',
+  '«هونر اكس 8 مش بيشحن عايز فلاتة» -> {"device":"honor x8","part":"flex","intent":"files"}',
+  '«السلام عليكم» -> {"device":"","part":"","intent":"greet"}',
+].join("\n");
+
 async function modelPlan(env: Env, question: string): Promise<Plan | null> {
   if (!env.AI) return null;
   try {
-    const out = (await env.AI.run(MODEL, {
+    const text = await runAI(env, {
       messages: [
-        {
-          role: "system",
-          content:
-            "استخرج من سؤال الفني حقولاً فقط وأعد JSON بلا شرح: " +
-            '{"device":"اسم الموديل بالإنجليزية كما في المكتبة أو فراغ",' +
-            '"part":"lcd|battery|ic|flex|cover|فراغ",' +
-            '"intent":"compat|files|greet"}. ' +
-            "compat إذا سأل عن توافق قطعة، files إذا طلب مخططاً، greet للتحية.",
-        },
+        { role: "system", content: PLAN_PROMPT },
         { role: "user", content: question.slice(0, MAX_QUESTION) },
       ],
-      max_tokens: 90,
-    })) as {
-      response?: unknown;
-      choices?: { message?: { content?: unknown } }[];
-    };
-    const raw = out.choices?.[0]?.message?.content ?? out.response;
-    const text = typeof raw === "string" ? raw : Array.isArray(raw) ? raw.map(String).join(" ") : "";
+      max_tokens: 120,
+      temperature: 0.1,
+    });
     const match = text.match(/\{[\s\S]*\}/);
     if (!match) return null;
     const parsed = JSON.parse(match[0]) as { device?: string; part?: string; intent?: string };
@@ -644,21 +700,219 @@ const SYSTEM_CHAT = [
 
 /** Free-form repair talk: the model's own knowledge, no catalogue needed. */
 async function chatReply(env: Env, history: ChatMessage[], question: string, context = ""): Promise<string | null> {
-  if (!env.AI) return null;
+  const text = await runAI(env, {
+    messages: [
+      { role: "system", content: SYSTEM_CHAT + (context ? `\n\nمعلومات من مكتبة التطبيق (اذكرها إن كانت مفيدة):\n${context}` : "") },
+      ...history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+    ],
+    max_tokens: 400,
+    temperature: 0.4,
+  });
+  return text || null;
+}
+
+/* ------------------------------------------------------------------- agent */
+
+/**
+ * The model drives the catalogue: it decides which query to run and the reply is
+ * built only from what came back. That is what makes dialect-heavy questions
+ * ("مش بياخد شحن") land on real files instead of a generic lecture.
+ */
+interface AgentUi {
+  answer?: string;
+  items?: AssistantItem[];
+  options?: { id: string; label: string; title: string; mime: string }[];
+  versions?: string[];
+  group?: {
+    device: string;
+    count: number;
+    devices: { device: string; count: number }[];
+    bucket: Bucket | null;
+  };
+  compat?: CompatAnswer["compat"];
+  choices?: { part: Bucket; label: string }[];
+  device?: string;
+}
+
+const AGENT_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "find_diagrams",
+      description:
+        "مخططات وملفات جهاز موجودة فعلاً في مكتبة التطبيق. استخدمها في أي طلب مخطط أو عطل أو بوردة أو أسماء ملفات.",
+      parameters: {
+        type: "object",
+        properties: {
+          device: { type: "string", description: "اسم الموديل كما كتبه المستخدم أو بالإنجليزية" },
+          part: { type: "string", description: "lcd|battery|ic|flex|cover عند تحديد قطعة" },
+        },
+        required: ["device"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "find_compat",
+      description: "توافقات القطع (شاشة/بطارية/آيسي/فلكس/كفر) لجهاز من قاعدة التوافقات.",
+      parameters: {
+        type: "object",
+        properties: {
+          device: { type: "string" },
+          part: { type: "string", description: "lcd|battery|ic|flex|cover" },
+        },
+        required: ["device"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_devices",
+      description: "أسماء الأجهزة الموجودة في المكتبة، للتحقق من كتابة الموديل قبل الحكم بأنه غير موجود.",
+      parameters: {
+        type: "object",
+        properties: { q: { type: "string", description: "اسم الجهاز أو الماركة أو جزء منها" } },
+        required: ["q"],
+      },
+    },
+  },
+];
+
+const AGENT_PROMPT = [
+  "أنت «مساعد تيكو»، فني صيانة هواتف خبير. تفهم كل اللهجات العربية (مصرية، خليجية، شامية، مغربية) والإنجليزية.",
+  "قبل أي كلام عن مكتبة التطبيق (مخططات، ملفات، توافقات) استخدم الأدوات: find_diagrams أو find_compat أو list_devices.",
+  "كل اسم ملف أو موديل أو توافق تذكره يجب أن يكون مأخوذاً من نتيجة أداة. لا تخترع شيئاً.",
+  "لو رجعت الأداة «لا يوجد»، قل ذلك بصراحة واقترح أقرب اسم رجعته، واطلب من المستخدم تأكيده.",
+  "بعد نتيجة الأداة: قل ماذا وجدت باختصار، واقترح خطوة واحدة واضحة (مثلاً: افتح مخطط الشحن).",
+  "لأسئلة الأعطال العامة أجب من خبرتك بخطوات فحص قصيرة مرتبة، وبتحذير سلامة واحد فقط عند البطارية أو الحرارة.",
+  "الرد بالعربية، جمل قصيرة، بلا مقدمات ولا خاتمة طويلة.",
+].join("\n");
+
+function safeJson(text: string): Record<string, unknown> {
   try {
-    const out = (await env.AI.run(MODEL, {
-      messages: [
-        { role: "system", content: SYSTEM_CHAT + (context ? `\n\nمعلومات من مكتبة التطبيق (اذكرها إن كانت مفيدة):\n${context}` : "") },
-        ...history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
-      ],
-      max_tokens: 380,
-    })) as { response?: unknown; choices?: { message?: { content?: unknown } }[] };
-    const raw = out.choices?.[0]?.message?.content ?? out.response;
-    const text = typeof raw === "string" ? raw : Array.isArray(raw) ? raw.map(String).join(" ") : "";
-    return text.trim() || null;
+    const value = JSON.parse(text) as unknown;
+    return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   } catch {
-    return null;
+    return {};
   }
+}
+
+function planFromArgs(args: Record<string, unknown>): Plan {
+  const device = fold(String(args.device ?? args.q ?? "")).trim();
+  const tokens = device
+    .split(" ")
+    .filter((t) => t.length > 1 || /\d/.test(t))
+    .slice(0, 6);
+  const part = fold(String(args.part ?? "")).trim();
+  const bucket = part ? (lookup(PART_WORDS, part) ?? (BUCKETS as readonly string[]).includes(part) ? (part as Bucket) : undefined) : undefined;
+  return { intent: "files", device: tokens.join(" "), tokens, bucket };
+}
+
+async function runTool(env: Env, name: string, args: Record<string, unknown>): Promise<{ content: string; ui: AgentUi }> {
+  if (name === "list_devices") {
+    const q = fold(String(args.q ?? "")).trim();
+    if (!q) return { content: "لا يوجد استعلام.", ui: {} };
+    const { results } = await env.DB.prepare(
+      `SELECT device, COUNT(DISTINCT title) AS n FROM items
+        WHERE device IS NOT NULL AND lower(device) LIKE ?
+        GROUP BY device ORDER BY n DESC LIMIT 12`,
+    )
+      .bind(like(q))
+      .all<{ device: string; n: number }>();
+    const rows = results ?? [];
+    return {
+      content: rows.length
+        ? rows.map((row) => `${row.device} (${row.n} ملف)`).join(" | ")
+        : "لا يوجد جهاز بهذا الاسم في المكتبة.",
+      ui: {},
+    };
+  }
+
+  const plan = planFromArgs(args);
+  if (!plan.tokens.length) return { content: "لم يصل اسم جهاز واضح.", ui: {} };
+
+  if (name === "find_compat") {
+    const docs = await docsFor(env, plan);
+    const answer = await compatAnswer(env, plan, docs);
+    const summary = (answer.compat?.blocks ?? [])
+      .map((block) => {
+        const models = block.groups.flatMap((group) => group.models).slice(0, 8);
+        return `${block.label}: ${models.join(", ") || "لا يوجد"}`;
+      })
+      .join("\n");
+    return {
+      content: summary || answer.answer,
+      ui: { compat: answer.compat, choices: answer.choices, device: answer.device },
+    };
+  }
+
+  const groups = await deviceGroups(env, plan);
+  if (!groups.length) {
+    const near = await similarDevices(env, plan);
+    return {
+      content: near
+        ? `لا يوجد جهاز بهذا الاسم. أسماء قريبة موجودة: ${near}`
+        : "لا يوجد جهاز بهذا الاسم في المكتبة.",
+      ui: {},
+    };
+  }
+  const first = groups[0]!;
+  const options = await folderOptions(env, first.device, plan.bucket);
+  const versions = groups
+    .filter((row) => row.device !== first.device)
+    .map((row) => row.device)
+    .slice(0, 4);
+  return {
+    content: JSON.stringify({
+      device: first.device,
+      files: first.count,
+      fileNames: options.map((option) => option.label),
+      otherVersions: versions,
+    }),
+    ui: {
+      options,
+      versions,
+      device: first.device,
+      group: { device: first.device, count: first.count, devices: [first], bucket: plan.bucket ?? null },
+    },
+  };
+}
+
+async function agentReply(env: Env, history: ChatMessage[], question: string): Promise<AgentUi | null> {
+  if (!env.AI) return null;
+  const messages: Record<string, unknown>[] = [
+    { role: "system", content: AGENT_PROMPT },
+    ...history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+  ];
+  if (!history.some((m) => m.role === "user" && m.content === question)) {
+    messages.push({ role: "user", content: question });
+  }
+  let ui: AgentUi = {};
+  for (let round = 0; round < 3; round++) {
+    const message = await runAIMessage(env, {
+      messages,
+      tools: AGENT_TOOLS,
+      max_tokens: 700,
+      temperature: 0.3,
+    });
+    if (!message) return null;
+    const calls = message.tool_calls ?? [];
+    if (calls.length) {
+      messages.push({ role: "assistant", content: message.content ?? "", tool_calls: calls });
+      for (const call of calls) {
+        const result = await runTool(env, call.function.name, safeJson(call.function.arguments));
+        ui = { ...ui, ...result.ui };
+        messages.push({ role: "tool", tool_call_id: call.id, content: result.content.slice(0, 1800) });
+      }
+      continue;
+    }
+    const text = typeof message.content === "string" ? message.content.trim() : "";
+    if (!text) return null;
+    return { ...ui, answer: text };
+  }
+  return null;
 }
 
 export const assistantRoutes = new Hono<AppEnv>();
@@ -717,6 +971,8 @@ assistantRoutes.post("/assistant", async (c) => {
   }
 
   if (!plan.tokens.length && !plan.bucket) {
+    const agent = await agentReply(c.env, history, question);
+    if (agent?.answer) return c.json({ ...agent, items: agent.items ?? [], source: "agent" });
     const talked = await chatReply(c.env, history, question);
     return c.json({
       answer:
@@ -732,8 +988,12 @@ assistantRoutes.post("/assistant", async (c) => {
     const doc = docs[0] ?? null;
     const result = await compatAnswer(c.env, plan, docs);
     if (doc) return c.json({ ...result, source: "compat" });
-    // A real model name that the library does not hold gets the honest "not
-    // found" plus neighbours; only a vague question goes to the model.
+    // Nothing matched: the model may still know the name the user meant, so it
+    // gets one tool-driven attempt before the honest "not found" is shown.
+    const agent = await agentReply(c.env, history, question);
+    if (agent?.answer) {
+      return c.json({ ...result, ...agent, answer: agent.answer, source: "agent" });
+    }
     if (looksLikeModel(plan)) return c.json({ ...result, source: "compat" });
     const talked = await chatReply(c.env, history, question);
     return c.json({ answer: talked ?? result.answer, items: [], source: talked ? "chat" : "compat" });
@@ -742,6 +1002,10 @@ assistantRoutes.post("/assistant", async (c) => {
   const result = await filesAnswer(c.env, plan);
   const group = (result as { group?: unknown }).group;
   if (result.items.length || group) return c.json({ ...result, source: "files" });
+  const agent = await agentReply(c.env, history, question);
+  if (agent?.answer) {
+    return c.json({ ...result, ...agent, answer: agent.answer, source: "agent" });
+  }
   if (looksLikeModel(plan)) return c.json({ ...result, source: "files" });
   const talked = await chatReply(c.env, history, question, result.answer);
   return c.json({ answer: talked ?? result.answer, items: [], source: talked ? "chat" : "files" });

@@ -229,3 +229,19 @@ prefetches SCREEN, then BATTERY, then GLASS in the background.
   of its diagrams if any, and never an invented repair checklist.
 - Latin names are always rendered inside `dir="ltr";unicode-bidi:isolate` spans; mixing them
   into Arabic lines scrambles the bidi order.
+
+## Assistant brain: open-weights model + tool calling
+
+- The chat model is `@cf/deepseek-ai/deepseek-v4.1-flash-1214` (MIT, open weights), with
+  `gpt-oss-120b` → `llama-4-scout` → `llama-3.3-70b` as fallbacks in `MODEL_CHAIN`.
+  `AI_MODEL` pins a single model without a redeploy of the chain.
+- The model is not asked to remember the catalogue. It is given three tools
+  (`find_diagrams`, `find_compat`, `list_devices`); every device, file name and compat row
+  in a reply must come from a tool result. Dialect-heavy questions ("مش بياخد شحن خالص")
+  reach the same D1 queries the rule parser uses.
+- The rule parser still runs first: it is free and instant for clear questions. The agent
+  runs only when the rules find nothing, then its structured payload (options, versions,
+  group, compat) is returned next to the model's text so the UI keeps its chips.
+- Deprecated/blocked on this account: `qwen3-30b`, `gemma-3`, `kimi-k2`, `apertus`.
+  Reasoning-only ids (`qwen3.8-27b`, `glm-5.3`, `gemma-4-26b`) return empty `content`
+  unless the token budget is large, so they are not in the chain.

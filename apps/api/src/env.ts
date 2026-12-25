@@ -16,6 +16,8 @@ export interface Env {
   CF_VERSION_METADATA?: { id: string };
   /** Workers AI: the assistant's brain, no server of our own. */
   AI?: { run: (model: string, input: unknown) => Promise<unknown> };
+  /** Pins one open-weights model; the built-in chain is used when unset. */
+  AI_MODEL?: string;
 }
 
 export interface AuthUser {
