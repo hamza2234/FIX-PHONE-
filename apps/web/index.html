@@ -1355,7 +1355,13 @@
     $("brands-title").textContent = "التوافقات";
     if (!list.length) {
       // No brand matches: fall back to a global search over every brand's compat rows.
-      if (q.length >= MIN_QUERY) return renderGlobalCompatSearch(q, grid);
+      if (q.length >= MIN_QUERY) {
+        // Typing must never wait on the network: the request leaves after the
+        // finger rests, so the keyboard opens instantly.
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () { renderGlobalCompatSearch(q, grid); }, 280);
+        return;
+      }
       grid.innerHTML = '<div class="center">لا توجد شركات مطابقة</div>';
       return;
     }
@@ -1372,7 +1378,7 @@
     });
   }
 
-  var globalSeq = 0;
+  var globalSeq = 0, searchTimer = null;
   function renderGlobalCompatSearch(q, grid) {
     var seq = ++globalSeq;
     grid.innerHTML = '<div class="center">جارٍ البحث في كل الشركات…</div>';
