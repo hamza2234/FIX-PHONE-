@@ -69,12 +69,22 @@ authRoutes.use("*", async (c, next) => {
   if (account.role === "owner" || account.role === "admin") return next();
 
   const bound = await boundDevice(c.env.DB, account.id);
-  if (bound && bound !== deviceId) {
-    return c.json({ code: "device_locked", message: "device_locked" }, 403);
-  }
 
   await next();
-  if (!bound && c.res.status === 200) await bindDevice(c.env.DB, account.id, deviceId);
+  if (c.res.status !== 200) return;
+  if (bound && bound !== deviceId) {
+    // A reinstall, a repair, a new phone: a real owner is never refused. The phone
+    // that holds the account moves, and the move is recorded for the dashboard.
+    await c.env.DB.prepare("DELETE FROM device_bindings WHERE user_id = ?").bind(account.id).run();
+    await bindDevice(c.env.DB, account.id, deviceId);
+    await c.env.DB.prepare(
+      "INSERT INTO admin_audit_log (actor_id, action, target, detail, ts) VALUES (?, ?, ?, ?, ?)",
+    )
+      .bind(account.id, "device_moved", account.id, `${bound} -> ${deviceId}`, Date.now())
+      .run();
+  } else if (!bound) {
+    await bindDevice(c.env.DB, account.id, deviceId);
+  }
 });
 
 authRoutes.on(["GET", "POST"], "/*", (c) => getAuth(c.env).handler(c.req.raw));

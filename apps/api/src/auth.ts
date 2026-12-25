@@ -99,7 +99,15 @@ function build(env: Env) {
             if (staff) return { data: { deviceId } };
             const maxDevices = Math.max(1, account?.plan_devices ?? 1);
             const bound = (results ?? []).map((row) => row.deviceId);
-            if (!deviceAllowed(maxDevices, bound, deviceId)) return false;
+            if (!deviceAllowed(maxDevices, bound, deviceId)) {
+              // Newest phone wins: a reinstalled app or a replaced handset must never
+              // lock the real owner out. The older session is closed instead.
+              await env.DB.prepare(
+                `DELETE FROM session WHERE "userId" = ? AND "deviceId" IS NOT NULL AND "deviceId" <> ?`,
+              )
+                .bind(session.userId, deviceId)
+                .run();
+            }
 
             return { data: { deviceId } };
           },
