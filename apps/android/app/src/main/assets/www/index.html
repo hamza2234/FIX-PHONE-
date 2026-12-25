@@ -2576,7 +2576,7 @@
     return '<div class="card" style="border-inline-start-color:' + meta.color + '">' +
       '<div class="top"><span class="tag" style="color:' + meta.color + ';background:' +
       rgba(meta.color, .1) + ';border-color:' + rgba(meta.color, .28) + '">' + meta.icon + " " +
-      esc(meta.label) + (row.brand ? ' · ' + esc(brandNameOf(row.brand)) : "") + '</span>' +
+      esc(meta.label) + brandTag(row) + '</span>' +
       (row.title ? '<span class="part-title">' + mark(row.title, query) + '</span>' : "") +
       (row.model ? '<span class="sub-inline">' + esc(row.model) + '</span>' : "") +
       '<span class="dim" style="font-size:11px;font-weight:700;margin-inline-start:auto">' +
@@ -2585,6 +2585,12 @@
       (row.extra ? '<div class="part-extra">' + esc(row.extra) + '</div>' : "") +
       scoreLine(row, query) +
       '<div class="chips">' + chips + '</div></div>';
+  }
+
+  /** A merged card carries rows of more than one brand: name every one of them. */
+  function brandTag(row) {
+    var brands = row.brands && row.brands.length ? row.brands : (row.brand ? [row.brand] : []);
+    return brands.length ? ' · ' + brands.map(function (b) { return esc(brandNameOf(b)); }).join(' · ') : "";
   }
 
   /** Exact matches read 100٪ and sink to the bottom as the number drops. */

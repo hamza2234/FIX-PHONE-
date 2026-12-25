@@ -605,35 +605,71 @@ type CompatCard = {
   hit?: string;
   /** Brand of the model doc, so the brand word can be dropped before scoring. */
   owner?: string;
+  /** Every brand whose row carries this card; the primary comes first. */
+  brands?: string[];
 };
 
 /**
  * The source ships one row per physical part, so a screen shared by 11 parts
  * arrives as 11 identical phone lists. Keep one card and state how many parts
- * carry it.
+ * carry it. A card whose phones all sit inside another card of the same part is
+ * the same shelf row read short: its phones join the longer list rather than
+ * being dropped, so no phone disappears from a row.
  */
-function dedupeCards(cards: CompatCard[]): CompatCard[] {
+function dedupeCards(cards: CompatCard[], preferBrand = ""): CompatCard[] {
+  const identity = (card: CompatCard) => card.brand || card.owner || "";
+  const phoneSet = (card: CompatCard) =>
+    new Set(card.models.map((m) => dedupeKey(m.brand || identity(card), m.model)));
+
   const seen = new Map<string, CompatCard>();
   for (const card of cards) {
-    const key = [card.kind, card.models.map((m) => normModel(m.model)).sort().join("|")].join("::");
+    const key = [card.kind, [...phoneSet(card)].sort().join("|")].join("::");
     const hit = seen.get(key);
-    if (hit) hit.variants += 1;
-    else seen.set(key, card);
+    if (hit) hit.variants += card.variants;
+    else
+      seen.set(key, {
+        ...card,
+        models: [...card.models],
+        brands: identity(card) ? [identity(card)] : [],
+      });
   }
-  // The two sources overlap: a part row often lists a few of the phones its model
-  // doc already lists. Same part, smaller phone set = the same card again.
+
   const part = (card: CompatCard) =>
     [card.kind, normModel(card.title ?? ""), normModel(card.extra ?? "")].join("::");
-  const sets = new Map<string, Set<string>[]>();
+  const buckets = new Map<string, CompatCard[]>();
   const kept: CompatCard[] = [];
   for (const card of [...seen.values()].sort((a, b) => b.models.length - a.models.length)) {
-    const models = new Set(card.models.map((m) => dedupeKey("", normModel(m.model))));
-    const bucket = sets.get(part(card)) ?? [];
-    const inside = bucket.some((big) => models.size <= big.size && [...models].every((m) => big.has(m)));
-    if (inside) continue;
-    bucket.push(models);
-    sets.set(part(card), bucket);
-    kept.push(card);
+    const bucket = buckets.get(part(card)) ?? [];
+    buckets.set(part(card), bucket);
+    const own = phoneSet(card);
+    const host = bucket.find((big) => {
+      const set = phoneSet(big);
+      return own.size <= set.size && [...own].every((p) => set.has(p));
+    });
+    if (!host) {
+      bucket.push(card);
+      kept.push(card);
+      continue;
+    }
+    const have = phoneSet(host);
+    host.models.push(
+      ...card.models.filter((m) => !have.has(dedupeKey(m.brand || identity(card), m.model))),
+    );
+    host.variants += card.variants;
+    host.brands = [...new Set([...(host.brands ?? []), ...(card.brands ?? [])])];
+    // The brand being browsed keeps the label; the phones stay merged.
+    const wanted = preferBrand.toLowerCase();
+    if (wanted && identity(card).toLowerCase() === wanted && identity(host).toLowerCase() !== wanted) {
+      host.brand = card.brand;
+      host.owner = card.owner ?? host.owner;
+    }
+  }
+
+  for (const card of kept) {
+    const primary = identity(card);
+    if (primary && card.brands) {
+      card.brands.sort((a, b) => (a === primary ? -1 : b === primary ? 1 : 0));
+    }
   }
   return kept;
 }
@@ -711,23 +747,55 @@ function rankCards(cards: CompatCard[], query: string, preferBrand = ""): Compat
   return scored.map((x) => x.card);
 }
 
-/** Every part row of one brand that lists this model, with the full phone list. */
+/**
+ * The brand a phone name starts with, so pages opened without a doc still know
+ * which word to drop ("Infinix Smart 7" -> "smart 7").
+ */
+async function brandForName(db: D1Database, name: string): Promise<string> {
+  const flat = normModel(name).replace(/[^a-z0-9\u0600-\u06ff]/g, "");
+  if (!flat) return "";
+  const { results } = await db
+    .prepare("SELECT key, label, members FROM compat_brands")
+    .all<{ key: string; label: string; members: string }>();
+  for (const row of results ?? []) {
+    for (const word of [row.key, row.label, ...safeJson<string[]>(row.members, [])]) {
+      const flatWord = compatBrandName(word).replace(/[^a-z0-9\u0600-\u06ff]/g, "");
+      if (flatWord && flat.startsWith(flatWord)) return word;
+    }
+  }
+  return "";
+}
+
+/**
+ * Every part row that lists this phone, with the full phone list. A row names the
+ * phone its own way ("smart 7" for the Infinix "Infinix Smart 7") and may belong
+ * to another brand, so the comparison drops the brand word on both sides.
+ */
 async function rowsForModel(
   db: D1Database,
   model: string,
+  brand = "",
 ): Promise<CompatCard[]> {
-  const wanted = normModel(model);
+  // The page may be opened by a name with no doc behind it, so both spellings count:
+  // the name as written and the name with the brand word removed.
+  const wanted = new Set([
+    dedupeKey(brand, normModel(model)),
+    dedupeKey("", withoutBrand(brand, model)),
+  ]);
   const { results } = await db
     .prepare(
       `SELECT id, brand, type, sub, models FROM compat_rows WHERE LOWER(models) LIKE ?
         ORDER BY sort, id`,
     )
-    .bind(`%${wanted}%`)
+    .bind(`%${withoutBrand(brand, model)}%`)
     .all<{ id: string; brand: string; type: string; sub: string; models: string }>();
+  const same = (rowBrand: string, phone: string) =>
+    wanted.has(dedupeKey(rowBrand, normModel(phone))) || wanted.has(dedupeKey("", normModel(phone)));
   return (results ?? [])
-    .filter((row) => safeJson<string[]>(row.models, []).some((m) => normModel(m) === wanted))
+    .filter((row) => safeJson<string[]>(row.models, []).some((m) => same(row.brand ?? "", m)))
     .map<CompatCard>((row) => ({
       kind: row.type,
+      brand: row.brand,
       title: row.sub ?? "",
       extra: "",
       variants: 1,
@@ -875,7 +943,8 @@ catalogRoutes.get("/catalog/compat/model", async (c) => {
       ).filter((p) => p.title || p.models.length)
     : [];
 
-  const partRows = dedupeCards(await rowsForModel(c.env.DB, modelName));
+  const brand = doc?.brand ?? (await brandForName(c.env.DB, modelName));
+  const partRows = dedupeCards(await rowsForModel(c.env.DB, modelName, brand), brand);
   if (!doc && !partRows.length) return c.json({ error: "not_found" }, 404);
 
   return c.json({
@@ -1025,7 +1094,11 @@ catalogRoutes.get("/catalog/compat/search-rows", async (c) => {
     });
 
   // Closest match first, screens first among equals; the client shows the score.
-  const ranked = rankCards(dedupeCards([...rows, ...docs]), q, scoped?.baseKey ?? "");
+  const ranked = rankCards(
+    dedupeCards([...rows, ...docs], scoped?.baseKey ?? ""),
+    q,
+    scoped?.baseKey ?? "",
+  );
   return c.json({ total: ranked.length, rows: ranked.slice(0, limit) });
 });
 
