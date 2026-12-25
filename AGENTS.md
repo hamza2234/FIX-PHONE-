@@ -150,6 +150,13 @@ Gotchas learned the hard way:
   `brand_rows` (~1.4 MB, once per version); `compatSearchLocal()` in `apps/web/index.html`
   mirrors `search-rows` (rank, dedupe, brand scoping via `buildOwnedIndex`). Both sides must
   change together: compare them with a query matrix before shipping a matcher edit.
+- Diagrams are mostly **PDFs**: the base layer renders the page at fit size once, and
+  `paintCropPdf()` renders only the visible window at `fit * scale * dpr` with a translate,
+  so zoom stays 1:1 and light. Never re-render the whole page at zoom scale.
+- Trace isolation reads a pixel the technician taps (`pickTrace`) and washes the rest of the
+  board white where the colour does not match; the coloured nets already drawn in the file
+  are the master paths. Do not draw invented pins or paths on top of a schematic.
+
 - Sharpness at any zoom is two layers, not one big image: `#viewer-canvas` holds the page
   decoded at screen size (cheap to move), and `paintCrop()` cuts the visible window out of
   the original pixels into `#viewer-crop` at exactly the screen's pixel size whenever a
