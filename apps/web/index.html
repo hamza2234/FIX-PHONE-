@@ -5,7 +5,10 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#F4F6FB" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FF7A18'/%3E%3Ctext x='32' y='44' font-size='30' font-family='system-ui' font-weight='700' text-anchor='middle' fill='%231a1205'%3EFX%3C/text%3E%3C/svg%3E" />
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
+<link rel="icon" href="/assets/icon-192.png" sizes="192x192" />
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
 <title>تيكو — Tekko</title>
 <style>
   :root{
@@ -41,7 +44,8 @@
   header{display:flex;align-items:center;gap:10px;padding:14px 14px 8px}
   header h1{font-size:17px;font-weight:900;margin:0}
   header .mark,.login .mark{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;
-    font-weight:900;font-size:14px;background:linear-gradient(145deg,var(--accent),var(--accent2));color:#1a1205}
+    background:linear-gradient(145deg,var(--accent),var(--accent2))}
+  .mark .mk{width:70%;height:70%;display:block}
   header .spacer{flex:1}
   .clockbtn{position:relative}
   .clockbtn .hand{transform-origin:12px 12px;animation:sweep 60s steps(60, end) infinite}
@@ -349,10 +353,11 @@
 </style>
 </head>
 <body class="booting">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mark" viewBox="0 0 512 512"><path fill="#fff" fill-rule="evenodd" d="M187.00,56.00 H325.00 A56.00,56.00 0 0 1 381.00,112.00 V400.00 A56.00,56.00 0 0 1 325.00,456.00 H187.00 A56.00,56.00 0 0 1 131.00,400.00 V112.00 A56.00,56.00 0 0 1 187.00,56.00 Z M197.64,84.00 H314.36 A38.64,38.64 0 0 1 353.00,122.64 V389.36 A38.64,38.64 0 0 1 314.36,428.00 H197.64 A38.64,38.64 0 0 1 159.00,389.36 V122.64 A38.64,38.64 0 0 1 197.64,84.00 Z"/><path fill="#fff" fill-rule="evenodd" d="M227.00,100.00 H285.00 A7.00,7.00 0 0 1 292.00,107.00 V107.00 A7.00,7.00 0 0 1 285.00,114.00 H227.00 A7.00,7.00 0 0 1 220.00,107.00 V107.00 A7.00,7.00 0 0 1 227.00,100.00 Z"/><path fill="#fff" fill-rule="evenodd" d="M314.34,253.99 L333.04,255.80 L333.04,280.20 L314.34,282.01 L307.16,299.35 L319.10,313.85 L301.85,331.10 L287.35,319.16 L270.01,326.34 L268.20,345.04 L243.80,345.04 L241.99,326.34 L224.65,319.16 L210.15,331.10 L192.90,313.85 L204.84,299.35 L197.66,282.01 L178.96,280.20 L178.96,255.80 L197.66,253.99 L204.84,236.65 L192.90,222.15 L210.15,204.90 L224.65,216.84 L241.99,209.66 L243.80,190.96 L268.20,190.96 L270.01,209.66 L287.35,216.84 L301.85,204.90 L319.10,222.15 L307.16,236.65 Z M226.00,268.00 A30.00,30.00 0 1 1 286.00,268.00 A30.00,30.00 0 1 1 226.00,268.00 Z"/></symbol></svg>
   <div id="offline-bar" hidden>لا يوجد اتصال بالإنترنت — التطبيق يعمل، لكن البحث وعرض المخططات يحتاجان اتصالاً.</div>
 <section class="screen active" id="s-login">
   <div class="login">
-    <div class="mark">FX</div>
+    <div class="mark"><svg class="mk" aria-hidden="true"><use href="#mark"/></svg></div>
     <h2>تيكو</h2>
     <p>مخططات وتوافقات صيانة الهواتف</p>
     <span class="trialchip" id="trial-chip" hidden></span>
@@ -428,7 +433,7 @@
 
 <section class="screen" id="s-home">
   <header>
-    <div class="mark">FX</div>
+    <div class="mark"><svg class="mk" aria-hidden="true"><use href="#mark"/></svg></div>
     <h1>تيكو</h1>
     <div class="spacer"></div>
     <button class="iconbtn clockbtn" id="btn-account" title="حسابي">
@@ -589,7 +594,7 @@
 </section>
   <div class="blocked" id="update-wall" hidden>
     <div class="card">
-      <div class="mark">FX</div>
+      <div class="mark"><svg class="mk" aria-hidden="true"><use href="#mark"/></svg></div>
       <h2>تحديث مطلوب</h2>
       <p id="update-text">صدر إصدار أحدث من تيكو. حدّث التطبيق من متجر Play للمتابعة.</p>
       <a class="wa" id="update-link" hidden target="_blank" rel="noopener"
@@ -599,7 +604,7 @@
 
   <div class="blocked" id="blocked" hidden>
     <div class="card">
-      <div class="mark">FX</div>
+      <div class="mark"><svg class="mk" aria-hidden="true"><use href="#mark"/></svg></div>
       <h2 id="blocked-title">التطبيق غير متاح الآن</h2>
       <p id="blocked-text"></p>
       <a class="wa" id="blocked-wa" hidden target="_blank" rel="noopener">تواصل مع الدعم على واتساب</a>
@@ -1445,7 +1450,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26z2", APP_VERSION = "2.1.1";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25z3", APP_VERSION = "2.2.0";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },

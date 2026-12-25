@@ -24,6 +24,7 @@
 - Integration setup lives in `vitest.config.ts`: migrations are injected as `SQL_INIT`/`SQL_CATALOG`/`SQL_AUTH` string bindings (the pool cannot resolve `?raw`), `isolatedStorage` is false so state survives across tests in a file, and rate limiting is disabled when `ENVIRONMENT=test`.
 - Apply migrations statement by statement; `env.DB.exec` crashes in this pool version. When adding a migration that integration tests exercise, add its SQL to `vitest.config.ts` as a `SQL_*` binding and `applySql` it in the setup.
 - Client-side: `apps/android/app/src/main/assets/www/index.html` is a byte-for-byte copy of `apps/web/index.html` and is the offline fallback. Copy it after every web edit or the APK goes blank without a network.
+- The icon is generated, not drawn by hand: `python3 apps/web/scripts/make-icon.py` writes `apps/web/assets/icon*.png|svg`, the launcher mipmaps and the adaptive-icon vectors. Change the geometry constants in that script and re-run; never edit the PNGs.
 
 ## Do not touch
 - `hamza2234/Bluesky` and branch `fixphone-isolated` (must stay at `6411dd1`). Work only on `fix-phone`.
