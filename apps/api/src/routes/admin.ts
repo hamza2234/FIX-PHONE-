@@ -452,8 +452,9 @@ adminRoutes.post("/access", async (c) => {
     if (!["off", "subscribers", "closed"].includes(body.mode)) return c.json({ error: "bad_mode" }, 400);
     await setConfig(c.env.DB, "lock_mode", body.mode);
   }
-  if (body.trial_days !== undefined) {
-    const days = Math.max(0, Math.min(3650, Math.round(Number(body.trial_days) || 0)));
+  const requested = Number(body.trial_days);
+  if (body.trial_days !== undefined && body.trial_days !== null && !Number.isNaN(requested)) {
+    const days = Math.max(0, Math.min(3650, Math.round(requested)));
     await setConfig(c.env.DB, "trial_days", String(days));
   }
   await audit(c.env.DB, c.get("user").id, "access_policy", JSON.stringify(body));

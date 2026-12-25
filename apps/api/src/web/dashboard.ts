@@ -880,12 +880,19 @@ export const dashboardJs = `
   }
 
   el('access-save').onclick = function () {
+    var trialRaw = el('access-trial').value;
+    var payload = { mode: el('access-mode').value };
+    // An empty box means "leave my gift as it is", never "set it to zero".
+    if (trialRaw !== '' && trialRaw !== null) payload.trial_days = Number(trialRaw);
     api('/v1/admin/access', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ mode: el('access-mode').value, trial_days: Number(el('access-trial').value) }),
-    }).then(function () { loadAccess(); el('access-state').textContent += ' — تم الحفظ'; })
-      .catch(function () { el('access-state').textContent = 'تعذر الحفظ'; });
+      body: JSON.stringify(payload),
+    }).then(function (d) {
+      el('access-trial').value = d.trial_days;
+      el('access-mode').value = d.mode;
+      el('access-state').textContent = 'محفوظ: القفل = ' + d.mode + ' · هدية التسجيل = ' + d.trial_days + ' يوم';
+    }).catch(function () { el('access-state').textContent = 'تعذر الحفظ'; });
   };
 
   el('gift-scope').onchange = function () {
