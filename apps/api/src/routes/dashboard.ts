@@ -1,8 +1,24 @@
 import { Hono } from "hono";
+import type { MiddlewareHandler } from "hono";
+import { getAuth } from "../auth";
 import type { AppEnv } from "../env";
 import { dashboardCsp, dashboardHtml, dashboardJs } from "../web/dashboard";
 
 export const dashboardRoutes = new Hono<AppEnv>();
+
+/**
+ * The panel does not exist for anyone but the owner: no login screen, no hint
+ * that the path is there. Owners reach it after signing in to the app, because
+ * the tile in the app only shows up for them.
+ */
+const ownerOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+  const user = session?.user as { role?: string | null; banned?: boolean | null } | undefined;
+  if (!user || user.role !== "owner" || user.banned) return c.notFound();
+  await next();
+};
+
+dashboardRoutes.use("*", ownerOnly);
 
 dashboardRoutes.get("/", (c) =>
   c.body(dashboardHtml, 200, {
