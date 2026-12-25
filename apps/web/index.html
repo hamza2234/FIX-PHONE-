@@ -1557,9 +1557,8 @@
     return '<div class="card" data-row="' + esc(row.id) + '" style="border-inline-start-color:' + meta.color + '">' +
       '<div class="top"><span class="tag" style="color:' + meta.color + ';background:' +
       rgba(meta.color, .1) + ';border-color:' + rgba(meta.color, .28) + '">' +
-      meta.icon + " " + esc(meta.label) + '</span>' +
-      (row.brand ? '<span class="tag" style="color:#475569;background:#F1F5F9;border-color:#E2E8F0">' +
-        esc(brandNameOf(row.brand)) + '</span>' : "") +
+      meta.icon + " " + esc(meta.label) +
+      (row.brand ? ' · ' + esc(brandNameOf(row.brand)) : "") + '</span>' +
       (row.sub ? '<span class="sub-inline">' + mark(row.sub, query) + '</span>' : "") +
       '<span class="dim" style="font-size:11px;font-weight:700;margin-inline-start:auto">' +
       (row.models || []).length + ' موديل</span>' +
