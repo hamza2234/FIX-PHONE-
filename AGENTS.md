@@ -267,6 +267,7 @@ and a 500 on whatever route was running. Do not memoise the instance.
 - The compat screen reads `parts` / `compatibilities` / `device_models`; the chat used to read `compat_model_docs`, so "Smart 7" existed in one and not the other. `compatRows()` in `assistant.ts` now queries the same tables first and returns `compatRows` (part + fitting models + match percent), falling back to the docs only when the parts library has nothing.
 - A part can belong to several matched names ("Smart 7" and "Smart 7 HD"): the row is labelled with the closest name, and that model's chip is the highlighted one.
 - When the requested part is missing for the model, the chat shows the model's other rows and says the part is not recorded, instead of a bare "not found".
+- Matching is strict: every typed word must appear in the model name. A word the library never spells ("اتش" in "سمارت 7 اتش دي") is dropped, but if only a bare number survives ("ايفون 13" → "13") no rows are shown, because A13 / Moto G13 read as wrong answers.
 
 ## The assistant must not hand out the library
 - Every file is metered when it is opened (distinct items/day, section coverage, bytes/day, concurrent streams), so a prose list would bypass the meter. `BULK_REQUEST` in `assistant.ts` refuses "كل الملفات / كل الموديلات / list all / dump" before the model is called, and the prompt repeats the rule.

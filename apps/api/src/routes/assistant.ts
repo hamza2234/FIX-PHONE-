@@ -272,14 +272,30 @@ function rowScore(model: string, plan: Plan): number {
  */
 async function compatRows(env: Env, plan: Plan): Promise<CompatRowOut[]> {
   if (!plan.tokens.length) return [];
+  // A word the library does not spell at all ("اتش" in "سمارت 7 اتش دي") is
+  // dropped; a word it does spell must match, otherwise "ايفون 13" would answer
+  // with A13 and Moto G13 just because they carry a 13.
   const likes = plan.tokens.map((token) => like(token));
-  const modelRows = await env.DB.prepare(
-    `SELECT id, brand, model FROM device_models
-      WHERE ${plan.tokens.map(() => "lower(model) LIKE ?").join(" AND ")}
-      ORDER BY LENGTH(model)
-      LIMIT 12`,
+  const counts = await env.DB.prepare(
+    `SELECT ${plan.tokens
+      .map((_, i) => `SUM(CASE WHEN lower(model) LIKE ?${i + 1} THEN 1 ELSE 0 END) AS t${i}`)
+      .join(", ")} FROM device_models`,
   )
     .bind(...likes)
+    .first<Record<string, number>>();
+  const tokens = plan.tokens.filter((_, i) => Number(counts?.[`t${i}`] ?? 0) > 0);
+  if (!tokens.length) return [];
+  // The library has no iPhone rows at all: matching "13" alone would answer a
+  // different phone's screen, which reads like a wrong row.
+  if (tokens.length < plan.tokens.length && tokens.every((token) => /^\d+$/.test(token))) return [];
+
+  const modelRows = await env.DB.prepare(
+    `SELECT id, brand, model FROM device_models
+      WHERE ${tokens.map(() => "lower(model) LIKE ?").join(" AND ")}
+      ORDER BY LENGTH(model)
+      LIMIT 24`,
+  )
+    .bind(...tokens.map((token) => like(token)))
     .all<{ id: string; brand: string; model: string }>();
   const models = modelRows.results ?? [];
   if (!models.length) return [];
@@ -325,12 +341,13 @@ async function compatRows(env: Env, plan: Plan): Promise<CompatRowOut[]> {
     owners.set(part.id, list);
   }
 
+  const scored = { ...plan, tokens };
   const rows = new Map<string, CompatRowOut>();
   for (const part of parts) {
     if (rows.has(part.id)) continue;
     const device = (owners.get(part.id) ?? [])
       .filter(Boolean)
-      .sort((a, b) => rowScore(b, plan) - rowScore(a, plan))[0] ?? "";
+      .sort((a, b) => rowScore(b, scored) - rowScore(a, scored))[0] ?? "";
     const all = byPart.get(part.id) ?? [];
     // The searched model goes first so the row reads "this is the one you asked about".
     const ordered = all
@@ -341,9 +358,9 @@ async function compatRows(env: Env, plan: Plan): Promise<CompatRowOut[]> {
       label: LABEL_OF[part.category] ?? part.category,
       name: part.name,
       sku: part.sku,
-      models: ordered.slice(0, 12),
+      models: ordered.slice(0, 40),
       modelCount: all.length,
-      score: rowScore(device, plan),
+      score: rowScore(device, scored),
       hit: device,
     });
   }

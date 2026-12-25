@@ -1197,23 +1197,28 @@
     }).join("");
   }
 
-  /** Part rows straight from parts/compatibilities, same source as the compat screen. */
+  /** Part rows in the same card the compat screen draws: tag, name, score, chips. */
   function aiCompatRowsHtml(rows) {
     if (!rows || !rows.length) return "";
     var html = rows.map(function (r) {
-      var chips = (r.models || []).map(function (m) {
+      var meta = typeMeta(r.category);
+      var models = (r.models || []).map(function (m) {
         var name = typeof m === "string" ? m : (m.model || "");
         var hit = typeof m === "string" ? false : !!m.hit;
         return '<span' + (hit ? ' class="hit"' : '') + '>' + esc(name) + '</span>';
       }).join("");
       var score = Number(r.score || 0);
-      return '<div class="ai-cmp-blk">' +
-        '<div class="ai-cmp-t"><span class="p">' + esc(r.label || r.category || "") + '</span>' +
-        (r.name ? '<span class="n">' + esc(r.name) + '</span>' : '') +
-        '<span class="x">' + (r.modelCount || 0) + ' موديل</span></div>' +
+      return '<div class="ai-cmp-blk" style="border-inline-start:3px solid ' + meta.color + '">' +
+        '<div class="ai-cmp-t">' +
+          '<span class="p" style="color:' + meta.color + ';background:' + rgba(meta.color, .1) +
+            ';border:1px solid ' + rgba(meta.color, .28) + '">' + meta.icon + ' ' + esc(meta.label) + '</span>' +
+          (r.name ? '<span class="n">' + esc(r.name) + '</span>' : '') +
+          (r.sku ? '<span class="x">' + esc(r.sku) + '</span>' : '') +
+          '<span class="x" style="margin-inline-start:auto;font-weight:700">' + (r.modelCount || 0) + ' موديل</span>' +
+        '</div>' +
         (score ? '<div class="score"><span class="sbar"><i style="width:' + Math.min(100, score) +
           '%"></i></span>تطابق ' + score + '٪' + (r.hit ? ' · ' + esc(r.hit) : "") + '</div>' : "") +
-        (chips ? '<div class="ai-cmp-m">' + chips + '</div>' : '') +
+        (models ? '<div class="ai-cmp-m">' + models + '</div>' : '') +
         '</div>';
     }).join("");
     return '<div class="ai-cmp">' + html + '</div>';
