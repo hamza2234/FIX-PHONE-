@@ -26,6 +26,7 @@ export default defineWorkersConfig({
             SQL_COMPAT_EDITS: sql("migrations/0009_compat_owner_edits.sql"),
             SQL_COMPAT_SUBS: sql("migrations/0010_compat_sub_brands.sql"),
             SQL_COMPAT_JUNK: sql("migrations/0012_compat_strip_bracket_junk.sql"),
+            SQL_COMPAT_EXTRA_BRANDS: sql("migrations/0014_compat_extra_brands.sql"),
           },
         },
       },

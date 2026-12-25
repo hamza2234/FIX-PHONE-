@@ -64,17 +64,28 @@ That is the data behind the model pages, and it is not part of the type rows.
    87 Poco.
 
 Endpoints: `/v1/catalog/compat/library/{brands,types,pool,search}` (type rows, brand may be
-a sub-brand key), `/v1/catalog/compat/models?q=` (model search, dedupes `Redmi 9A` vs
-`Xiaomi Redmi 9A`), `/v1/catalog/compat/model?id=` (all parts of one model).
+a sub-brand key), `/v1/catalog/compat/models?q=&brand=&type=` (model search **and** listing:
+with a `brand` and no `q` it returns every model of that brand, dedupes `Redmi 9A` vs
+`Xiaomi Redmi 9A`, and carries `counts.{lcd,battery,ic,flex,cover}`),
+`/v1/catalog/compat/model-types?brand=` (how many models carry each part kind — the type
+tabs), `/v1/catalog/compat/model?id=` (all parts of one model).
 
-UI: brand grid with group cards (Xiaomi → Xiaomi|Redmi|Poco tabs, Infinix → Infinix|Tecno),
-type tabs starting with "الكل", 2-character minimum, every model of every matched row shown
-(no "N أخرى", no cap), model chips open the per-model part page.
+UI: the brand grid states **model** counts (`compat_model_docs`, the app's
+`compatibility_search`), not part-row counts — Xiaomi 336, Realme 319, Infinix 198,
+Samsung 168, Huawei 128, Vivo 127, Motorola 115, Itel 86, OnePlus 46, Nokia 32, Lenovo 31,
+LG 25, Sony 22. A parent's count includes its sub-brand models, so the group card and the
+brand screen agree. Inside a brand: type tabs from `model-types`, then the model list, then
+the per-model part page. Brands with no model docs at all (ZTE, Google, Reno, Meizu, iQOO)
+fall back to the part-row view (`library/types` + `library/pool`) and their card says
+"قطعة" instead of "موديل". `0014_compat_extra_brands.sql` adds Lenovo and LG, which exist
+only in `compatibility_search`.
 
 Gotchas learned the hard way:
 - Every element referenced as `$("id").addEventListener(...)` must exist in the markup; one
   stale id throws during boot and kills every listener after it. `SCREENS` must match the
   `<section class="screen">` ids exactly.
+- `api()` passes `cache: "no-store"`: a cached JSON reply shows stale counts next to fresh
+  ones (the model list updated while the grid still showed old numbers).
 - Search boxes need request-sequence guards (`poolSeq`/`modelSeq`/`devSeq`) and mode guards
   in `.then` handlers, otherwise a slow earlier response overwrites a newer one.
 - Brand logos are plain `<img>` without `loading="lazy"`: lazy images inside a hidden screen

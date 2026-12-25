@@ -286,36 +286,48 @@ catalogRoutes.get("/catalog/compat/rows", async (c) => {
   });
 });
 
-/** Model search across the full per-model part catalog (1,634 models). */
+const MODEL_TYPES = ["lcd", "battery", "ic", "flex", "cover"] as const;
+
+/** COUNT(*) of one bucket inside compat_model_docs.data. */
+const bucketCount = (kind: string) => `(SELECT COUNT(*) FROM json_each(data, '$.${kind}'))`;
+
+/** Model search/list across the full per-model part catalog (1,634 models). */
 catalogRoutes.get("/catalog/compat/models", async (c) => {
   const q = (c.req.query("q") ?? "").trim().toLowerCase();
-  const limit = clampLimit(c.req.query("limit") ?? "40");
-  if (q.length < 2) return c.json({ total: 0, models: [] });
+  const asked = Number(c.req.query("limit") ?? "");
+  const limit = Number.isFinite(asked) && asked > 0 ? Math.min(Math.floor(asked), 600) : 400;
+  const type = (c.req.query("type") ?? "").trim().toLowerCase();
+  if (type && !MODEL_TYPES.includes(type as (typeof MODEL_TYPES)[number])) {
+    return c.json({ error: "bad_type" }, 400);
+  }
 
   const brandKey = (c.req.query("brand") ?? "").trim().toLowerCase();
+  if (q.length < 2 && !brandKey) return c.json({ total: 0, models: [] });
   const scoped = brandKey ? await resolveBrand(c.env.DB, brandKey) : null;
+  if (brandKey && !scoped) return c.json({ error: "brand_unknown" }, 404);
   const virtual = scoped && scoped.brand.kind === "virtual" ? scoped.brand.keyword.toLowerCase() : "";
-  const brandSql = scoped ? " AND UPPER(brand) = UPPER(?)" + (virtual ? " AND search_text LIKE ?" : "") : "";
+  const brandSql = scoped
+    ? " AND UPPER(brand) = UPPER(?)" + (virtual ? " AND search_text LIKE ?" : "")
+    : "";
   const brandBinds = scoped ? [scoped.baseKey, ...(virtual ? [`%${virtual}%`] : [])] : [];
+  const typeSql = type ? ` AND ${bucketCount(type)} > 0` : "";
 
   const { results } = await c.env.DB.prepare(
     `SELECT id, brand, model,
-            (SELECT COUNT(*) FROM json_each(data, '$.lcd')) +
-            (SELECT COUNT(*) FROM json_each(data, '$.battery')) +
-            (SELECT COUNT(*) FROM json_each(data, '$.ic')) +
-            (SELECT COUNT(*) FROM json_each(data, '$.flex')) +
-            (SELECT COUNT(*) FROM json_each(data, '$.cover')) AS parts
+            ${MODEL_TYPES.map((k) => `${bucketCount(k)} AS ${k}`).join(", ")},
+            ${MODEL_TYPES.map(bucketCount).join(" + ")} AS parts
        FROM compat_model_docs
-      WHERE search_text LIKE '%' || ? || '%'${brandSql}
-      LIMIT 400`,
+      WHERE search_text LIKE '%' || ? || '%'${brandSql}${typeSql}
+      LIMIT 600`,
   )
     .bind(q, ...brandBinds)
-    .all<{ id: string; brand: string; model: string; parts: number }>();
+    .all<{ id: string; brand: string; model: string; parts: number } & Record<string, number>>();
 
   // The mirror holds duplicates ("Redmi 9A" and "Xiaomi Redmi 9A"); keep the
   // richest doc per normalised name so one phone shows up once.
-  const best = new Map<string, { id: string; brand: string; model: string; parts: number }>();
-  for (const row of results ?? []) {
+  type ModelHit = { id: string; brand: string; model: string; parts: number } & Record<string, number>;
+  const best = new Map<string, ModelHit>();
+  for (const row of (results ?? []) as ModelHit[]) {
     const key = dedupeKey(row.brand, row.model);
     const current = best.get(key);
     if (!current || row.parts > current.parts || (row.parts === current.parts && row.model.length < current.model.length)) {
@@ -323,9 +335,49 @@ catalogRoutes.get("/catalog/compat/models", async (c) => {
     }
   }
   const models = [...best.values()]
-    .sort((a, b) => b.parts - a.parts || a.model.length - b.model.length || a.model.localeCompare(b.model))
-    .slice(0, limit);
+    .sort(
+      q.length >= 2
+        ? (a, b) => b.parts - a.parts || a.model.length - b.model.length || a.model.localeCompare(b.model)
+        : (a, b) => a.model.localeCompare(b.model),
+    )
+    .slice(0, limit)
+    .map((r) => ({
+      id: r.id,
+      brand: r.brand,
+      model: r.model,
+      parts: r.parts,
+      counts: {
+        lcd: Number(r.lcd ?? 0),
+        battery: Number(r.battery ?? 0),
+        ic: Number(r.ic ?? 0),
+        flex: Number(r.flex ?? 0),
+        cover: Number(r.cover ?? 0),
+      },
+    }));
   return c.json({ total: models.length, models });
+});
+
+/** How many models of one brand carry each kind of part — the type tabs. */
+catalogRoutes.get("/catalog/compat/model-types", async (c) => {
+  const brandKey = (c.req.query("brand") ?? "").trim().toLowerCase();
+  const scoped = brandKey ? await resolveBrand(c.env.DB, brandKey) : null;
+  if (brandKey && !scoped) return c.json({ error: "brand_unknown" }, 404);
+  const virtual = scoped && scoped.brand.kind === "virtual" ? scoped.brand.keyword.toLowerCase() : "";
+  const where = scoped ? "WHERE UPPER(brand) = UPPER(?)" + (virtual ? " AND search_text LIKE ?" : "") : "";
+  const binds = scoped ? [scoped.baseKey, ...(virtual ? [`%${virtual}%`] : [])] : [];
+
+  const row = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS models, ${MODEL_TYPES.map(
+      (k) => `SUM(CASE WHEN ${bucketCount(k)} > 0 THEN 1 ELSE 0 END) AS ${k}`,
+    ).join(", ")}
+       FROM compat_model_docs ${where}`,
+  )
+    .bind(...binds)
+    .first<{ models: number } & Record<string, number>>();
+
+  const types = MODEL_TYPES.map((k) => ({ type: k.toUpperCase(), models: Number(row?.[k] ?? 0) }))
+    .filter((t) => t.models > 0);
+  return c.json({ brand: brandKey, total: Number(row?.models ?? 0), types });
 });
 
 /** "XIAOMI / Xiaomi Redmi 9A" → "redmi 9a", so brand-prefixed twins collapse. */
@@ -461,6 +513,22 @@ catalogRoutes.get("/catalog/compat/library/brands", async (c) => {
     counts.set(b.key, Number(row?.n ?? 0));
   }
 
+  const modelDocs = await c.env.DB.prepare(
+    "SELECT UPPER(brand) AS brand, search_text FROM compat_model_docs",
+  ).all<{ brand: string; search_text: string }>();
+  const modelCounts = new Map<string, number>();
+  for (const b of brands) {
+    const base = b.kind === "virtual" ? keyOfFile(b.brand_file, brands) : b.key;
+    const keyword = b.kind === "virtual" ? b.keyword.toLowerCase() : "";
+    let n = 0;
+    for (const row of modelDocs.results ?? []) {
+      if (row.brand.toLowerCase().replace(/[^a-z0-9]/g, "") !== base.toLowerCase().replace(/[^a-z0-9]/g, "")) continue;
+      if (keyword && !(row.search_text ?? "").toLowerCase().includes(keyword)) continue;
+      n += 1;
+    }
+    modelCounts.set(b.key, n);
+  }
+
   const described = brands.map((b) => ({
     key: b.key,
     label: b.label,
@@ -470,6 +538,7 @@ catalogRoutes.get("/catalog/compat/library/brands", async (c) => {
     group: b.group_key,
     groupLabel: b.group_label,
     rows: counts.get(b.key) ?? 0,
+    models: modelCounts.get(b.key) ?? 0,
   }));
 
   const groups = new Map<string, { key: string; label: string; refs: string[] }>();

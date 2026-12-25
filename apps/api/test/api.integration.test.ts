@@ -111,6 +111,7 @@ beforeAll(async () => {
   await applySql(testEnv.SQL_COMPAT_EDITS!);
   await applySql(testEnv.SQL_COMPAT_SUBS!);
   await applySql(testEnv.SQL_COMPAT_JUNK!);
+  await applySql(testEnv.SQL_COMPAT_EXTRA_BRANDS!);
   await applySql(`CREATE TABLE compat_model_docs (id TEXT PRIMARY KEY, brand TEXT NOT NULL, model TEXT NOT NULL,
     search_text TEXT NOT NULL, data TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0)`);
   for (const doc of MODEL_FIXTURES) {
@@ -418,6 +419,34 @@ describe("compat library", () => {
     const keys = body.models.map((m) => m.model.toLowerCase().replace(/[^a-z0-9]/g, ""));
     expect(new Set(keys).size).toBe(keys.length);
     expect(body.models[0].parts).toBeGreaterThan(0);
+  });
+
+  it("lists every model of a brand without a search query", async () => {
+    const res = await call("/v1/catalog/compat/models?brand=infinix&limit=200");
+    const body = (await res.json()) as {
+      models: { id: string; model: string; parts: number; counts: Record<string, number> }[];
+    };
+    expect(res.status).toBe(200);
+    expect(body.models.length).toBeGreaterThan(0);
+    expect(body.models.some((m) => m.model.toLowerCase().indexOf("infinix") >= 0)).toBe(true);
+    expect(Object.keys(body.models[0].counts)).toEqual(["lcd", "battery", "ic", "flex", "cover"]);
+  });
+
+  it("counts the models that carry each kind of part", async () => {
+    const res = await call("/v1/catalog/compat/model-types?brand=infinix");
+    const body = (await res.json()) as { total: number; types: { type: string; models: number }[] };
+    expect(res.status).toBe(200);
+    expect(body.total).toBeGreaterThan(0);
+    expect(body.types.length).toBeGreaterThan(0);
+    expect(body.types.every((t) => t.models > 0 && t.models <= body.total)).toBe(true);
+  });
+
+  it("states a model count per brand, not just a row count", async () => {
+    const res = await call("/v1/catalog/compat/library/brands");
+    const body = (await res.json()) as { brands: { key: string; models: number }[] };
+    const infinix = body.brands.filter((b) => b.key === "infinix")[0];
+    expect(infinix.models).toBeGreaterThan(0);
+    expect(body.brands.map((b) => b.key)).toEqual(expect.arrayContaining(["lenovo", "lg"]));
   });
 
   it("returns every part of a model with all phones it fits", async () => {
