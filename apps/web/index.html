@@ -706,6 +706,7 @@
 
   /** The owner gets the dashboard tile; nobody else is offered it. */
   function loadRole() {
+    prefetchCompat();
     var tile = $("go-owner");
     if (!tile) return;
     api("/api/auth/get-session")
@@ -885,7 +886,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26d", APP_VERSION = "2.1.1";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26e", APP_VERSION = "2.1.1";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -1522,7 +1523,65 @@
   }
 
   var searchSeq = 0;
+
+  /** The library lives on the phone after the first sign-in, so typing costs nothing. */
+  function compatSnapshot() {
+    try { var raw = localStorage.getItem("fp_compat"); return raw ? JSON.parse(raw) : null; }
+    catch (e) { return null; }
+  }
+
+  function prefetchCompat() {
+    var cur = compatSnapshot();
+    api("/v1/catalog/compat/snapshot?v=" + encodeURIComponent(cur ? cur.version : ""))
+      .then(function (d) {
+        if (!d || d.unchanged || !d.rows) return;
+        try {
+          localStorage.setItem("fp_compat", JSON.stringify({
+            version: d.version, rows: d.rows, brands: d.brands || {}, at: Date.now()
+          }));
+        } catch (e) {}
+      })
+      .catch(function () {});
+  }
+
+  function localSearch(q) {
+    var snap = compatSnapshot();
+    if (!snap || !snap.rows) return null;
+    var toks = q.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (!toks.length) return null;
+    var brandKey = (state.compatBrand || "").toLowerCase();
+    var pats = toks.map(function (t) {
+      return new RegExp("(^|[^a-z0-9])" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    });
+    var out = [];
+    for (var i = 0; i < snap.rows.length && out.length < 200; i++) {
+      var r = snap.rows[i];
+      if (brandKey && String(r.brand).toLowerCase() !== brandKey) continue;
+      var hit = false;
+      for (var j = 0; j < r.models.length; j++) {
+        var hay = String(r.models[j]).toLowerCase();
+        var all = true;
+        for (var k = 0; k < pats.length; k++) { if (!pats[k].test(hay)) { all = false; break; } }
+        if (all) { hit = true; break; }
+      }
+      if (!hit) continue;
+      out.push({
+        id: r.id, brand: r.brand, kind: r.type, title: r.sub || "", extra: "",
+        variants: 1, source: "row",
+        models: r.models.map(function (m) { return { brand: r.brand, model: m, image: "" }; })
+      });
+    }
+    return out;
+  }
+
   function loadCompatSearchRows(q) {
+    var local = localSearch(q);
+    if (local) {
+      state.compatSearch = local;
+      state.browseShown = MAX_ROWS;
+      renderCompatSearchRows(q);
+      return;
+    }
     var seq = ++searchSeq;
     $("cd-sub").textContent = "جارٍ البحث…";
     $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';

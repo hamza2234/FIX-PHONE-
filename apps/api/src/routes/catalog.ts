@@ -880,6 +880,33 @@ catalogRoutes.get("/catalog/compat/model", async (c) => {
  * Search over both compat sources the app ships: the per-model docs (each part
  * with its phone list) and the part rows. Every hit is a complete row.
  */
+/**
+ * The whole compat library in one response. The app pulls this once and searches
+ * on the phone afterwards, so browsing does not spend a request per keystroke.
+ */
+catalogRoutes.get("/catalog/compat/snapshot", async (c) => {
+  const meta = await c.env.DB.prepare(
+    "SELECT COUNT(*) AS rows, MAX(id) AS stamp FROM compat_rows",
+  ).first<{ rows: number; stamp: string | null }>();
+  const version = `${meta?.rows ?? 0}-${meta?.stamp ?? ""}`;
+  if (c.req.query("v") === version) return c.json({ version, unchanged: true });
+  const { results } = await c.env.DB.prepare(
+    "SELECT id, brand, type, sub, models FROM compat_rows ORDER BY sort, id",
+  ).all<{ id: string; brand: string; type: string; sub: string; models: string }>();
+  const rows = (results ?? []).map((r) => ({
+    id: r.id,
+    brand: r.brand,
+    type: r.type,
+    sub: r.sub ?? "",
+    models: safeJson<string[]>(r.models, []),
+  }));
+  const brands: Record<string, number> = {};
+  for (const r of rows) brands[r.brand] = (brands[r.brand] ?? 0) + 1;
+  return c.json({ version, rows, brands }, 200, {
+    "cache-control": "private, max-age=300",
+  });
+});
+
 catalogRoutes.get("/catalog/compat/search-rows", async (c) => {
   const q = (c.req.query("q") ?? "").trim();
   const tokens = tokensOf(q);
