@@ -2015,7 +2015,7 @@
     return '<div class="card" style="border-inline-start-color:' + meta.color + '">' +
       '<div class="top"><span class="tag" style="color:' + meta.color + ';background:' +
       rgba(meta.color, .1) + ';border-color:' + rgba(meta.color, .28) + '">' + meta.icon + " " +
-      esc(meta.label) + '</span>' +
+      esc(meta.label) + (row.brand ? ' · ' + esc(brandNameOf(row.brand)) : "") + '</span>' +
       (row.title ? '<span class="part-title">' + mark(row.title, query) + '</span>' : "") +
       (row.model ? '<span class="sub-inline">' + esc(row.model) + '</span>' : "") +
       '<span class="dim" style="font-size:11px;font-weight:700;margin-inline-start:auto">' +
