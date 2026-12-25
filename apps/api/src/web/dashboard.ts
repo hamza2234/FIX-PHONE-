@@ -103,6 +103,7 @@ export const dashboardHtml = `<!doctype html>
                 <li class="nav-item"><button class="nav-link" data-tab="subs">الاشتراكات</button></li>
                 <li class="nav-item"><button class="nav-link" data-tab="library">المكتبة</button></li>
                 <li class="nav-item"><button class="nav-link" data-tab="sessions">الجلسات والأجهزة</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="account">حساب واحد</button></li>
                 <li class="nav-item"><button class="nav-link" data-tab="access">التحكم والهدايا</button></li>
                 <li class="nav-item"><button class="nav-link" data-tab="limits">حدود الاستخدام</button></li>
                 <li class="nav-item"><button class="nav-link" data-tab="alerts">التنبيهات</button></li>
@@ -135,6 +136,39 @@ export const dashboardHtml = `<!doctype html>
             </div>
           </div>
 
+          <div class="card mt-3" id="panel-account" hidden>
+            <div class="card-header"><h3 class="card-title">بحث عن حساب وتفعيله</h3></div>
+            <div class="card-body">
+              <div class="input-group">
+                <input class="form-control" id="acc-q" placeholder="البريد الإلكتروني أو معرّف الحساب">
+                <button class="btn btn-primary" id="acc-find">بحث</button>
+              </div>
+              <div class="text-muted small mt-1" id="acc-msg"></div>
+
+              <div id="acc-card" hidden class="mt-3">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                  <span class="badge" id="acc-state"></span>
+                  <strong id="acc-email" style="direction:ltr"></strong>
+                </div>
+                <table class="table table-sm table-borderless"><tbody id="acc-rows"></tbody></table>
+
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                  <button class="btn btn-sm btn-success" data-days="7">تفعيل ٧ أيام</button>
+                  <button class="btn btn-sm btn-success" data-days="30">٣٠ يوم</button>
+                  <button class="btn btn-sm btn-success" data-days="90">٩٠ يوم</button>
+                  <button class="btn btn-sm btn-success" data-days="365">سنة</button>
+                </div>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                  <button class="btn btn-sm btn-outline-danger" id="acc-expire">إنهاء الاشتراك</button>
+                  <button class="btn btn-sm btn-outline-secondary" id="acc-release">تحرير الجهاز</button>
+                  <button class="btn btn-sm btn-outline-secondary" id="acc-sessions">إلغاء الجلسات</button>
+                  <button class="btn btn-sm btn-outline-warning" id="acc-ban">حظر / رفع الحظر</button>
+                </div>
+                <div class="small mt-2" id="acc-action"></div>
+              </div>
+            </div>
+          </div>
+
           <div class="card mt-3" id="panel-access" hidden>
             <div class="card-header"><h3 class="card-title">التحكم في التطبيق</h3></div>
             <div class="card-body">
@@ -146,6 +180,28 @@ export const dashboardHtml = `<!doctype html>
                 <button class="btn btn-outline-secondary" id="ann-clear">إخفاء</button>
               </div>
               <div class="text-muted small mt-1" id="ann-state"></div>
+
+              <label class="form-label mt-3">رقم واتساب الدعم</label>
+              <div class="input-group">
+                <input class="form-control" id="sup-phone" inputmode="numeric" placeholder="964xxxxxxxxxx">
+                <button class="btn btn-outline-primary" id="sup-save">حفظ</button>
+              </div>
+              <div class="text-muted small mt-1" id="sup-state">بالصيغة الدولية بلا + أو أصفار بادئة</div>
+
+              <label class="form-label mt-3">إصدار التطبيق الأدنى المسموح</label>
+              <div class="row g-2">
+                <div class="col-12 col-md-4">
+                  <input class="form-control" id="ver-min" placeholder="2.1.1">
+                </div>
+                <div class="col-12 col-md-8">
+                  <input class="form-control" id="ver-store" placeholder="رابط متجر Play https://play.google.com/store/apps/details?id=...">
+                </div>
+              </div>
+              <div class="d-flex gap-2 mt-2 align-items-center flex-wrap">
+                <button class="btn btn-outline-primary" id="ver-save">حفظ الإصدار</button>
+                <button class="btn btn-outline-danger" id="ver-off">إيقاف الإجبار</button>
+                <span class="text-muted small" id="ver-state"></span>
+              </div>
 
               <hr class="my-3">
               <div class="row g-2 align-items-end">
@@ -602,7 +658,7 @@ export const dashboardJs = `
       Array.prototype.forEach.call(document.querySelectorAll('#tabs .nav-link'), function (n) {
         n.classList.toggle('active', n === tab);
       });
-      ['users', 'subs', 'library', 'sessions', 'access', 'limits', 'alerts', 'audit'].forEach(function (name) {
+      ['users', 'subs', 'library', 'sessions', 'account', 'access', 'limits', 'alerts', 'audit'].forEach(function (name) {
         var panel = el('panel-' + name);
         if (panel) panel.hidden = name !== tab.dataset.tab;
       });
@@ -610,10 +666,101 @@ export const dashboardJs = `
     };
   });
 
+  var accUser = null;
+
+  function accRow(label, value) {
+    return '<tr><th class="text-muted fw-normal" style="width:42%">' + label + '</th><td>' + value + '</td></tr>';
+  }
+
+  function fmtWhen(value) {
+    if (!value) return '—';
+    var d = new Date(typeof value === 'number' ? value : Date.parse(value));
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleString('ar', { dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  function renderAccount(a) {
+    accUser = a.user;
+    var sub = a.subscription;
+    var state = el('acc-state');
+    state.textContent = a.user.banned ? 'محظور' : sub && sub.active ? 'فعّال · ' + sub.plan_name : 'منتهي / بلا اشتراك';
+    state.className = 'badge ' + (a.user.banned ? 'bg-red-lt' : sub && sub.active ? 'bg-green-lt' : 'bg-yellow-lt');
+    el('acc-email').textContent = a.user.email;
+
+    el('acc-rows').innerHTML = [
+      accRow('معرّف الحساب', '<code style="direction:ltr">' + a.user.id + '</code>'),
+      accRow('الاسم', a.user.name || '—'),
+      accRow('الدور', a.user.role),
+      accRow('أُنشئ في', fmtWhen(a.user.created_at)),
+      accRow('الخطة', sub ? sub.plan_name + ' · ' + sub.status : 'لا يوجد اشتراك'),
+      accRow('المتبقي', sub && sub.active ? sub.days_left + ' يوم' : '—'),
+      accRow('ينتهي في', sub && sub.period_end ? fmtWhen(sub.period_end) : '—'),
+      accRow('الهاتف المرتبط', a.device ? '<code style="direction:ltr">' + a.device.device_id + '</code>' : 'غير مرتبط'),
+      accRow('وقت الربط', a.device ? fmtWhen(a.device.bound_at) : '—'),
+      accRow('آخر نشاط', fmtWhen(a.sessions.last_active)),
+      accRow('الجلسات', a.sessions.total),
+      accRow('آخر IP', a.sessions.ip || '—'),
+      accRow('آخر جهاز بالجلسة', a.sessions.device || '—'),
+      accRow('مشاهدات اليوم', a.usage.views_today),
+      accRow('مرفوضة اليوم', a.usage.denials_today),
+      accRow('إجمالي المرفوضة', a.usage.denials_total),
+      accRow('ملفات شاهدها', a.usage.items_seen),
+      accRow('آخر مشاهدة', fmtWhen(a.usage.last_view)),
+      accRow('تنبيهات', a.alerts.length ? a.alerts.map(function (x) { return x.rule + ' (' + x.severity + ')'; }).join('، ') : 'لا يوجد'),
+    ].join('');
+    el('acc-card').hidden = false;
+  }
+
+  function findAccount() {
+    var q = el('acc-q').value.trim();
+    if (!q) { el('acc-msg').textContent = 'اكتب البريد أو المعرّف'; return; }
+    el('acc-msg').textContent = 'جارٍ البحث…';
+    api('/v1/admin/account?q=' + encodeURIComponent(q)).then(function (a) {
+      el('acc-msg').textContent = '';
+      el('acc-action').textContent = '';
+      renderAccount(a);
+    }).catch(function (e) {
+      el('acc-card').hidden = true;
+      el('acc-msg').textContent = e.status === 404 ? 'لا يوجد حساب بهذا البريد أو المعرّف' : 'تعذر البحث';
+    });
+  }
+
+  function accAct(path, body, label) {
+    if (!accUser) return;
+    api(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(function () {
+      el('acc-action').textContent = label;
+      findAccount();
+    }).catch(function () { el('acc-action').textContent = 'تعذر التنفيذ'; });
+  }
+
+  el('acc-find').onclick = findAccount;
+  el('acc-q').onkeydown = function (e) { if (e.key === 'Enter') findAccount(); };
+
+  Array.prototype.forEach.call(document.querySelectorAll('#panel-account [data-days]'), function (btn) {
+    btn.onclick = function () {
+      accAct('/v1/admin/account/activate', { q: accUser.id, days: Number(btn.dataset.days), plan: 'pro' },
+        'تم تفعيل ' + btn.dataset.days + ' يوم');
+    };
+  });
+
+  el('acc-expire').onclick = function () { accAct('/v1/admin/account/expire', { q: accUser.id }, 'تم إنهاء الاشتراك'); };
+  el('acc-release').onclick = function () { accAct('/v1/admin/users/' + accUser.id + '/revoke-sessions', {}, 'تم تحرير الهاتف وإلغاء الجلسات'); };
+  el('acc-sessions').onclick = function () { accAct('/v1/admin/users/' + accUser.id + '/revoke-sessions', {}, 'تم إلغاء الجلسات'); };
+  el('acc-ban').onclick = function () {
+    accAct('/v1/admin/users/' + accUser.id + (accUser.banned ? '/unban' : '/ban'), {},
+      accUser.banned ? 'تم رفع الحظر' : 'تم الحظر');
+  };
+
   function loadAnnouncement() {
     api('/v1/announcement').then(function (a) {
       el('ann-title').value = a.title || '';
       el('ann-text').value = a.text || '';
+      el('sup-phone').value = a.support_phone || '';
+      el('sup-state').textContent = a.support_phone ? 'الزر يفتح واتساب على ' + a.support_phone : 'لا يوجد رقم — الزر مخفي';
       el('ann-state').textContent = a.text ? 'منشور الآن' : 'لا يوجد إعلان';
     }).catch(function () {});
   }
@@ -635,6 +782,42 @@ export const dashboardJs = `
     publishAnnouncement(el('ann-title').value.trim(), text);
   };
 
+  function loadVersion() {
+    fetch('/v1/app/config').then(function (r) { return r.json(); }).then(function (cfg) {
+      el('ver-min').value = cfg.min_version || '';
+      el('ver-store').value = cfg.store_url || '';
+      el('ver-state').textContent = cfg.min_version
+        ? 'الإصدارات الأقدم من ' + cfg.min_version + ' تُقفل وتُوجَّه للمتجر'
+        : 'لا يوجد إجبار على التحديث';
+    }).catch(function () {});
+  }
+
+  function saveVersion(minVersion, storeUrl) {
+    api('/v1/admin/app-version', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ min_version: minVersion, store_url: storeUrl }),
+    }).then(function () { loadVersion(); })
+      .catch(function () { el('ver-state').textContent = 'تحقق من صيغة الإصدار والرابط'; });
+  }
+
+  el('ver-save').onclick = function () { saveVersion(el('ver-min').value.trim(), el('ver-store').value.trim()); };
+  el('ver-off').onclick = function () {
+    el('ver-min').value = '';
+    saveVersion('', el('ver-store').value.trim());
+  };
+
+  el('sup-save').onclick = function () {
+    api('/v1/admin/support', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ phone: el('sup-phone').value }),
+    }).then(function (d) {
+      el('sup-state').textContent = d.phone ? 'الزر يفتح واتساب على ' + d.phone : 'تم إخفاء زر الدعم';
+      loadAnnouncement();
+    }).catch(function () { el('sup-state').textContent = 'رقم غير صالح — اكتب الصيغة الدولية'; });
+  };
+
   el('ann-clear').onclick = function () {
     el('ann-text').value = '';
     el('ann-title').value = '';
@@ -643,6 +826,7 @@ export const dashboardJs = `
 
   function loadAccess() {
     loadAnnouncement();
+    loadVersion();
     api('/v1/admin/access').then(function (d) {
       el('access-mode').value = d.mode;
       el('access-trial').value = d.trial_days;

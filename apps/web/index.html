@@ -80,6 +80,11 @@
   .blocked p{margin:0 0 16px;color:var(--muted);font-size:13.5px;line-height:1.7}
   .blocked button{border:0;border-radius:14px;padding:11px 18px;font:inherit;font-weight:800;cursor:pointer;
     background:linear-gradient(145deg,var(--accent),var(--accent2));color:#1a1205}
+  .wa{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:14px;padding:11px 16px;
+    font:inherit;font-size:13.5px;font-weight:800;text-decoration:none;background:#25D366;color:#06331a;
+    border:0;cursor:pointer;margin-top:9px}
+  .wa[hidden]{display:none!important}
+  .wa.small{padding:8px 13px;font-size:12.5px;margin-top:10px}
 
   .iconbtn{width:36px;height:36px;border-radius:12px;border:1px solid var(--surface2);background:var(--surface);
     color:var(--text);font-size:15px;display:grid;place-items:center;cursor:pointer}
@@ -421,12 +426,23 @@
     </div>
   </div>
 </section>
+  <div class="blocked" id="update-wall" hidden>
+    <div class="card">
+      <div class="mark">FX</div>
+      <h2>تحديث مطلوب</h2>
+      <p id="update-text">صدر إصدار أحدث من فكس فون. حدّث التطبيق من متجر Play للمتابعة.</p>
+      <a class="wa" id="update-link" hidden target="_blank" rel="noopener"
+         style="background:linear-gradient(145deg,var(--accent),var(--accent2));color:#1a1205">فتح متجر Play</a>
+    </div>
+  </div>
+
   <div class="blocked" id="blocked" hidden>
     <div class="card">
       <div class="mark">FX</div>
       <h2 id="blocked-title">التطبيق غير متاح الآن</h2>
       <p id="blocked-text"></p>
-      <button id="blocked-out">تسجيل الخروج</button>
+      <a class="wa" id="blocked-wa" hidden target="_blank" rel="noopener">تواصل مع الدعم على واتساب</a>
+      <div><button id="blocked-out" style="margin-top:9px">تسجيل الخروج</button></div>
     </div>
   </div>
 
@@ -449,6 +465,7 @@
           <button class="copy" id="acct-copy" hidden>نسخ المعرّف</button></div>
       </div>
       <div class="sheet-note" id="acct-note"></div>
+      <a class="wa small" id="acct-wa" hidden target="_blank" rel="noopener">تواصل مع الدعم على واتساب</a>
     </div>
   </div>
 
@@ -464,7 +481,7 @@
   var state = {
     token: localStorage.getItem(TOKEN_KEY) || "",
     deviceId: localStorage.getItem(DEVICE_KEY) || newDeviceId(),
-    mode: "schem", sections: [], section: null, device: null,
+    mode: "schem", sections: [], section: null, device: null, support: "",
     compatBrand: "", compatBrandLabel: "", compatType: "", compatSearch: [], compatTypePicked: false, compatBrands: [],
     compatGroups: [],
     stack: []
@@ -596,6 +613,58 @@
         }
         return data;
       });
+    });
+  }
+
+  /** Compares dotted versions; the owner raises the floor to force an update. */
+  function versionParts(value) {
+    return String(value || "").trim().split(".").map(function (n) { return parseInt(n, 10) || 0; });
+  }
+
+  function versionBelow(current, minimum) {
+    var a = versionParts(current), b = versionParts(minimum);
+    for (var i = 0; i < Math.max(a.length, b.length); i++) {
+      var x = a[i] || 0, y = b[i] || 0;
+      if (x !== y) return x < y;
+    }
+    return false;
+  }
+
+  function checkAppVersion() {
+    var ver = APP_VERSION;
+    try {
+      var fromShell = new URLSearchParams(location.search).get("ver");
+      if (fromShell) ver = fromShell;
+    } catch (e) {}
+    return fetch("/v1/app/config")
+      .then(function (r) { return r.json(); })
+      .then(function (cfg) {
+        state.serverLock = cfg.lock_mode || "off";
+        if (cfg.min_version && versionBelow(ver, cfg.min_version)) {
+          var link = $("update-link");
+          if (cfg.store_url) { link.href = cfg.store_url; link.hidden = false; }
+          $("update-wall").hidden = false;
+          return true;
+        }
+        return false;
+      })
+      .catch(function () { return false; });
+  }
+
+  function supportHref(message) {
+    if (!state.support) return "";
+    var text = encodeURIComponent(message || "مرحباً، أحتاج مساعدة في تطبيق فكس فون");
+    return "https://wa.me/" + state.support + "?text=" + text;
+  }
+
+  function paintSupport() {
+    [["blocked-wa", "أحتاج مساعدة في تفعيل حسابي على فكس فون"],
+     ["acct-wa", "أحتاج مساعدة في حسابي على فكس فون"]].forEach(function (pair) {
+      var node = $(pair[0]);
+      if (!node) return;
+      var href = supportHref(pair[1]);
+      node.hidden = !href;
+      if (href) node.href = href;
     });
   }
 
@@ -794,7 +863,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25z";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26b", APP_VERSION = "2.1.1";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -1291,6 +1360,8 @@
   function loadAnnouncement() {
     api("/v1/announcement")
       .then(function (a) {
+        state.support = (a && a.support_phone) || "";
+        paintSupport();
         var box = $("announce");
         if (!a || !a.text) { box.hidden = true; return; }
         var title = $("announce-title");
@@ -1299,7 +1370,10 @@
         $("announce-text").textContent = a.text;
         box.hidden = false;
       })
-      .catch(function () { $("announce").hidden = true; });
+      .catch(function () {
+        var box = $("announce");
+        if (box) box.hidden = true;
+      });
   }
 
   var quickSearch = $("go-quick-search");
@@ -1624,15 +1698,18 @@
   $("device-hint").textContent = "الجهاز: " + state.deviceId;
   syncOffline();
 
-  if (state.token) {
-    state.stack = ["home"];
-    show("home", false);
-    loadSections();
-    loadRole();
-    loadAnnouncement();
-  } else {
-    show("login", false);
-  }
+  checkAppVersion().then(function (blockedForUpdate) {
+    if (blockedForUpdate) return;
+    if (state.token) {
+      state.stack = ["home"];
+      show("home", false);
+      loadSections();
+      loadRole();
+      loadAnnouncement();
+    } else {
+      show("login", false);
+    }
+  });
 })();
 </script>
 

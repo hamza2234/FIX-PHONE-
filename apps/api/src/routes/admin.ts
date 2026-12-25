@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { D1Database } from "@cloudflare/workers-types";
 import { grantDays, lockMode, setConfig, trialDays } from "../lib/access";
 import { releaseDevice } from "../lib/device-binding";
 import { getAuth } from "../auth";
@@ -509,4 +510,158 @@ adminRoutes.post("/announcement", async (c) => {
   await setConfig(c.env.DB, "announce_title", text ? title : "");
   await audit(c.env.DB, c.get("user").id, "announcement", text.slice(0, 80));
   return c.json({ ok: true, title: text ? title : "", text });
+});
+
+/* ---------- ملف الحساب: بحث وتفاصيل وتفعيل ---------- */
+
+async function findAccount(db: D1Database, q: string) {
+  const key = q.trim();
+  if (!key) return null;
+  return db
+    .prepare('SELECT id, email, name, role, banned, "createdAt" FROM "user" WHERE id = ? OR lower(email) = ?')
+    .bind(key, key.toLowerCase())
+    .first<{ id: string; email: string; name: string | null; role: string | null; banned: number | null; createdAt: string }>();
+}
+
+adminRoutes.get("/account", async (c) => {
+  const account = await findAccount(c.env.DB, c.req.query("q") ?? "");
+  if (!account) return c.json({ error: "not_found" }, 404);
+  const now = Date.now();
+
+  const [sub, device, sessions, usage, alerts] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT s.plan_id, p.name AS plan_name, s.status, s.period_end
+         FROM subscriptions s LEFT JOIN plans p ON p.id = s.plan_id
+        WHERE s.user_id = ? ORDER BY s.period_end DESC LIMIT 1`,
+    )
+      .bind(account.id)
+      .first<{ plan_id: string; plan_name: string | null; status: string; period_end: number | null }>(),
+    c.env.DB.prepare("SELECT device_id, bound_at FROM device_bindings WHERE user_id = ?")
+      .bind(account.id)
+      .first<{ device_id: string; bound_at: number }>(),
+    c.env.DB.prepare(
+      `SELECT COUNT(*) AS total, MAX("updatedAt") AS last_active, MAX("ipAddress") AS ip,
+              MAX("deviceId") AS device
+         FROM "session" WHERE "userId" = ?`,
+    )
+      .bind(account.id)
+      .first<{ total: number; last_active: string | null; ip: string | null; device: string | null }>(),
+    c.env.DB.prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM access_events WHERE user_id = ? AND action <> 'denied' AND ts > ?) AS views_today,
+         (SELECT COUNT(*) FROM access_events WHERE user_id = ? AND action = 'denied' AND ts > ?) AS denials_today,
+         (SELECT COUNT(*) FROM access_events WHERE user_id = ? AND action = 'denied') AS denials_total,
+         (SELECT MAX(ts) FROM access_events WHERE user_id = ?) AS last_view,
+         (SELECT COUNT(DISTINCT item_id) FROM access_events WHERE user_id = ?) AS items_seen`,
+    )
+      .bind(account.id, now - 86400000, account.id, now - 86400000, account.id, account.id, account.id)
+      .first<{
+        views_today: number;
+        denials_today: number;
+        denials_total: number;
+        last_view: number | null;
+        items_seen: number;
+      }>(),
+    c.env.DB.prepare(
+      "SELECT rule, severity, ts FROM security_alerts WHERE user_id = ? ORDER BY ts DESC LIMIT 3",
+    )
+      .bind(account.id)
+      .all<{ rule: string; severity: string; ts: number }>(),
+  ]);
+
+  const active = Boolean(sub && sub.status === "active" && (sub.period_end === null || sub.period_end > now));
+  return c.json({
+    user: {
+      id: account.id,
+      email: account.email,
+      name: account.name,
+      role: account.role ?? "user",
+      banned: Boolean(account.banned),
+      created_at: account.createdAt,
+    },
+    subscription: sub
+      ? {
+          plan_id: sub.plan_id,
+          plan_name: sub.plan_name ?? sub.plan_id,
+          status: sub.status,
+          period_end: sub.period_end,
+          active,
+          days_left: active && sub.period_end ? Math.max(0, Math.ceil((sub.period_end - now) / 86400000)) : 0,
+        }
+      : null,
+    device: device ?? null,
+    sessions: {
+      total: sessions?.total ?? 0,
+      last_active: sessions?.last_active ?? null,
+      ip: sessions?.ip ?? null,
+      device: sessions?.device ?? null,
+    },
+    usage: usage ?? { views_today: 0, denials_today: 0, denials_total: 0, last_view: null, items_seen: 0 },
+    alerts: alerts.results ?? [],
+  });
+});
+
+adminRoutes.post("/account/activate", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { q?: string; days?: number; plan?: string };
+  const account = await findAccount(c.env.DB, body.q ?? "");
+  if (!account) return c.json({ error: "not_found" }, 404);
+  const days = Math.round(Number(body.days) || 0);
+  if (days < 1 || days > 3650) return c.json({ error: "bad_days" }, 400);
+  const planId = (body.plan ?? "pro").trim();
+  const plan = await c.env.DB.prepare("SELECT id FROM plans WHERE id = ?")
+    .bind(planId)
+    .first<{ id: string }>();
+  if (!plan) return c.json({ error: "bad_plan" }, 400);
+
+  const now = Date.now();
+  const end = now + days * 86400000;
+  // A subscription is a single live period per user, so an activation replaces
+  // whatever ran before instead of stacking on a corrupt row.
+  await c.env.DB.prepare("UPDATE subscriptions SET status = 'canceled', updated_at = ? WHERE user_id = ?")
+    .bind(now, account.id)
+    .run();
+  await c.env.DB.prepare(
+    `INSERT INTO subscriptions (id, user_id, plan_id, status, period_end, created_at, updated_at)
+     VALUES (?, ?, ?, 'active', ?, ?, ?)`,
+  )
+    .bind(`sub_${crypto.randomUUID()}`, account.id, planId, end, now, now)
+    .run();
+  await audit(c.env.DB, c.get("user").id, "activate", `${account.email}:${planId}:${days}`);
+  return c.json({ ok: true, plan: planId, days, period_end: end });
+});
+
+adminRoutes.post("/account/expire", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { q?: string };
+  const account = await findAccount(c.env.DB, body.q ?? "");
+  if (!account) return c.json({ error: "not_found" }, 404);
+  const now = Date.now();
+  await c.env.DB.prepare(
+    "UPDATE subscriptions SET status = 'expired', period_end = ?, updated_at = ? WHERE user_id = ?",
+  )
+    .bind(now, now, account.id)
+    .run();
+  await audit(c.env.DB, c.get("user").id, "expire", account.email);
+  return c.json({ ok: true });
+});
+
+adminRoutes.post("/support", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { phone?: string };
+  // Only digits survive: wa.me needs the full international number, no plus or spaces.
+  const phone = (body.phone ?? "").replace(/[^0-9]/g, "").slice(0, 15);
+  if (phone && phone.length < 8) return c.json({ error: "bad_phone" }, 400);
+  await setConfig(c.env.DB, "support_phone", phone);
+  await audit(c.env.DB, c.get("user").id, "support_phone", phone);
+  return c.json({ ok: true, phone });
+});
+
+adminRoutes.post("/app-version", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { min_version?: string; store_url?: string };
+  const minVersion = (body.min_version ?? "").trim();
+  const storeUrl = (body.store_url ?? "").trim();
+  if (minVersion && !/^\d+(\.\d+){0,3}$/.test(minVersion)) return c.json({ error: "bad_version" }, 400);
+  if (storeUrl && !/^https:\/\/[^\s]+$/.test(storeUrl)) return c.json({ error: "bad_url" }, 400);
+  await setConfig(c.env.DB, "min_app_version", minVersion);
+  await setConfig(c.env.DB, "store_url", storeUrl);
+  await audit(c.env.DB, c.get("user").id, "app_version", `${minVersion}:${storeUrl}`);
+  return c.json({ ok: true, min_version: minVersion, store_url: storeUrl });
 });
