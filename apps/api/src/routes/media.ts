@@ -7,6 +7,8 @@ import { chunkObjectKey, chunkSpan, parseRange, sliceWithinChunk } from "../lib/
 import { requireAuth } from "../middleware/require-auth";
 
 const ABUSE_DENIALS_PER_DAY = 5;
+// A scanner walks ids; a person never hits this many unknown files in an hour.
+const ENUMERATION_MISSES_PER_HOUR = 30;
 
 interface ItemRow {
   id: string;
@@ -44,7 +46,12 @@ mediaRoutes.get("/:itemId", async (c) => {
     .bind(itemId)
     .first<ItemRow>();
 
-  if (!item) return c.json({ error: "not_found" }, 404);
+  if (!item) {
+    c.executionCtx.waitUntil(
+      recordMiss(c.env.DB, user.id, itemId, c.get("sid") ?? "", c.req.header("cf-connecting-ip") ?? null),
+    );
+    return c.json({ error: "not_found" }, 404);
+  }
 
   if (item.is_honeytoken === 1) {
     c.executionCtx.waitUntil(flagHoneytoken(c.env.DB, user.id, itemId));
@@ -56,7 +63,19 @@ mediaRoutes.get("/:itemId", async (c) => {
     ? { allowed: true }
     : await resolveEntitlement(c.env.DB, user, item, now);
   if (!entitlement.allowed) {
-    c.executionCtx.waitUntil(recordDenial(c.env.DB, user.id, itemId, c.get("sid") ?? "", c.req.header("cf-connecting-ip") ?? null));
+    // Only an explicit per-item deny is probing. "No subscription" and "section
+    // not in plan" are what an expired customer sees, and banning them for
+    // tapping five files would turn a renewal into a support ticket.
+    c.executionCtx.waitUntil(
+      recordDenial(
+        c.env.DB,
+        user.id,
+        itemId,
+        entitlement.reason ?? "not_entitled",
+        c.get("sid") ?? "",
+        c.req.header("cf-connecting-ip") ?? null,
+      ),
+    );
     return c.json({ error: "not_entitled", reason: entitlement.reason }, 403);
   }
 
@@ -82,7 +101,9 @@ mediaRoutes.get("/:itemId", async (c) => {
       });
 
   if (!decision.allow) {
-    c.executionCtx.waitUntil(recordDenial(c.env.DB, user.id, itemId, c.get("sid") ?? "", c.req.header("cf-connecting-ip") ?? null));
+    c.executionCtx.waitUntil(
+      recordDenial(c.env.DB, user.id, itemId, "quota", c.get("sid") ?? "", c.req.header("cf-connecting-ip") ?? null),
+    );
     return c.json({ error: "quota_exceeded", reason: decision.reason }, 429);
   }
 
@@ -299,6 +320,7 @@ async function logAccess(
     userId: string;
     itemId: string;
     action: "view" | "denied";
+    reason?: string;
     bytes: number;
     sid: string;
     ip: string | null;
@@ -306,41 +328,75 @@ async function logAccess(
 ): Promise<void> {
   await db
     .prepare(
-      "INSERT INTO access_events (user_id, item_id, action, bytes, sid, ip, ts) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO access_events (user_id, item_id, action, reason, bytes, sid, ip, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(event.userId, event.itemId, event.action, event.bytes, event.sid, event.ip, Date.now())
+    .bind(event.userId, event.itemId, event.action, event.reason ?? null, event.bytes, event.sid, event.ip, Date.now())
     .run();
 }
 
-// Denials are the bulk-extraction signal: a burst means the account is probing
-// the library, so it gets suspended before it reaches the quota ceiling again.
+// Denials are the bulk-extraction signal: a burst of per-item denies means the
+// account is probing the library, so it gets suspended before it reaches the
+// quota ceiling again. Ordinary refusals are logged but never counted, because
+// an expired customer tapping five files must be offered a renewal, not a ban.
 async function recordDenial(
+  db: D1Database,
+  userId: string,
+  itemId: string,
+  reason: string,
+  sid: string,
+  ip: string | null,
+): Promise<void> {
+  await logAccess(db, { userId, itemId, action: "denied", reason, bytes: 0, sid, ip });
+  if (reason !== "explicit_deny") return;
+
+  const since = Date.now() - 24 * 60 * 60 * 1000;
+  const counted = await db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM access_events WHERE user_id = ? AND action = 'denied' AND reason = 'explicit_deny' AND ts > ?",
+    )
+    .bind(userId, since)
+    .first<{ n: number }>();
+
+  if ((counted?.n ?? 0) < ABUSE_DENIALS_PER_DAY) return;
+
+  await suspend(db, userId, "bulk_extraction_suspected", `${counted?.n ?? 0} denied items in 24h`);
+}
+
+// Unknown ids are how a scraper maps the library: the ids are UUIDs, so a
+// person only ever sees one after a deleted file, while a scan piles them up.
+async function recordMiss(
   db: D1Database,
   userId: string,
   itemId: string,
   sid: string,
   ip: string | null,
 ): Promise<void> {
-  await logAccess(db, { userId, itemId, action: "denied", bytes: 0, sid, ip });
+  await logAccess(db, { userId, itemId, action: "denied", reason: "not_found", bytes: 0, sid, ip });
 
-  const since = Date.now() - 24 * 60 * 60 * 1000;
+  const since = Date.now() - 60 * 60 * 1000;
   const counted = await db
-    .prepare("SELECT COUNT(*) AS n FROM access_events WHERE user_id = ? AND action = 'denied' AND ts > ?")
+    .prepare(
+      "SELECT COUNT(*) AS n FROM access_events WHERE user_id = ? AND action = 'denied' AND reason = 'not_found' AND ts > ?",
+    )
     .bind(userId, since)
     .first<{ n: number }>();
 
-  if ((counted?.n ?? 0) < ABUSE_DENIALS_PER_DAY) return;
+  if ((counted?.n ?? 0) < ENUMERATION_MISSES_PER_HOUR) return;
 
+  await suspend(db, userId, "item_enumeration", `${counted?.n ?? 0} unknown ids in 1h`);
+}
+
+async function suspend(db: D1Database, userId: string, rule: string, evidence: string): Promise<void> {
   await db
-    .prepare("UPDATE \"user\" SET banned = 1, \"banReason\" = 'bulk_extraction_suspected', \"banExpires\" = NULL WHERE id = ?")
-    .bind(userId)
+    .prepare("UPDATE \"user\" SET banned = 1, \"banReason\" = ?, \"banExpires\" = NULL WHERE id = ?")
+    .bind(rule, userId)
     .run();
   await db.prepare('DELETE FROM "session" WHERE "userId" = ?').bind(userId).run();
   await db
     .prepare(
-      "INSERT INTO security_alerts (user_id, rule, severity, evidence, status, ts) VALUES (?, 'bulk_extraction_suspected', 'critical', ?, 'open', ?)",
+      "INSERT INTO security_alerts (user_id, rule, severity, evidence, status, ts) VALUES (?, ?, 'critical', ?, 'open', ?)",
     )
-    .bind(userId, `${counted?.n ?? 0} denials in 24h`, Date.now())
+    .bind(userId, rule, evidence, Date.now())
     .run();
 }
 
@@ -351,9 +407,5 @@ async function flagHoneytoken(db: D1Database, userId: string, itemId: string): P
     )
     .bind(userId, `item ${itemId}`, Date.now())
     .run();
-  await db
-    .prepare("UPDATE \"user\" SET banned = 1, \"banReason\" = 'honeytoken', \"banExpires\" = NULL WHERE id = ?")
-    .bind(userId)
-    .run();
-  await db.prepare('DELETE FROM "session" WHERE "userId" = ?').bind(userId).run();
+  await suspend(db, userId, "honeytoken", `item ${itemId}`);
 }

@@ -10,6 +10,9 @@
 - Media never exposes `r2_key` or keys to clients; `/v1/media/:itemId` decrypts server-side with `CONTENT_KEK`.
 - Owners and admins bypass quota limits; everyone else is bounded by `quota_policies` via the `QuotaObject` Durable Object.
 - Device slots are per-plan (`plans.max_devices`); staff get 10 so the owner can stay signed in on the dashboard and a phone at once. Failing that check returns `403 device_already_bound`.
+- One account per handset. `device_bindings` holds `device_id` plus `fp_hash`/`ip_hash`; browser clients send `x-device-fp` (a hash of the handset profile, not the id) because a browser can mint a fresh id at will. `bindDevice` refuses a phone whose fingerprint already owns another account (`409 device_claimed`), and `/v1/device/check` reports the claim with a masked label so the login screen can explain the block before a password is typed.
+- Sign-ups are throttled in `signup_attempts`: 3 per hour per IP and 3 per hour per device (`migrations/0017`/`0018`).
+- Catalog reads go through `meterCatalog` (`src/middleware/meter-catalog.ts` + `request_buckets`, `migrations/0019`): 300 requests/hour and 1,500/day per account, and at most 4 compat snapshots per day. Staff are exempt. Over-budget calls answer `429 too_much_traffic` with `retry_after`.
 
 ## Production stack (live)
 - Worker `fixphone-gate` → `https://fixphone-gate.hmzzhproxy29127.workers.dev`; config `apps/api/wrangler.prod.jsonc`.
@@ -19,7 +22,8 @@
 ## Tests
 - `npm test` runs unit tests plus real Worker integration tests (`test/api.integration.test.ts`) through `@cloudflare/vitest-pool-workers`.
 - Integration setup lives in `vitest.config.ts`: migrations are injected as `SQL_INIT`/`SQL_CATALOG`/`SQL_AUTH` string bindings (the pool cannot resolve `?raw`), `isolatedStorage` is false so state survives across tests in a file, and rate limiting is disabled when `ENVIRONMENT=test`.
-- Apply migrations in tests statement by statement; `env.DB.exec` crashes in this pool version.
+- Apply migrations statement by statement; `env.DB.exec` crashes in this pool version. When adding a migration that integration tests exercise, add its SQL to `vitest.config.ts` as a `SQL_*` binding and `applySql` it in the setup.
+- Client-side: `apps/android/app/src/main/assets/www/index.html` is a byte-for-byte copy of `apps/web/index.html` and is the offline fallback. Copy it after every web edit or the APK goes blank without a network.
 
 ## Do not touch
 - `hamza2234/Bluesky` and branch `fixphone-isolated` (must stay at `6411dd1`). Work only on `fix-phone`.

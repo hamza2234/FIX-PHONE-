@@ -26,8 +26,12 @@ import java.io.InputStream;
 /**
  * The site is the app: this shell opens the live Worker URL, so every deploy
  * shows up on the phone without rebuilding the APK. The bundled copy under
- * assets/ is only the offline fallback. All security decisions stay on the
- * server; no JavaScript bridge is exposed.
+ * assets/ is only the offline fallback.
+ *
+ * The phone's stable id travels in the URL (?dev=…), not over a JavaScript
+ * bridge: the page needs it before its first API call, and the id survives an
+ * uninstall so the same account and subscription come back. No bridge is
+ * exposed, and all security decisions stay on the server.
  */
 public class MainActivity extends Activity {
 
@@ -38,11 +42,13 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> pendingUpload;
     private boolean showingFallback;
+    private String deviceId;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WebView.setWebContentsDebuggingEnabled(false);
+        deviceId = DeviceId.of(this);
 
         webView = new WebView(this);
         WebSettings settings = webView.getSettings();
@@ -65,6 +71,14 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                // Belt and braces: the URL carries the id, and the store keeps it
+                // for every later request on the same origin.
+                view.evaluateJavascript(
+                    "try{localStorage.setItem('fp_device','" + deviceId + "')}catch(e){}", null);
+            }
+
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -91,6 +105,15 @@ public class MainActivity extends Activity {
                 // Offline or the Worker is down: keep the app usable with the copy
                 // shipped inside the APK, which still talks to the same server.
                 if (request.isForMainFrame() && !showingFallback) openFallback();
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                // A 5xx means the Worker could not answer, which is the same
+                // situation as no connection but arrives without onReceivedError.
+                if (request.isForMainFrame() && response.getStatusCode() >= 500 && !showingFallback) {
+                    openFallback();
+                }
             }
         });
 
@@ -122,7 +145,7 @@ public class MainActivity extends Activity {
     /** A fresh query on every cold start, so an update is never hidden by the cache. */
     private void openLive() {
         showingFallback = false;
-        webView.loadUrl(LIVE + "?u=" + System.currentTimeMillis());
+        webView.loadUrl(LIVE + "?v=" + System.currentTimeMillis() + "&dev=" + Uri.encode(deviceId));
     }
 
     /**
@@ -133,7 +156,7 @@ public class MainActivity extends Activity {
      */
     private void openFallback() {
         showingFallback = true;
-        webView.loadUrl("https://" + FALLBACK_HOST + "/index.html");
+        webView.loadUrl("https://" + FALLBACK_HOST + "/index.html?dev=" + Uri.encode(deviceId));
     }
 
     private boolean online() {
@@ -141,7 +164,11 @@ public class MainActivity extends Activity {
         if (manager == null) return true;
         if (Build.VERSION.SDK_INT >= 23) {
             NetworkCapabilities caps = manager.getNetworkCapabilities(manager.getActiveNetwork());
-            return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            // INTERNET alone is true on a captive portal that answers nothing;
+            // the app then shows a spinner instead of the offline copy.
+            return caps != null
+                    && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
         }
         NetworkInfo info = manager.getActiveNetworkInfo();
         return info != null && info.isConnected();

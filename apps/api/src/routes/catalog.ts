@@ -7,14 +7,19 @@ import {
   searchCompatRows,
   type CompatRow,
 } from "../lib/compat-search";
+import { meterCatalog } from "../middleware/meter-catalog";
 import { requireAuth } from "../middleware/require-auth";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
+// The snapshot hands over the whole compat library in one response, so it is
+// metered like a media view: one person syncs a phone a few times a day, not
+// forty times.
+const SNAPSHOTS_PER_DAY = 4;
 
 export const catalogRoutes = new Hono<AppEnv>();
 
-catalogRoutes.use("*", requireAuth);
+catalogRoutes.use("*", requireAuth, meterCatalog);
 
 catalogRoutes.get("/catalog/sections", async (c) => {
   const { results } = await c.env.DB.prepare(
@@ -890,6 +895,27 @@ catalogRoutes.get("/catalog/compat/snapshot", async (c) => {
   ).first<{ rows: number; stamp: string | null }>();
   const version = `${meta?.rows ?? 0}-${meta?.stamp ?? ""}`;
   if (c.req.query("v") === version) return c.json({ version, unchanged: true });
+
+  const user = c.get("user");
+  if (user.role !== "owner" && user.role !== "admin") {
+    const since = Date.now() - 86_400_000;
+    const used = await c.env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM access_events WHERE user_id = ? AND reason = 'snapshot' AND ts > ?",
+    )
+      .bind(user.id, since)
+      .first<{ n: number }>();
+    if ((used?.n ?? 0) >= SNAPSHOTS_PER_DAY) {
+      return c.json({ error: "quota_exceeded", reason: "snapshot" }, 429);
+    }
+    c.executionCtx.waitUntil(
+      c.env.DB.prepare(
+        "INSERT INTO access_events (user_id, item_id, action, reason, bytes, sid, ip, ts) VALUES (?, '', 'view', 'snapshot', 0, ?, ?, ?)",
+      )
+        .bind(user.id, c.get("sid") ?? "", c.req.header("cf-connecting-ip") ?? null, Date.now())
+        .run(),
+    );
+  }
+
   const { results } = await c.env.DB.prepare(
     "SELECT id, brand, type, sub, models FROM compat_rows ORDER BY sort, id",
   ).all<{ id: string; brand: string; type: string; sub: string; models: string }>();

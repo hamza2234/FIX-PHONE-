@@ -23,7 +23,7 @@
     display:flex;flex-direction:column;overscroll-behavior:none}
   body.booting .screen{visibility:hidden}
   .claimbox{margin-top:12px;padding:12px 14px;border-radius:16px;border:1px solid rgba(226,84,60,.35);background:rgba(226,84,60,.07)}
-  .claimbox p{margin:8px 0 10px;font-size:12.5px;line-height:1.7;color:var(--ink)}
+  .claimbox p{margin:8px 0 10px;font-size:12.5px;line-height:1.7;color:var(--text)}
   .bstrip{position:relative;overflow-x:auto;overflow-y:hidden;padding:4px 0 10px;
     scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x;
     mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent)}
@@ -263,8 +263,8 @@
   .zoombar button{width:40px;height:40px;border-radius:12px;border:1px solid var(--surface2);
     background:rgba(255,255,255,.94);color:var(--text);font-size:18px;cursor:pointer;box-shadow:var(--shadow)}
   .center{flex:1;display:grid;place-items:center;padding:28px;text-align:center;color:var(--dim);font-size:13.5px}
-  .login{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:26px;max-width:420px;
-    margin:0 auto;width:100%}
+  .login{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:22px 22px 28px;
+    max-width:420px;margin:0 auto;width:100%;overflow-y:auto;-webkit-overflow-scrolling:touch}
   .login .mark{margin:0 auto 6px;width:46px;height:46px;border-radius:16px;font-size:19px}
   .login h2{margin:0;font-size:20px;font-weight:900;text-align:center}
   .login p{margin:0 0 8px;text-align:center;color:var(--dim);font-size:12.5px}
@@ -276,6 +276,44 @@
   .status{font-size:12px;color:var(--dim);text-align:center;min-height:16px}
   .status.err{color:#C62828}
   .hint{font-size:11px;color:var(--dim);text-align:center;line-height:1.6}
+
+  /* Sign-in: each field says what it wants, and the answer to a wrong one sits
+     under the button instead of inside a two-line status. */
+  .fieldwrap{position:relative;display:flex;align-items:center}
+  .fieldwrap .field{padding-inline-end:44px}
+  .fieldwrap .eye{position:absolute;inset-inline-end:6px;width:34px;height:34px;border:0;border-radius:10px;
+    background:transparent;color:var(--dim);display:grid;place-items:center;cursor:pointer}
+  .fieldwrap .eye:active{background:var(--surface2)}
+  .fieldgroup{display:flex;flex-direction:column;gap:6px}
+  .fieldlabel{font-size:11.5px;font-weight:800;color:var(--dim);text-align:start;margin:0 2px}
+  .alert{border-radius:14px;border:1px solid rgba(198,40,40,.28);background:rgba(198,40,40,.07);
+    color:#B3261E;font-size:12.5px;line-height:1.6;padding:10px 12px;text-align:start}
+  .alert.ok{border-color:rgba(4,120,87,.28);background:rgba(4,120,87,.07);color:#047857}
+  .alert[hidden]{display:none!important}
+  .linkbtn{border:0;background:none;color:#A64B06;font:inherit;font-size:12.5px;font-weight:800;
+    text-decoration:underline;cursor:pointer;padding:4px}
+  .btn[disabled]{opacity:.65;cursor:default}
+  .btn.busy{position:relative;color:transparent}
+  .btn.busy::after{content:"";position:absolute;inset:0;margin:auto;width:16px;height:16px;
+    border:2px solid rgba(26,18,5,.35);border-top-color:#1a1205;border-radius:50%;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .trialchip{display:inline-flex;align-items:center;gap:6px;align-self:center;padding:6px 12px;border-radius:999px;
+    font-size:12px;font-weight:800;background:rgba(16,185,129,.12);color:#047857;border:1px solid rgba(16,185,129,.25)}
+  .trialchip[hidden]{display:none!important}
+  .planbar{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:18px;margin-bottom:12px;
+    background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);cursor:pointer;
+    text-align:start;width:100%;font:inherit;color:inherit}
+  .planbar .pico{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;flex:0 0 auto;
+    background:rgba(255,122,26,.12);color:#A64B06;font-size:15px}
+  .planbar .ptxt{flex:1;min-width:0}
+  .planbar b{display:block;font-size:13.5px;font-weight:900}
+  .planbar small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .planbar .pchev{color:var(--muted);flex:0 0 auto}
+  .planbar.expired{border-color:rgba(198,40,40,.3);background:rgba(198,40,40,.05)}
+  .planbar.expired .pico{background:rgba(198,40,40,.12);color:#B3261E}
+  .retry{border:1px solid var(--surface2);background:var(--surface);color:var(--text);border-radius:12px;
+    padding:7px 13px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;margin-top:10px}
+  .center .retry{display:inline-block}
   .bar{display:flex;flex:0 0 auto;align-items:center;gap:10px;padding:8px 14px 0}
   .bar .back{width:34px;height:34px;border-radius:11px;border:1px solid var(--surface2);background:var(--surface);
     color:var(--text);font-size:17px;display:grid;place-items:center;cursor:pointer;flex:none}
@@ -317,17 +355,74 @@
     <div class="mark">FX</div>
     <h2>تيكو</h2>
     <p>مخططات وتوافقات صيانة الهواتف</p>
-    <input class="field" id="in-email" type="tel" placeholder="رقم الهاتف" inputmode="numeric" autocomplete="tel" maxlength="15" />
-    <input class="field" id="in-pass" type="password" placeholder="كلمة المرور" autocomplete="current-password" />
+    <span class="trialchip" id="trial-chip" hidden></span>
+    <div class="fieldgroup">
+      <label class="fieldlabel" for="in-email">رقم الهاتف</label>
+      <input class="field" id="in-email" type="tel" placeholder="مثال: 0555123456" inputmode="numeric"
+             autocomplete="tel" maxlength="15" aria-describedby="login-status" />
+    </div>
+    <div class="fieldgroup">
+      <label class="fieldlabel" for="in-pass">كلمة المرور</label>
+      <div class="fieldwrap">
+        <input class="field" id="in-pass" type="password" placeholder="كلمة المرور"
+               autocomplete="current-password" aria-describedby="login-status" />
+        <button class="eye" id="pass-eye" type="button" aria-label="إظهار كلمة المرور" title="إظهار كلمة المرور">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/>
+            <circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="alert" id="login-alert" role="alert" hidden></div>
     <button class="btn" id="btn-login">دخول</button>
-    <button class="btn ghost" id="btn-signup">إنشاء حساب</button>
-    <div class="status" id="login-status"></div>
+    <button class="btn ghost" id="btn-signup">إنشاء حساب جديد</button>
+    <div class="status" id="login-status" role="status" aria-live="polite"></div>
     <div class="hint" id="device-hint"></div>
+    <div class="hint"><button class="linkbtn" id="btn-forgot">نسيت كلمة المرور؟</button></div>
     <div class="claimbox" id="claimbox" hidden>
-      <b>لديك حساب مسبق على هذا الهاتف</b>
+      <b>لديك حساب على هذا الهاتف بالفعل</b>
       <p id="claim-text"></p>
       <a class="btn ghost" id="claim-support" href="#">تواصل مع الدعم</a>
     </div>
+  </div>
+</section>
+
+<section class="screen" id="s-signup">
+  <header>
+    <button class="back" data-back>‹</button>
+    <h1>إنشاء حساب</h1>
+    <div class="spacer"></div>
+  </header>
+  <div class="login">
+    <p>الحساب يُربط بهذا الهاتف مرة واحدة، ويبقى بعد حذف التطبيق وتثبيته من جديد.</p>
+    <span class="trialchip" id="signup-trial" hidden></span>
+    <div class="fieldgroup">
+      <label class="fieldlabel" for="in-phone2">رقم الهاتف</label>
+      <input class="field" id="in-phone2" type="tel" inputmode="numeric" placeholder="مثال: 0555123456"
+             maxlength="15" autocomplete="tel" aria-describedby="signup-status" />
+    </div>
+    <div class="fieldgroup">
+      <label class="fieldlabel" for="in-pass2">كلمة المرور (10 أحرف على الأقل)</label>
+      <div class="fieldwrap">
+        <input class="field" id="in-pass2" type="password" placeholder="كلمة المرور"
+               autocomplete="new-password" aria-describedby="signup-status" />
+        <button class="eye" id="pass2-eye" type="button" aria-label="إظهار كلمة المرور" title="إظهار كلمة المرور">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/>
+            <circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="fieldgroup">
+      <label class="fieldlabel" for="in-pass2b">تأكيد كلمة المرور</label>
+      <input class="field" id="in-pass2b" type="password" placeholder="أعد كتابة كلمة المرور"
+             autocomplete="new-password" aria-describedby="signup-status" />
+    </div>
+    <div class="alert" id="signup-alert" role="alert" hidden></div>
+    <button class="btn" id="btn-signup2">إنشاء الحساب</button>
+    <button class="btn ghost" id="btn-back-login">لدي حساب — تسجيل الدخول</button>
+    <div class="status" id="signup-status" role="status" aria-live="polite"></div>
+    <div class="hint">لا يوجد بريد إلكتروني: رقم هاتفك هو اسم الدخول، ولا نرسل رسائل.</div>
   </div>
 </section>
 
@@ -349,6 +444,14 @@
     </button>
   </header>
   <div class="home">
+    <button class="planbar" id="home-plan" type="button" hidden>
+      <span class="pico">⏳</span>
+      <span class="ptxt">
+        <b id="home-plan-name">—</b>
+        <small id="home-plan-sub">جارٍ قراءة حالة الاشتراك…</small>
+      </span>
+      <span class="pchev">›</span>
+    </button>
     <div class="announce" id="announce" hidden>
       <span class="abadge">إعلان</span>
       <img id="announce-img" alt="" hidden>
@@ -538,15 +641,62 @@
     blackshark:"#00C060",lenovo:"#E2231A",exclusive:"#22D3EE"};
   var state = {
     token: localStorage.getItem(TOKEN_KEY) || "",
-    deviceId: localStorage.getItem(DEVICE_KEY) || newDeviceId(),
+    deviceId: bootDeviceId(),
+    deviceFp: "",
     mode: "schem", sections: [], section: null, device: null, support: "",
     compatBrand: "", compatBrandLabel: "", compatType: "", compatSearch: [], compatTypePicked: false, compatBrands: [],
     compatGroups: [],
-    stack: []
+    stack: [], trialDays: 0, summary: null
   };
+  /**
+   * The APK passes the phone's stable id as ?dev=… on every launch, so a
+   * reinstalled app lands in the same account and the same subscription instead
+   * of a fresh trial. Browsers fall back to a stored random id.
+   */
+  function bootDeviceId() {
+    var fromShell = "";
+    try { fromShell = new URLSearchParams(location.search).get("dev") || ""; } catch (e) {}
+    if (/^[A-Za-z0-9._:-]{8,96}$/.test(fromShell)) {
+      try { localStorage.setItem(DEVICE_KEY, fromShell); } catch (e) {}
+      return fromShell;
+    }
+    var stored = "";
+    try { stored = localStorage.getItem(DEVICE_KEY) || ""; } catch (e) {}
+    return stored || newDeviceId();
+  }
+  /**
+   * The handset's hardware profile, hashed. It survives a reinstall (unlike the
+   * stored id) so the server can tell "same phone, cleared data" from "new
+   * phone", and it never leaves as anything readable.
+   */
+  function deviceFp() {
+    var cached = "";
+    try { cached = localStorage.getItem("fp_devfp") || ""; } catch (e) {}
+    if (/^[0-9a-f]{16}$/.test(cached)) return cached;
+    var parts = [
+      navigator.userAgent || "",
+      navigator.language || "",
+      (screen.width || 0) + "x" + (screen.height || 0) + "x" + (screen.colorDepth || 0),
+      new Date().getTimezoneOffset(),
+      navigator.hardwareConcurrency || 0,
+      navigator.deviceMemory || 0
+    ].join("|");
+    var high = 0x811c9dc5, low = 0x01000193;
+    for (var i = 0; i < parts.length; i += 1) {
+      var code = parts.charCodeAt(i);
+      high = Math.imul(high ^ code, 0x01000193) >>> 0;
+      low = Math.imul(low ^ (code + i * 31), 0x85ebca6b) >>> 0;
+    }
+    var out = ("00000000" + high.toString(16)).slice(-8) + ("00000000" + low.toString(16)).slice(-8);
+    try { localStorage.setItem("fp_devfp", out); } catch (e) {}
+    return out;
+  }
   function newDeviceId() {
     var id = "dev-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
-    localStorage.setItem(DEVICE_KEY, id);
+    try {
+      if (window.crypto && crypto.randomUUID) id = "dev-" + crypto.randomUUID();
+    } catch (e) {}
+    try { localStorage.setItem(DEVICE_KEY, id); } catch (e) {}
     return id;
   }
   function $(id) { return document.getElementById(id); }
@@ -608,7 +758,7 @@
     return bytes > 1048576 ? (bytes/1048576).toFixed(1) + " م.ب" : Math.max(1, Math.round(bytes/1024)) + " ك.ب";
   }
 
-  var SCREENS = ["login","home","brands","devices","files","cdevs","cmodel","viewer"];
+  var SCREENS = ["login","signup","home","brands","devices","files","cdevs","cmodel","viewer"];
   function show(name, push) {
     SCREENS.forEach(function (n) { $("s-" + n).classList.toggle("active", n === name); });
     document.body.classList.remove("booting");
@@ -656,7 +806,13 @@
     bar.hidden = navigator.onLine !== false;
   }
   function failText(e, fallback) {
-    return e && e.offline ? OFFLINE_MSG : fallback;
+    if (e && e.offline) return OFFLINE_MSG;
+    // A person browsing never reaches the budget; a loop does.
+    if (e && e.body && e.body.error === "too_much_traffic") {
+      return "طلبات كثيرة في وقت قصير. انتظر دقيقة ثم أعد المحاولة.";
+    }
+    if (e && e.serverError) return "الخادم غير متاح الآن. المحاولة بعد لحظات تكفي عادةً.";
+    return fallback;
   }
   window.addEventListener("online", syncOffline);
   window.addEventListener("offline", syncOffline);
@@ -666,7 +822,7 @@
     // API answers are per-session; a browser cache replay would show stale counts.
     options.cache = "no-store";
     options.headers = Object.assign(
-      {"x-device-id": state.deviceId},
+      {"x-device-id": state.deviceId, "x-device-fp": state.deviceFp},
       state.token ? {authorization: "Bearer " + state.token} : {},
       options.headers || {}
     );
@@ -701,6 +857,10 @@
           if (data.error === "app_closed") showBlocked("مغلق", "التطبيق مغلق مؤقتاً من الإدارة. سيعود العمل بعد تفعيل الوصول.");
           if (data.error === "subscription_required") showBlocked("للمشتركين فقط", "هذا الجزء متاح لمن لديه اشتراك أو أيام متبقية. تواصل مع الدعم للتفعيل.");
           e.status = res.status;
+          // A broken server is not the user's network: say so, or they will keep
+          // toggling Wi-Fi for a problem that fixes itself.
+          e.serverError = res.status >= 500;
+          e.body = data;
           throw e;
         }
         return data;
@@ -732,6 +892,10 @@
       .then(function (r) { return r.json(); })
       .then(function (cfg) {
         state.serverLock = cfg.lock_mode || "off";
+        state.trialDays = Number(cfg.trial_days) || 0;
+        state.support = cfg.support_phone || state.support;
+        paintTrial();
+        paintSupport();
         if (cfg.min_version && versionBelow(ver, cfg.min_version)) {
           var link = $("update-link");
           if (cfg.store_url) { link.href = cfg.store_url; link.hidden = false; }
@@ -765,45 +929,157 @@
     el.textContent = text || "";
     el.className = "status" + (err ? " err" : "");
   }
+  function setSignupStatus(text, err) {
+    var el = $("signup-status");
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "status" + (err ? " err" : "");
+  }
+  function setAlert(id, text, ok) {
+    var el = $(id);
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "alert" + (ok ? " ok" : "");
+    el.hidden = !text;
+  }
+  /** A submit that is already in flight must not be sent twice: the second
+   *  attempt is what trips the sign-up throttle. */
+  function busy(btn, on) {
+    if (!btn) return;
+    btn.classList.toggle("busy", !!on);
+    btn.disabled = !!on;
+  }
+  function showLogin() {
+    state.stack = [];
+    show("login", false);
+    $("claimbox").hidden = true;
+    setAlert("login-alert", "");
+    paintDeviceHint();
+  }
   function afterLogin(token) {
     state.token = token;
-    localStorage.setItem(TOKEN_KEY, token);
+    deviceHintCache = {at: 0, data: null};
+    try {
+      localStorage.setItem(TOKEN_KEY, token);
+      var typed = String($("in-email").value || "").replace(/[^\d]/g, "");
+      if (typed) localStorage.setItem("fp_phone", typed);
+    } catch (e) {}
     state.stack = ["home"];
     show("home", false);
+    loadSummary();
     loadSections();
-    loadRole();
     loadAnnouncement();
+    schedulePrefetch();
   }
 
-  /** The owner gets the dashboard tile; nobody else is offered it. */
-  function loadRole() {
-    prefetchCompat();
-    var tile = $("go-owner");
-    if (!tile) return;
-    api("/api/auth/get-session")
-      .then(function (session) {
-        var owner = !!(session && session.user && session.user.role === "owner");
-        state.owner = owner;
-        tile.hidden = !owner;
-      })
-      .catch(function () { tile.hidden = true; });
+  /** The whole compat library is a heavy download: it waits until the home
+   *  screen is painted and the phone is not busy with something else. */
+  function schedulePrefetch() {
+    var run = function () { prefetchCompat(); };
+    if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 4000 });
+    else setTimeout(run, 1200);
   }
+
+  /** One request for the plan, the days left and the owner tile. */
+  function loadSummary() {
+    var bar = $("home-plan");
+    api("/v1/me/status")
+      .then(function (d) {
+        state.summary = d;
+        state.support = d.support_phone || state.support;
+        var tile = $("go-owner");
+        if (tile) tile.hidden = d.role !== "owner";
+        if (bar) bar.hidden = false;
+        renderPlanBar(d);
+      })
+      .catch(function (e) {
+        if (e.status === 401) return showLogin();
+        if (!bar) return;
+        bar.hidden = false;
+        bar.className = "planbar";
+        $("home-plan-name").textContent = e.offline ? "لا يوجد اتصال" : "تعذر قراءة الاشتراك";
+        $("home-plan-sub").textContent = "اضغط للمحاولة مرة أخرى";
+      });
+  }
+
+  var PLAN_TEXT = {
+    owner: "وصول المالك", paid: "اشتراك فعّال", trial: "تجربة مجانية", free: "حساب مجاني", expired: "انتهى الاشتراك"
+  };
+  /** "3 يوم" reads wrong in Arabic; the count picks its own word. */
+  function daysWord(n) {
+    if (n === 1) return "يوم واحد";
+    if (n === 2) return "يومان";
+    if (n <= 10) return n + " أيام";
+    return n + " يومًا";
+  }
+  function planName(plan) {
+    if (!plan || !plan.id || plan.id === "free") return "";
+    if (plan.id === "trial") return "تجربة";
+    return plan.name || "";
+  }
+  function renderPlanBar(d) {
+    var bar = $("home-plan");
+    if (!bar) return;
+    var left = d.unlimited
+      ? "بلا حد"
+      : d.days_left === null
+        ? "بلا تاريخ انتهاء"
+        : "متبقٍ " + daysWord(d.days_left);
+    var extra = planName(d.plan);
+    $("home-plan-name").textContent = PLAN_TEXT[d.state] || "حسابي";
+    $("home-plan-sub").textContent = d.state === "expired"
+      ? "انتهى الاشتراك — تواصل مع الدعم للتجديد"
+      : d.state === "free"
+        ? "لا يوجد اشتراك فعّال بعد — اضغط للتفاصيل"
+        : left + (extra && d.state !== "trial" ? " · " + extra : "");
+    bar.className = "planbar" + (d.state === "expired" ? " expired" : "");
+  }
+  if ($("home-plan")) $("home-plan").addEventListener("click", openAccount);
+
   /** The device lock is the one failure the user must act on, so it gets said plainly. */
   function loginError(e) {
     var msg = String(e && e.message || "");
     if (e && e.offline) return OFFLINE_MSG;
-    if (/device_locked|device_already_bound/.test(msg)) {
-      return "هذا الحساب مرتبط بهاتف آخر. لاستخدامه على هذا الجهاز يجب فك الارتباط عبر الدعم.";
+    if (/device_already_bound|device_locked|device_claimed/.test(msg)) {
+      return "هذا الحساب مرتبط بهاتف آخر. لاستخدامه هنا يجب فك الارتباط عبر الدعم.";
     }
-    if (e && (e.status === 401 || e.status === 400)) return "بيانات الدخول غير صحيحة";
-    return "تعذر الدخول";
+    if (msg === "device_id_invalid" || msg === "device_id_required") {
+      return "تعذّر التعرّف على هذا الهاتف. ثبّت التطبيق من الرابط الرسمي وأعد المحاولة.";
+    }
+    if (msg === "too_many_signups") return "محاولات كثيرة من هذه الشبكة. انتظر ربع ساعة ثم أعد المحاولة.";
+    if (msg === "account_disabled") return "هذا الحساب موقوف. تواصل مع الدعم لإعادة تفعيله.";
+    if (msg === "device_mismatch") return "انتهت صلاحية الجلسة على هذا الهاتف. سجّل الدخول من جديد.";
+    if (e && (e.status === 401 || e.status === 400)) return "رقم الهاتف أو كلمة المرور غير صحيحة";
+    if (e && e.status === 429) return "طلبات كثيرة في وقت قصير. انتظر قليلاً ثم أعد المحاولة.";
+    if (e && e.serverError) return "الخادم غير متاح الآن. أعد المحاولة بعد لحظات.";
+    return "تعذّر الدخول. تحقّق من الاتصال ثم أعد المحاولة.";
+  }
+  function signupError(e) {
+    var msg = String(e && e.message || "");
+    if (e && e.offline) return OFFLINE_MSG;
+    if (msg === "too_many_signups") return "أنشئت حسابات كثيرة من هذه الشبكة. انتظر ربع ساعة.";
+    if (/device_claimed|device_already_bound/.test(msg)) return "هذا الهاتف مرتبط بحساب موجود. سجّل الدخول به.";
+    if (/already|exists|user_exists/i.test(msg)) return "هذا الرقم مسجّل بالفعل. سجّل الدخول بدلاً من إنشاء حساب.";
+    if (/password/i.test(msg)) return "كلمة المرور ضعيفة: ١٠ أحرف على الأقل.";
+    if (e && e.status === 429) return "محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.";
+    if (e && e.serverError) return "الخادم غير متاح الآن. أعد المحاولة بعد لحظات.";
+    return "تعذّر إنشاء الحساب. تحقّق من الاتصال ثم أعد المحاولة.";
+  }
+
+  function phoneToEmail(v) {
+    var d = String(v || "").replace(/[^0-9]/g, "");
+    return d.length >= 8 && d.length <= 15 ? d + "@phone.local" : "";
   }
 
   function submit(path) {
     var email = phoneToEmail($("in-email").value), password = $("in-pass").value;
-    if (!email) return setStatus("أدخل رقم هاتف صحيح", true);
-    if (!password) return setStatus("أدخل كلمة السر", true);
-    setStatus("جارٍ…");
+    var btn = $("btn-login");
+    setAlert("login-alert", "");
+    if (!email) return setStatus("أدخل رقم هاتف صحيح (٨ أرقام على الأقل)", true);
+    if (!password) return setStatus("أدخل كلمة المرور", true);
+    if (btn.disabled) return;
+    busy(btn, true);
+    setStatus("جارٍ التحقق…");
     api(path, {
       method: "POST",
       headers: {"content-type": "application/json"},
@@ -814,36 +1090,21 @@
         afterLogin(data.token);
       })
       .catch(function (e) {
-        if (path.indexOf("sign-up") >= 0 && /device_claimed/.test(String(e && e.message || ""))) {
-          return showClaim({});
+        var msg = String(e && e.message || "");
+        if (/device_claimed/.test(msg)) {
+          showClaim(e.body || {});
+        } else if (/device_already_bound|device_locked/.test(msg)) {
+          setAlert("login-alert", "هذا الحساب مرتبط بهاتف آخر. لاستخدامه على هذا الهاتف يجب فك الارتباط عبر الدعم.", true);
+          showClaim(e.body || {});
+        } else {
+          setAlert("login-alert", loginError(e));
+          $("in-pass").value = "";
         }
-        setStatus(loginError(e), true);
-      });
+        setStatus("");
+      })
+      .then(function () { busy(btn, false); });
   }
   $("btn-login").addEventListener("click", function () { submit("/api/auth/sign-in/email"); });
-  /** Sign-up lives on its own screen: the phone number is the account. */
-  function phoneToEmail(v) {
-    var d = String(v || "").replace(/[^0-9]/g, "");
-    return d.length >= 8 ? d + "@phone.local" : "";
-  }
-
-  function buildSignupScreen() {
-    if ($("s-signup")) return;
-    var sec = document.createElement("section");
-    sec.id = "s-signup";
-    sec.className = "screen";
-    sec.hidden = false;
-    sec.innerHTML = '<div class="card"><h2>إنشاء حساب</h2>' +
-      '<input class="field" id="in-phone2" type="tel" inputmode="numeric" placeholder="رقم الهاتف" maxlength="15" />' +
-      '<input class="field" id="in-pass2" type="password" placeholder="كلمة السر" />' +
-      '<button class="btn" id="btn-signup2">إنشاء حساب</button>' +
-      '<button class="btn ghost" id="btn-back-login">رجوع لتسجيل الدخول</button>' +
-      '<div class="hint" id="signup-status"></div></div>';
-    document.body.appendChild(sec);
-    SCREENS.push("signup");
-    $("btn-back-login").onclick = function () { show("login", false); };
-    $("btn-signup2").onclick = function () { signUp(); };
-  }
 
   document.addEventListener("input", function (e) {
     var t = e.target;
@@ -855,46 +1116,72 @@
   function signUp() {
     var email = phoneToEmail($("in-phone2").value);
     var password = $("in-pass2").value;
-    var note = $("signup-status");
-    if (!email) { note.textContent = "أدخل رقم هاتف صحيح"; return; }
-    if (!password) { note.textContent = "أدخل كلمة السر"; return; }
-    note.textContent = "جارٍ…";
-    api("/v1/device/check?device=" + encodeURIComponent(state.deviceId))
+    var again = $("in-pass2b").value;
+    var btn = $("btn-signup2");
+    setAlert("signup-alert", "");
+    setSignupStatus("");
+    if (!email) return setAlert("signup-alert", "أدخل رقم هاتف صحيح (٨ أرقام على الأقل، بدون رمز الدولة).");
+    if (password.length < 10) return setAlert("signup-alert", "كلمة المرور ١٠ أحرف على الأقل.");
+    if (password !== again) return setAlert("signup-alert", "كلمتا المرور غير متطابقتين.");
+    if (btn.disabled) return;
+    busy(btn, true);
+    setSignupStatus("جارٍ إنشاء الحساب…");
+    api(deviceCheckPath())
       .then(function (d) {
+        deviceHintCache = {at: Date.now(), data: d || {}};
         if (d && d.claimed) {
-          show("login", false);
+          showLogin();
           showClaim(d);
-          return;
+          return null;
         }
-        api("/api/auth/sign-up/email", {
+        return api("/api/auth/sign-up/email", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ email: email, password: password, name: email.split("@")[0] })
-        })
-          .then(function (data) {
-            if (!data.token) throw new Error("no_token");
-            afterLogin(data.token);
-          })
-          .catch(function (e) {
-            note.textContent = "تعذر إنشاء الحساب، حاول مرة أخرى";
-          });
+        }).then(function (data) {
+          if (!data.token) throw new Error("no_token");
+          $("in-phone2").value = "";
+          $("in-pass2").value = "";
+          $("in-pass2b").value = "";
+          afterLogin(data.token);
+        });
       })
-      .catch(function () { note.textContent = "تحقق من اتصالك ثم أعد المحاولة"; });
+      .catch(function (e) {
+        if (/device_claimed/.test(String(e && e.message || ""))) {
+          showLogin();
+          showClaim(e.body || {});
+          return;
+        }
+        setAlert("signup-alert", signupError(e));
+        setSignupStatus("");
+      })
+      .then(function () { busy(btn, false); });
   }
 
+  $("btn-signup2").addEventListener("click", function () { signUp(); });
+  $("btn-back-login").addEventListener("click", showLogin);
   $("btn-signup").addEventListener("click", function () {
     $("claimbox").hidden = true;
-    buildSignupScreen();
-    show("signup", false);
+    setAlert("signup-alert", "");
+    setSignupStatus("");
+    show("signup");
   });
 
   /** One account per phone: say whose account it is and how to get help. */
   function showClaim(d) {
-    var mail = d && d.email ? "<b>" + esc(d.email) + "</b>" : "المسجّل على هذا الهاتف";
-    $("claim-text").innerHTML = "سجّل الدخول بالبريد " + mail +
-      " — لا يجوز إنشاء حساب جديد إلا بعد فك ارتباط الحساب القديم من هذا الهاتف. تواصل مع الدعم لفك الارتباط.";
+    // The label is already human ("الرقم المنتهي بـ 0111"): no raw id or address
+    // reaches the screen, so a screenshot of this box reveals nothing usable.
+    var who = d && (d.label || d.email) ? " <b>(" + esc(d.label || displayAccount(d.email)) + ")</b>" : "";
+    $("claim-text").innerHTML = d && d.blocked
+      ? "هذا الهاتف مرتبط بحساب موقوف" + who + ". تواصل مع الدعم لإعادة تفعيله."
+      : "سجّل الدخول بالحساب المرتبط بهذا الهاتف" + who +
+        ". لا يمكن إنشاء حساب ثانٍ على هذا الهاتف إلا بعد فك الارتباط عبر الدعم.";
     var a = $("claim-support");
-    a.href = d && d.support ? "tel:" + d.support : "#";
+    if (d && d.support) {
+      a.href = supportHref("أحتاج مساعدة في حسابي على تيكو") || ("tel:" + d.support);
+    } else {
+      a.href = "#";
+    }
     a.textContent = d && d.support ? "تواصل مع الدعم: " + d.support : "تواصل مع الدعم";
     $("claimbox").hidden = false;
     setStatus("");
@@ -908,8 +1195,6 @@
     state.stack = [];
     show("login", false);
   });
-  $("in-pass").addEventListener("keydown", function (e) { if (e.key === "Enter") $("btn-login").click(); });
-
   $("go-schem").addEventListener("click", function () {
     state.mode = "schem";
     $("brands-title").textContent = "المخططات";
@@ -1056,8 +1341,11 @@
         renderSections("");
       })
       .catch(function (e) {
-        if (e.status === 401) return show("login", false);
-        grid.innerHTML = '<div class="center">' + failText(e, "تعذر تحميل الشركات") + '</div>';
+        if (e.status === 401) return showLogin();
+        grid.innerHTML = '<div class="center"><div>' + failText(e, "تعذر تحميل الشركات") +
+          '<br><button class="retry" id="brands-retry">إعادة المحاولة</button></div></div>';
+        var retry = $("brands-retry");
+        if (retry) retry.addEventListener("click", loadSections);
       });
   }
   function renderSections(query) {
@@ -1296,15 +1584,30 @@
         renderCompatBrands($("in-brand-search").value);
       })
       .catch(function (e) {
-        if (e.status === 401) return show("login", false);
-        grid.innerHTML = '<div class="center">' + failText(e, "تعذر تحميل الشركات") + '</div>';
+        if (e.status === 401) return showLogin();
+        grid.innerHTML = '<div class="center"><div>' + failText(e, "تعذر تحميل الشركات") +
+          '<br><button class="retry" id="brands-retry">إعادة المحاولة</button></div></div>';
+        var retry = $("brands-retry");
+        if (retry) retry.addEventListener("click", loadCompatBrands);
       });
   }
 
+  function paintBuild(n) {
+    $("home-build").innerHTML = "نسخة <bdi>" + BUILD + "</bdi> · <bdi>" + n.toLocaleString("en-US") + "</bdi> صف توافق";
+  }
+  /** The row count is one slow query; the home screen keeps it for a few hours. */
   function loadBuildStamp() {
+    var cached = null;
+    try { cached = JSON.parse(localStorage.getItem("fp_build") || "null"); } catch (e) {}
+    if (cached && cached.build === BUILD && Date.now() - cached.at < 6 * 3600000) {
+      return paintBuild(Number(cached.total) || 0);
+    }
     api("/v1/catalog/compat/library/brands").then(function (d) {
       var n = Number(d.total || 0);
-      $("home-build").innerHTML = "نسخة <bdi>" + BUILD + "</bdi> · <bdi>" + n.toLocaleString("en-US") + "</bdi> صف توافق";
+      if (d.brands) state.compatBrands = d.brands;
+      if (d.groups) state.compatGroups = d.groups;
+      try { localStorage.setItem("fp_build", JSON.stringify({build: BUILD, total: n, at: Date.now()})); } catch (e) {}
+      paintBuild(n);
     }).catch(function () {});
   }
 
@@ -1695,7 +1998,7 @@
   function acctState(d) {
     if (d.state === "owner") return ["مالك المكتبة", "owner"];
     if (d.state === "paid") return ["اشتراك مدفوع", "paid"];
-    if (d.state === "trial") return ["فترة تجريبية", ""];
+    if (d.state === "trial") return [PLAN_TEXT.trial, ""];
     if (d.state === "expired") return ["انتهى الاشتراك", "expired"];
     return ["حساب مجاني", "free"];
   }
@@ -1706,11 +2009,17 @@
     var left = d.period_end - (Date.now() + acct.offset);
     if (left <= 0) return "انتهى";
     var day = 86400000;
-    var days = Math.floor(left / day);
+    var days = Math.ceil(left / day);
     return days > 0
-      ? days + " يوم"
+      ? daysWord(days)
       : two(Math.floor(left / 3600000)) + ":" + two(Math.floor((left % 3600000) / 60000)) + ":" +
         two(Math.floor((left % 60000) / 1000));
+  }
+  /** Members sign in with a phone number, so hide the "phone.local" tail. */
+  function displayAccount(email) {
+    var value = String(email || "");
+    var at = value.indexOf("@phone.local");
+    return at > 0 ? value.slice(0, at) : value;
   }
   function fmtDay(ts) {
     if (!ts) return "—";
@@ -1721,20 +2030,22 @@
   function renderAccount() {
     var d = acct.data;
     if (!d) return;
-    $("acct-mail").textContent = d.email;
+    $("acct-mail").textContent = displayAccount(d.email);
     var pair = acctState(d);
     var chip = $("acct-chip");
     chip.textContent = "";
     var badge = document.createElement("div");
     badge.className = "badge " + pair[1];
-    var showPlan = d.plan && d.plan.id !== "free" && d.state !== "owner";
-    badge.textContent = showPlan ? pair[0] + " · " + d.plan.name : pair[0];
+    var named = d.state === "owner" ? "" : planName(d.plan);
+    badge.textContent = named && d.state !== "trial" ? pair[0] + " · " + named : pair[0];
     chip.appendChild(badge);
 
     $("acct-left").textContent = remainingText(d);
     $("acct-end").textContent = d.period_end ? fmtDay(d.period_end) : "—";
     var device = d.device_id || "";
-    $("acct-device").textContent = device || "—";
+    // Only the tail is shown: a screenshot of this screen must not hand out the
+    // identifier the server uses to decide which phone owns the account.
+    $("acct-device").textContent = device ? "…" + device.slice(-4) : "—";
     var copy = $("acct-copy");
     copy.hidden = !device;
     copy.textContent = "نسخ المعرّف";
@@ -2111,7 +2422,10 @@
     $("viewer-status").textContent = "جارٍ التحميل…";
     show("viewer");
 
-    fetch("/v1/media/" + encodeURIComponent(id), {headers: {authorization: "Bearer " + state.token}})
+    fetch("/v1/media/" + encodeURIComponent(id), {headers: {
+        authorization: "Bearer " + state.token,
+        "x-device-id": state.deviceId
+      }})
       .then(function (res) {
         if (!res.ok) {
           throw new Error(res.status === 429 ? "تجاوزت حد الاستخدام اليومي"
@@ -2148,7 +2462,71 @@
     view.page = Math.min(view.pdf ? view.pdf.numPages : 1, (view.page || 1) + 1); paintPdfPage();
   });
 
-  $("device-hint").textContent = "الجهاز: " + state.deviceId;
+  /** The phone is a device, not a computer: the hint explains the rule and
+   *  never prints the raw id, which meant nothing to anyone. */
+  // The hint is repainted by every return to the login screen; the answer cannot
+  // change while the page is open, so one request per minute is enough.
+  var deviceHintCache = {at: 0, data: null};
+  function deviceCheckPath() {
+    return "/v1/device/check?device=" + encodeURIComponent(state.deviceId) +
+      "&fp=" + encodeURIComponent(state.deviceFp || "");
+  }
+  function paintDeviceHint(force) {
+    var el = $("device-hint");
+    if (!el) return;
+    var fresh = deviceHintCache.data && Date.now() - deviceHintCache.at < 60000;
+    if (fresh && !force) return showDeviceHint(el, deviceHintCache.data);
+    api(deviceCheckPath())
+      .then(function (d) {
+        deviceHintCache = {at: Date.now(), data: d || {}};
+        showDeviceHint(el, deviceHintCache.data);
+      })
+      .catch(function () {
+        el.textContent = "هذا الهاتف يُستخدم لحساب واحد فقط.";
+      });
+  }
+  function showDeviceHint(el, d) {
+    el.textContent = d && d.claimed
+      ? "هذا الهاتف مرتبط بحساب (" + (d.label || d.email || "مسجّل") + ")."
+      : "هذا الهاتف غير مرتبط بأي حساب بعد.";
+  }
+
+  function paintTrial() {
+    var days = state.trialDays;
+    [["trial-chip", "تجربة مجانية: "], ["signup-trial", "تجربة مجانية: "]].forEach(function (pair) {
+      var el = $(pair[0]);
+      if (!el) return;
+      el.hidden = !(days > 0);
+      if (days > 0) el.textContent = pair[1] + daysWord(days) + " على كل الأقسام";
+    });
+  }
+
+  function togglePassword(inputId, button) {
+    var input = $(inputId);
+    if (!input) return;
+    var show = input.type === "password";
+    input.type = show ? "text" : "password";
+    button.setAttribute("aria-label", show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور");
+    button.style.color = show ? "var(--accent)" : "var(--dim)";
+  }
+  $("pass-eye").addEventListener("click", function () { togglePassword("in-pass", this); });
+  $("pass2-eye").addEventListener("click", function () { togglePassword("in-pass2", this); });
+  $("btn-forgot").addEventListener("click", function () {
+    var href = supportHref("نسيت كلمة المرور لحسابي على تيكو، أحتاج مساعدة");
+    if (href) window.location.href = href;
+    else setAlert("login-alert", "تواصل مع الدعم لاستعادة كلمة المرور: الحساب مرتبط برقم هاتفك.");
+  });
+  $("in-email").addEventListener("keydown", function (e) { if (e.key === "Enter") $("in-pass").focus(); });
+  $("in-pass").addEventListener("keydown", function (e) { if (e.key === "Enter") $("btn-login").click(); });
+  $("in-pass2b").addEventListener("keydown", function (e) { if (e.key === "Enter") $("btn-signup2").click(); });
+  try {
+    var lastPhone = localStorage.getItem("fp_phone");
+    if (lastPhone) $("in-email").value = lastPhone;
+  } catch (e) {}
+
+  state.deviceFp = deviceFp();
+  paintDeviceHint();
+  paintTrial();
   syncOffline();
 
   checkAppVersion().then(function (blockedForUpdate) {
@@ -2156,9 +2534,10 @@
     if (state.token) {
       state.stack = ["home"];
       show("home", false);
+      loadSummary();
       loadSections();
-      loadRole();
       loadAnnouncement();
+      schedulePrefetch();
     } else {
       show("login", false);
     }

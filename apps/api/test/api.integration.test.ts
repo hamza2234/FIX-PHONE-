@@ -114,6 +114,9 @@ beforeAll(async () => {
   await applySql(testEnv.SQL_COMPAT_EXTRA_BRANDS!);
   await applySql(testEnv.SQL_DEVICE_BINDING!);
   await applySql(testEnv.SQL_APP_CONFIG!);
+  await applySql(testEnv.SQL_SIGNUP_GUARDS!);
+  await applySql(testEnv.SQL_SAME_PHONE!);
+  await applySql(testEnv.SQL_REQUEST_BUCKETS!);
   await applySql(`CREATE TABLE compat_model_docs (id TEXT PRIMARY KEY, brand TEXT NOT NULL, model TEXT NOT NULL,
     search_text TEXT NOT NULL, data TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0)`);
   for (const doc of MODEL_FIXTURES) {
@@ -151,7 +154,7 @@ describe("worker end to end", () => {
       deviceId: "attacker-device",
     });
     expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ message: "device_locked" });
+    expect(await res.json()).toMatchObject({ code: "device_already_bound" });
   });
 
   it("keeps the lock even after the old session expires", async () => {
@@ -166,9 +169,132 @@ describe("worker end to end", () => {
     });
     expect(res.status).toBe(403);
 
+    const bound = await env.DB.prepare("SELECT device_id FROM device_bindings WHERE user_id = ?")
+      .bind(userId)
+      .first<{ device_id: string }>();
+    expect(bound?.device_id).toBe("tech-device");
+
     await env.DB.prepare('UPDATE "session" SET "expiresAt" = ? WHERE "userId" = ?')
       .bind(new Date(Date.now() + 86400000).toISOString(), userId)
       .run();
+  });
+
+  it("does not leak a session to the refused phone", async () => {
+    const sessions = await env.DB.prepare(
+      'SELECT COUNT(*) AS n FROM "session" WHERE "userId" = ? AND "deviceId" = ?',
+    )
+      .bind(userId, "attacker-device")
+      .first<{ n: number }>();
+    expect(sessions?.n).toBe(0);
+  });
+
+  it("refuses a second account from a browser id on the same handset", async () => {
+    const post = (deviceId: string, fp: string, email: string) =>
+      SELF.fetch(ORIGIN + "/api/auth/sign-up/email", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: ORIGIN,
+          "x-device-id": deviceId,
+          "x-device-fp": fp,
+          "cf-connecting-ip": "198.51.100.7",
+        },
+        body: JSON.stringify({ email, password: PASSWORD, name: "Test" }),
+      });
+
+    const first = await post("dev-fp-first", "aaaaaaaaaaaaaaaa", "0771000001@phone.local");
+    expect(first.status).toBe(200);
+
+    // Cleared app storage: new id, same phone, same connection.
+    const again = await post("dev-fp-second", "aaaaaaaaaaaaaaaa", "0771000002@phone.local");
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ code: "device_claimed" });
+
+    // A different handset behind the same address keeps its own right to sign up.
+    const other = await post("dev-fp-third", "bbbbbbbbbbbbbbbb", "0771000003@phone.local");
+    expect(other.status).toBe(200);
+  });
+
+  it("lets that handset sign in and moves the binding to its new id", async () => {
+    const res = await SELF.fetch(ORIGIN + "/api/auth/sign-in/email", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: ORIGIN,
+        "x-device-id": "dev-fp-second",
+        "x-device-fp": "aaaaaaaaaaaaaaaa",
+        "cf-connecting-ip": "198.51.100.7",
+      },
+      body: JSON.stringify({ email: "0771000001@phone.local", password: PASSWORD }),
+    });
+    expect(res.status).toBe(200);
+
+    const bound = await env.DB.prepare(
+      `SELECT b.device_id FROM device_bindings b JOIN "user" u ON u.id = b.user_id
+        WHERE lower(u.email) = '0771000001@phone.local'`,
+    ).first<{ device_id: string }>();
+    expect(bound?.device_id).toBe("dev-fp-second");
+  });
+
+  it("keeps the account and the trial after a reinstall (same device id)", async () => {
+    const before = await env.DB.prepare(
+      "SELECT plan_id, period_end FROM subscriptions WHERE user_id = ?",
+    )
+      .bind(userId)
+      .first<{ plan_id: string; period_end: number }>();
+
+    const accountsBefore = await env.DB.prepare('SELECT COUNT(*) AS n FROM "user"').first<{ n: number }>();
+
+    // A reinstall presents the same Android-derived id: sign-in must work and
+    // must not produce a second account.
+    const res = await jsonRequest("/api/auth/sign-in/email", {
+      email: "tech@fixphone.test",
+      password: PASSWORD,
+      deviceId: "tech-device",
+    });
+    expect(res.status).toBe(200);
+
+    const after = await env.DB.prepare(
+      "SELECT plan_id, period_end FROM subscriptions WHERE user_id = ?",
+    )
+      .bind(userId)
+      .first<{ plan_id: string; period_end: number }>();
+    expect(after?.plan_id).toBe(before?.plan_id);
+    expect(after?.period_end).toBe(before?.period_end);
+
+    const accountsAfter = await env.DB.prepare('SELECT COUNT(*) AS n FROM "user"').first<{ n: number }>();
+    expect(accountsAfter?.n).toBe(accountsBefore?.n);
+  });
+
+  it("refuses a second account on a phone that already holds one", async () => {
+    const res = await jsonRequest("/api/auth/sign-up/email", {
+      email: "second@fixphone.test",
+      password: PASSWORD,
+      name: "Second",
+      deviceId: "tech-device",
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "device_claimed" });
+  });
+
+  it("keeps the phone claimed when the account is banned", async () => {
+    const admin = await jsonRequest(
+      `/v1/admin/users/${userId}/ban`,
+      { reason: "test" },
+      ownerToken,
+    );
+    expect(admin.status).toBe(200);
+
+    const still = await env.DB.prepare("SELECT device_id FROM device_bindings WHERE user_id = ?")
+      .bind(userId)
+      .first<{ device_id: string }>();
+    expect(still?.device_id).toBe("tech-device");
+
+    const claim = await SELF.fetch(ORIGIN + "/v1/device/check?device=tech-device");
+    expect(await claim.json()).toMatchObject({ claimed: true, blocked: true });
+
+    const unban = await jsonRequest(`/v1/admin/users/${userId}/unban`, {}, ownerToken);
+    expect(unban.status).toBe(200);
   });
 
   it("lets staff sign in from an extra device", async () => {
@@ -271,8 +397,12 @@ describe("worker end to end", () => {
     });
     const { token } = (await res.json()) as { token: string };
 
+    // Sign-up hands out a trial, so strip it: this case is "nothing at all",
+    // which must be reported differently from "your plan lacks this section".
+    await env.DB.prepare("DELETE FROM subscriptions WHERE user_id = ?").bind(userId).run();
+
     const denied = await SELF.fetch(ORIGIN + "/v1/media/itm_1", {
-      headers: { authorization: `Bearer ${token}` },
+      headers: { authorization: `Bearer ${token}`, "x-device-id": "tech-device" },
     });
     expect(denied.status).toBe(403);
     expect(((await denied.json()) as { reason: string }).reason).toBe("no_subscription");
@@ -285,11 +415,101 @@ describe("worker end to end", () => {
       .run();
 
     const allowed = await SELF.fetch(ORIGIN + "/v1/media/itm_1", {
-      headers: { authorization: `Bearer ${token}` },
+      headers: { authorization: `Bearer ${token}`, "x-device-id": "tech-device" },
     });
     expect(allowed.status).toBe(200);
     expect(allowed.headers.get("cache-control")).toBe("no-store");
     expect(new Uint8Array(await allowed.arrayBuffer())).toEqual(PLAINTEXT);
+  });
+
+  it("refuses a stolen token replayed from another phone", async () => {
+    const res = await jsonRequest("/api/auth/sign-in/email", {
+      email: "tech@fixphone.test",
+      password: PASSWORD,
+      deviceId: "tech-device",
+    });
+    const { token } = (await res.json()) as { token: string };
+
+    const replayed = await SELF.fetch(ORIGIN + "/v1/catalog/sections", {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(replayed.status).toBe(403);
+    expect(await replayed.json()).toMatchObject({ error: "device_mismatch" });
+
+    const wrong = await SELF.fetch(ORIGIN + "/v1/catalog/sections", {
+      headers: { authorization: `Bearer ${token}`, "x-device-id": "someone-else" },
+    });
+    expect(wrong.status).toBe(403);
+  });
+
+  it("does not ban an expired subscriber who taps a few files", async () => {
+    const active = await env.DB.prepare("SELECT period_end FROM subscriptions WHERE user_id = ?")
+      .bind(userId)
+      .first<{ period_end: number }>();
+    await env.DB.prepare("UPDATE subscriptions SET period_end = ? WHERE user_id = ?")
+      .bind(Date.now() - 86_400_000, userId)
+      .run();
+
+    const res = await jsonRequest("/api/auth/sign-in/email", {
+      email: "tech@fixphone.test",
+      password: PASSWORD,
+      deviceId: "tech-device",
+    });
+    const { token } = (await res.json()) as { token: string };
+
+    for (let i = 0; i < 6; i += 1) {
+      const denied = await SELF.fetch(ORIGIN + "/v1/media/itm_1", {
+        headers: { authorization: `Bearer ${token}`, "x-device-id": "tech-device" },
+      });
+      expect(denied.status).toBe(403);
+      expect(((await denied.json()) as { reason: string }).reason).toBe("no_subscription");
+    }
+
+    // The denials are logged, but they are not the abuse signal.
+    for (let i = 0; i < 20; i += 1) {
+      const banned = await env.DB.prepare('SELECT banned FROM "user" WHERE id = ?')
+        .bind(userId)
+        .first<{ banned: number | null }>();
+      if (banned?.banned) break;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    const account = await env.DB.prepare('SELECT banned FROM "user" WHERE id = ?')
+      .bind(userId)
+      .first<{ banned: number | null }>();
+    expect(account?.banned).toBe(0);
+
+    await env.DB.prepare("UPDATE subscriptions SET period_end = ? WHERE user_id = ?")
+      .bind(active?.period_end ?? Date.now() + 86_400_000, userId)
+      .run();
+  });
+
+  it("meters full library snapshots per account", async () => {
+    const now = Date.now();
+    for (let i = 0; i < 4; i += 1) {
+      await env.DB.prepare(
+        "INSERT INTO access_events (user_id, item_id, action, reason, bytes, sid, ip, ts) VALUES (?, '', 'view', 'snapshot', 0, '', NULL, ?)",
+      )
+        .bind(userId, now)
+        .run();
+    }
+
+    const res = await jsonRequest("/api/auth/sign-in/email", {
+      email: "tech@fixphone.test",
+      password: PASSWORD,
+      deviceId: "tech-device",
+    });
+    const { token } = (await res.json()) as { token: string };
+
+    const denied = await SELF.fetch(ORIGIN + "/v1/catalog/compat/snapshot", {
+      headers: { authorization: `Bearer ${token}`, "x-device-id": "tech-device" },
+    });
+    expect(denied.status).toBe(429);
+    expect(await denied.json()).toMatchObject({ error: "quota_exceeded", reason: "snapshot" });
+
+    const staff = await SELF.fetch(ORIGIN + "/v1/catalog/compat/snapshot", {
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(staff.status).toBe(200);
   });
 
   it("serves a byte range from the encrypted object", async () => {

@@ -25,7 +25,7 @@ export async function lockMode(db: D1Database): Promise<LockMode> {
 }
 
 export async function trialDays(db: D1Database): Promise<number> {
-  return Math.max(0, Math.min(3650, Number(await configValue(db, "trial_days", "0")) || 0));
+  return Math.max(0, Math.min(3650, Number(await configValue(db, "trial_days", "3")) || 0));
 }
 
 export async function hasActiveSubscription(

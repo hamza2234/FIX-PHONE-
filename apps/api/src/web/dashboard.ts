@@ -380,6 +380,7 @@ export const dashboardJs = `
     // The app signs in with a bearer token kept in localStorage; sending it here
     // too means the dashboard works with either session style.
     opts.headers = opts.headers || {};
+    if (deviceId) opts.headers['x-device-id'] = deviceId;
     try {
       var token = localStorage.getItem('fp_token');
       if (token && !opts.headers.authorization) opts.headers.authorization = 'Bearer ' + token;

@@ -4,7 +4,7 @@ import type { QuotaPolicy, QuotaRequest } from "./lib/quota";
 import { timingSafeEqualString } from "./lib/timing-safe";
 import { getAuth } from "./auth";
 import { hasActiveSubscription, lockMode } from "./lib/access";
-import { deviceOwner, maskEmail } from "./lib/device-binding";
+import { accountLabel, deviceOwner, hashPart, maskEmail, samePhoneOwner } from "./lib/device-binding";
 import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { accountRoutes } from "./routes/account";
@@ -38,7 +38,9 @@ app.use("*", async (c, next) => {
   await next();
   c.header("x-content-type-options", "nosniff");
   c.header("referrer-policy", "no-referrer");
-  c.header("cache-control", "no-store");
+  // Routes that cache on purpose (announcement image, compat snapshot) keep
+  // their own header; this default only fills the gaps.
+  if (!c.res.headers.has("cache-control")) c.header("cache-control", "no-store");
 });
 
 app.get("/health", (c) => c.json({ ok: true, environment: c.env.ENVIRONMENT }));
@@ -51,13 +53,27 @@ app.get("/health", (c) => c.json({ ok: true, environment: c.env.ENVIRONMENT }));
 /** The app asks this before sign-up so the phone can explain the block itself. */
 app.get("/v1/device/check", async (c) => {
   const deviceId = (c.req.query("device") ?? c.req.header("x-device-id") ?? "").trim();
-  if (!deviceId) return c.json({ claimed: false });
-  const owner = await deviceOwner(c.env.DB, deviceId);
+  if (!/^[A-Za-z0-9._:-]{8,96}$/.test(deviceId)) return c.json({ claimed: false });
+  // A wiped id still belongs to a phone: the same handset behind the same
+  // connection is recognised here too, so the block is explained before a
+  // password is typed instead of after.
+  const fp = (c.req.query("fp") ?? c.req.header("x-device-fp") ?? "").trim();
+  const samePhone = deviceId.startsWith("dev-") && /^[0-9a-fA-F]{8,64}$/.test(fp)
+    ? await samePhoneOwner(c.env.DB, hashPart(fp), hashPart(c.req.header("cf-connecting-ip") ?? ""), Date.now() - 7 * 86_400_000)
+    : null;
+  const owner = (await deviceOwner(c.env.DB, deviceId)) ?? samePhone;
   const support = await c.env.DB.prepare("SELECT value FROM app_config WHERE key = 'support_phone'")
     .first<{ value: string }>();
+  const banned = owner
+    ? await c.env.DB.prepare('SELECT banned FROM "user" WHERE id = ?')
+        .bind(owner.id)
+        .first<{ banned: number | null }>()
+    : null;
   return c.json({
     claimed: !!owner,
     email: owner ? maskEmail(owner.email) : "",
+    label: owner ? accountLabel(owner.email) : "",
+    blocked: Boolean(banned?.banned),
     support: support?.value ?? "",
   });
 });

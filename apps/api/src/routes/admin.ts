@@ -39,10 +39,14 @@ adminRoutes.get("/overview", async (c) => {
 adminRoutes.get("/users", async (c) => {
   const q = (c.req.query("q") ?? "").trim().toLowerCase();
   const { results } = await c.env.DB.prepare(
-    `SELECT id, email, name, role, banned, "createdAt"
-       FROM "user"
-      WHERE (? = '' OR lower(email) LIKE '%' || ? || '%')
-      ORDER BY "createdAt" DESC
+    `SELECT u.id, u.email, u.name, u.role, u.banned, u."banReason", u."createdAt",
+            b.device_id, b.bound_at,
+            s.plan_id, s.period_end
+       FROM "user" u
+       LEFT JOIN device_bindings b ON b.user_id = u.id
+       LEFT JOIN subscriptions s ON s.id = 'sub_' || u.id
+      WHERE (? = '' OR lower(u.email) LIKE '%' || ? || '%')
+      ORDER BY u."createdAt" DESC
       LIMIT 100`,
   )
     .bind(q, q)
@@ -64,6 +68,15 @@ adminRoutes.post("/users/:id/revoke-sessions", async (c) => {
   return c.json({ ok: true, deleted: result.meta.changes ?? 0 });
 });
 
+// The narrow version of the call above: keep the account signed in where it is,
+// free the phone so it can hold a different account.
+adminRoutes.post("/users/:id/release-device", async (c) => {
+  const userId = c.req.param("id");
+  await releaseDevice(c.env.DB, userId);
+  await audit(c.env.DB, c.get("user").id, "release_device", userId);
+  return c.json({ ok: true });
+});
+
 adminRoutes.post("/users/:id/ban", async (c) => {
   const userId = c.req.param("id");
   const body = (await c.req.json().catch(() => ({}))) as { reason?: string };
@@ -75,7 +88,8 @@ adminRoutes.post("/users/:id/ban", async (c) => {
     .bind((body.reason ?? "owner decision").slice(0, 200), new Date().toISOString(), userId)
     .run();
   await c.env.DB.prepare('DELETE FROM "session" WHERE "userId" = ?').bind(userId).run();
-  await releaseDevice(c.env.DB, userId);
+  // The phone stays claimed by the banned account on purpose: releasing it here
+  // would let the same handset open a fresh account and a fresh trial.
   await audit(c.env.DB, c.get("user").id, "ban_user", userId);
   return c.json({ ok: true });
 });
