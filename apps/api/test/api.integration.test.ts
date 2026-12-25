@@ -58,6 +58,7 @@ beforeAll(async () => {
   await applySql(testEnv.SQL_INIT!);
   await applySql(testEnv.SQL_CATALOG!);
   await applySql(testEnv.SQL_AUTH!);
+  await applySql(testEnv.SQL_STORAGE!);
 
   const owner = await signUp("owner@fixphone.test", "owner-device");
   ownerToken = owner.token;
@@ -80,20 +81,30 @@ describe("worker end to end", () => {
     expect(ownerId).not.toBe("");
   });
 
-  it("rejects a second device for the same account", async () => {
+  it("rejects a second device for a normal account", async () => {
     const res = await jsonRequest("/api/auth/sign-in/email", {
-      email: "owner@fixphone.test",
+      email: "tech@fixphone.test",
       password: PASSWORD,
       deviceId: "attacker-device",
     });
     expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ message: "device_already_bound" });
+  });
+
+  it("lets staff sign in from an extra device", async () => {
+    const res = await jsonRequest("/api/auth/sign-in/email", {
+      email: "owner@fixphone.test",
+      password: PASSWORD,
+      deviceId: "owner-dashboard",
+    });
+    expect(res.status).toBe(200);
   });
 
   it("lets the bound device sign in again", async () => {
     const res = await jsonRequest("/api/auth/sign-in/email", {
-      email: "owner@fixphone.test",
+      email: "tech@fixphone.test",
       password: PASSWORD,
-      deviceId: "owner-device",
+      deviceId: "tech-device",
     });
     expect(res.status).toBe(200);
   });
@@ -110,6 +121,27 @@ describe("worker end to end", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { sections: unknown[] };
     expect(Array.isArray(body.sections)).toBe(true);
+  });
+
+  it("finds compatibilities by phone model", async () => {
+    await env.DB.prepare(
+      `INSERT INTO device_models (id, brand, model, created_at) VALUES ('model-hot10', 'Infinix', 'Hot 10', 0)`,
+    ).run();
+    await env.DB.prepare(
+      `INSERT INTO parts (id, category, name, sku, created_at) VALUES ('part-bl58', 'BATTERY', 'بطارية Hot 10', 'BL-58BT', 0)`,
+    ).run();
+    await env.DB.prepare(
+      `INSERT INTO compatibilities (part_id, model_id, fit) VALUES ('part-bl58', 'model-hot10', 'exact')`,
+    ).run();
+
+    const res = await SELF.fetch(ORIGIN + "/v1/catalog/compat/by-model?q=hot", {
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { models: { brand: string; model: string; parts: string }[] };
+    expect(body.models[0].model).toBe("Hot 10");
+    const parts = JSON.parse(body.models[0].parts) as { category: string; sku: string }[];
+    expect(parts[0]).toMatchObject({ category: "BATTERY", sku: "BL-58BT" });
   });
 
   it("refuses the owner API to a normal user", async () => {

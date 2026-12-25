@@ -20,6 +20,7 @@ export default defineWorkersConfig({
             SQL_INIT: sql("migrations/0001_init.sql"),
             SQL_CATALOG: sql("migrations/0002_catalog.sql"),
             SQL_AUTH: sql("migrations/0003_better_auth.sql"),
+            SQL_STORAGE: sql("migrations/0004_legacy_storage.sql"),
           },
         },
       },

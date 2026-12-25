@@ -138,6 +138,28 @@ catalogRoutes.get("/catalog/compat", async (c) => {
   return c.json({ parts: results ?? [] });
 });
 
+catalogRoutes.get("/catalog/compat/by-model", async (c) => {
+  const q = (c.req.query("q") ?? "").trim().toLowerCase();
+  const limit = clampLimit(c.req.query("limit"));
+  if (q.length < 2) return c.json({ models: [] });
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT m.id, m.brand, m.model,
+            (SELECT json_group_array(json_object('category', x.category, 'name', x.name, 'sku', x.sku))
+               FROM (SELECT p.category, p.name, p.sku
+                       FROM compatibilities c JOIN parts p ON p.id = c.part_id
+                      WHERE c.model_id = m.id
+                      ORDER BY p.category, p.name) x) AS parts
+       FROM device_models m
+      WHERE lower(m.model) LIKE '%' || ? || '%' OR lower(m.brand) LIKE '%' || ? || '%'
+      ORDER BY (lower(m.model) = ?) DESC, length(m.model), m.brand, m.model
+      LIMIT ?`,
+  )
+    .bind(q, q, q, limit)
+    .all();
+  return c.json({ models: results ?? [] });
+});
+
 function clampLimit(raw: string | undefined): number {
   const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_LIMIT;
