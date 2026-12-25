@@ -2320,7 +2320,8 @@
   $("in-cd-search").addEventListener("input", function (e) {
     clearTimeout(cdTimer);
     var value = e.target.value;
-    cdTimer = setTimeout(function () { onCompatSearch(value); }, 200);
+    // Long enough that a word typed at normal speed searches once, not per key.
+    cdTimer = setTimeout(function () { onCompatSearch(value); }, 350);
   });
 
   /** Below two characters the loaded list is filtered; above it both compat sources are searched. */
