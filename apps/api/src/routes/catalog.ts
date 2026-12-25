@@ -307,7 +307,7 @@ catalogRoutes.get("/catalog/compat/models", async (c) => {
   if (brandKey && !scoped) return c.json({ error: "brand_unknown" }, 404);
   const virtual = scoped && scoped.brand.kind === "virtual" ? scoped.brand.keyword.toLowerCase() : "";
   const brandSql = scoped
-    ? " AND UPPER(brand) = UPPER(?)" + (virtual ? " AND search_text LIKE ?" : "")
+    ? " AND REPLACE(UPPER(brand), '_', '') = REPLACE(UPPER(?), '_', '')" + (virtual ? " AND search_text LIKE ?" : "")
     : "";
   const brandBinds = scoped ? [scoped.baseKey, ...(virtual ? [`%${virtual}%`] : [])] : [];
   const typeSql = type ? ` AND ${bucketCount(type)} > 0` : "";
@@ -412,11 +412,13 @@ async function rowOnlyIndex(db: D1Database, brands: BrandRow[]): Promise<Map<str
   const known = new Set<string>();
   for (const doc of docs ?? []) {
     const name = normModel(doc.model);
-    known.add(name);
+    const key = brandKeyOf.get(normModel(doc.brand ?? ""));
+    // The model list drops the brand word ("Xiaomi Redmi 9A" = "Redmi 9A"); a row
+    // name that repeats a doc must collapse the same way.
+    known.add(dedupeKey(key ?? normModel(doc.brand ?? ""), doc.model));
     const tokens = name.split(" ");
     if (tokens[0] && allWords.has(tokens[0])) tokens.shift();
     const word = tokens[0] ?? "";
-    const key = brandKeyOf.get(normModel(doc.brand ?? ""));
     if (word.length < 3 || !key) continue;
     const set = seriesBrands.get(word) ?? new Set<string>();
     set.add(key);
@@ -431,11 +433,15 @@ async function rowOnlyIndex(db: D1Database, brands: BrandRow[]): Promise<Map<str
     for (const part of String(b.label ?? "").toLowerCase().split(/\s+/)) if (part) set.add(part);
     ownWords.set(b.key, set);
   }
-  // A base brand also answers to its sub-brands' words (Xiaomi to Redmi/Poco).
+  // A base brand also answers to its sub-brands' words (Xiaomi to Redmi/Poco, Vivo to
+  // iQOO) — by group, or because the sub-brand reads the same catalogue file.
   for (const b of brands) {
-    if (b.kind !== "base" || !b.group_key) continue;
+    if (b.kind !== "base") continue;
     for (const sub of brands) {
-      if (sub.group_key !== b.group_key || sub.key === b.key) continue;
+      if (sub.key === b.key) continue;
+      const sameGroup = !!b.group_key && sub.group_key === b.group_key;
+      const sameFile = sub.brand_file === b.brand_file;
+      if (!sameGroup && !sameFile) continue;
       const subWords = ownWords.get(sub.key);
       if (subWords) for (const w of subWords) ownWords.get(b.key)?.add(w);
     }
@@ -452,7 +458,7 @@ async function rowOnlyIndex(db: D1Database, brands: BrandRow[]): Promise<Map<str
   for (const row of rows ?? []) {
     for (const raw of safeJson<string[]>(row.models, [])) {
       const name = normModel(raw);
-      if (!name || junk(name) || known.has(name)) continue;
+      if (!name || junk(name) || known.has(dedupeKey("", name))) continue;
       const claimed: string[] = [];
       for (const b of brands) {
         if (b.kind !== "base") continue;
@@ -463,12 +469,19 @@ async function rowOnlyIndex(db: D1Database, brands: BrandRow[]): Promise<Map<str
         const holders = seriesBrands.get(name.split(" ")[0] ?? "");
         if (holders && holders.size === 1) for (const brand of holders) claimed.push(brand);
       }
+      // Sub-brands (iQOO, Tecno, Poco) file their own names too, so their screen is
+      // not empty while the parent owns everything.
+      for (const b of brands) {
+        if (b.kind !== "virtual" || !b.keyword) continue;
+        const word = b.keyword.toLowerCase();
+        if (name.includes(word) && !claimed.includes(b.key)) claimed.push(b.key);
+      }
       for (const key of claimed) {
         const target = index.get(key) ?? new Map<string, RowModelHit>();
-        const hit = target.get(name) ?? { model: titleModel(raw), rows: 0, types: new Set<string>() };
+        const hit = target.get(dedupeKey("", name)) ?? { model: titleModel(raw), rows: 0, types: new Set<string>() };
         hit.rows += 1;
         hit.types.add(String(row.type ?? "").toUpperCase());
-        target.set(name, hit);
+        target.set(dedupeKey("", name), hit);
         index.set(key, target);
       }
     }
@@ -482,7 +495,7 @@ async function rowOnlyModels(
   type: string,
 ): Promise<{ id: string; brand: string; model: string; parts: number; rows: number; counts: Record<string, number> }[]> {
   const index = await rowOnlyIndex(db, scoped.brands);
-  const mine = index.get(scoped.baseKey) ?? new Map<string, RowModelHit>();
+  const mine = index.get(scoped.brand.key) ?? new Map<string, RowModelHit>();
   const bucket = type ? type.toLowerCase() : "";
   return [...mine.values()]
     .filter((hit) => !bucket || [...hit.types].some((t) => ROW_TYPE_BUCKET[t] === bucket))
@@ -509,7 +522,7 @@ catalogRoutes.get("/catalog/compat/model-types", async (c) => {
   const scoped = brandKey ? await resolveBrand(c.env.DB, brandKey) : null;
   if (brandKey && !scoped) return c.json({ error: "brand_unknown" }, 404);
   const virtual = scoped && scoped.brand.kind === "virtual" ? scoped.brand.keyword.toLowerCase() : "";
-  const where = scoped ? "WHERE UPPER(brand) = UPPER(?)" + (virtual ? " AND search_text LIKE ?" : "") : "";
+  const where = scoped ? "WHERE REPLACE(UPPER(brand), '_', '') = REPLACE(UPPER(?), '_', '')" + (virtual ? " AND search_text LIKE ?" : "") : "";
   const binds = scoped ? [scoped.baseKey, ...(virtual ? [`%${virtual}%`] : [])] : [];
 
   const row = await c.env.DB.prepare(
@@ -688,7 +701,7 @@ catalogRoutes.get("/catalog/compat/search-rows", async (c) => {
   // brands, so a row inside a brand is kept when the row belongs to it or when the
   // matched phone is filed under it ("smart 9" lives in an itel row, is an Infinix).
   const owned = scoped
-    ? (await rowOnlyIndex(c.env.DB, scoped.brands)).get(scoped.baseKey) ?? new Map<string, RowModelHit>()
+    ? (await rowOnlyIndex(c.env.DB, scoped.brands)).get(scoped.brand.key) ?? new Map<string, RowModelHit>()
     : null;
   const conds = [tokens.map(() => "LOWER(models) LIKE ?").join(" AND ")];
   const { results: rowHits } = await c.env.DB.prepare(
@@ -704,7 +717,7 @@ catalogRoutes.get("/catalog/compat/search-rows", async (c) => {
       (hit) =>
         !scoped ||
         hit.row.brand === scoped.baseKey ||
-        (owned?.size ? hit.models.some((m) => owned.has(normModel(m))) : false),
+        (owned?.size ? hit.models.some((m) => owned.has(dedupeKey("", normModel(m)))) : false),
     )
     .map<CompatCard>((hit) => ({
       kind: hit.row.type,
@@ -719,7 +732,7 @@ catalogRoutes.get("/catalog/compat/search-rows", async (c) => {
   const docConds = [tokens.map(() => "search_text LIKE ?").join(" AND ")];
   const docBinds = tokens.map((t) => `%${t}%`);
   if (scoped) {
-    docConds.push("UPPER(brand) = UPPER(?)");
+    docConds.push("REPLACE(UPPER(brand), '_', '') = REPLACE(UPPER(?), '_', '')");
     docBinds.push(scoped.baseKey);
   }
   const { results: docHits } = await c.env.DB.prepare(
@@ -843,35 +856,33 @@ catalogRoutes.get("/catalog/compat/library/brands", async (c) => {
     for (const row of modelDocs.results ?? []) {
       if (row.brand.toLowerCase().replace(/[^a-z0-9]/g, "") !== base.toLowerCase().replace(/[^a-z0-9]/g, "")) continue;
       if (keyword && !(row.search_text ?? "").toLowerCase().includes(keyword)) continue;
-      names.add(normModel(row.model));
+      names.add(dedupeKey(base, row.model));
     }
     modelCounts.set(b.key, names.size);
   }
 
-  // Phones that exist only as row entries still belong to a brand on the grid.
+  // Phones that exist only as row entries still belong to a brand on the grid, and
+  // a sub-brand only counts the ones that carry its own word.
   const rowOnly = await rowOnlyIndex(c.env.DB, brands);
-  const rowOnlyCount = (b: BrandRow): number => {
-    const base = b.kind === "virtual" ? keyOfFile(b.brand_file, brands) : b.key;
-    const entries = rowOnly.get(base);
-    if (!entries) return 0;
-    if (b.kind !== "virtual") return entries.size;
-    const keyword = b.keyword.toLowerCase();
-    let n = 0;
-    for (const name of entries.keys()) if (name.includes(keyword)) n += 1;
-    return n;
-  };
+  const rowOnlyCount = (b: BrandRow): number => rowOnly.get(b.key)?.size ?? 0;
 
-  const described = brands.map((b) => ({
-    key: b.key,
-    label: b.label,
-    file: b.brand_file,
-    kind: b.kind,
-    keyword: b.keyword,
-    group: b.group_key,
-    groupLabel: b.group_label,
-    rows: counts.get(b.key) ?? 0,
-    models: (modelCounts.get(b.key) ?? 0) + rowOnlyCount(b),
-  }));
+  const described = brands.map((b) => {
+    const docs = modelCounts.get(b.key) ?? 0;
+    const extra = rowOnlyCount(b);
+    return {
+      key: b.key,
+      label: b.label,
+      file: b.brand_file,
+      kind: b.kind,
+      keyword: b.keyword,
+      group: b.group_key,
+      groupLabel: b.group_label,
+      rows: counts.get(b.key) ?? 0,
+      docs,
+      rowOnly: extra,
+      models: docs + extra,
+    };
+  });
 
   const groups = new Map<string, { key: string; label: string; refs: string[] }>();
   for (const b of described) {

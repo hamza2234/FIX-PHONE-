@@ -461,6 +461,45 @@ describe("compat library", () => {
     expect(body.rows.some((r) => r.source === "doc")).toBe(true);
   });
 
+  it("files a phone that only the part rows know under its brand", async () => {
+    const res = await call("/v1/catalog/compat/models?brand=infinix&limit=400");
+    const body = (await res.json()) as {
+      models: { id: string; model: string; rows: number; parts: number }[];
+    };
+    expect(res.status).toBe(200);
+    const known = body.models.filter((m) => !m.id);
+    expect(known.length).toBeGreaterThan(0);
+    expect(known.every((m) => m.rows > 0 && m.parts > 0)).toBe(true);
+    // "hot 9 play" sits inside an infinix part row and has no model doc.
+    const hit = known.find((m) => m.model.toLowerCase().replace(/\s+/g, " ") === "hot 9 play");
+    expect(hit).toBeTruthy();
+  });
+
+  it("finds that phone when searching inside the brand", async () => {
+    const res = await call(
+      "/v1/catalog/compat/search-rows?brand=infinix&q=" + encodeURIComponent("hot 9 play"),
+    );
+    const body = (await res.json()) as { rows: { models: { model: string }[] }[] };
+    expect(res.status).toBe(200);
+    expect(body.rows.length).toBeGreaterThan(0);
+    expect(
+      body.rows.some((r) => r.models.some((m) => m.model.toLowerCase().includes("hot 9 play"))),
+    ).toBe(true);
+  });
+
+  it("counts every brand exactly like its model list", async () => {
+    const grid = (await (await call("/v1/catalog/compat/library/brands")).json()) as {
+      brands: { key: string; models: number; docs: number; rowOnly: number }[];
+    };
+    for (const brand of grid.brands) {
+      const list = (await (
+        await call(`/v1/catalog/compat/models?brand=${brand.key}&limit=800`)
+      ).json()) as { total: number };
+      expect({ brand: brand.key, total: list.total }).toEqual({ brand: brand.key, total: brand.models });
+      expect(brand.docs + brand.rowOnly).toBe(brand.models);
+    }
+  });
+
   it("opens a model page by name with the part rows that list it", async () => {
     const res = await call("/v1/catalog/compat/model?name=" + encodeURIComponent("Infinix Hot 10"));
     const body = (await res.json()) as { model: string; parts: { kind: string; models: { model: string }[] }[] };

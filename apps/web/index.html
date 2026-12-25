@@ -3,12 +3,16 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#0B0F1A" />
+<meta name="theme-color" content="#F4F6FB" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FF7A18'/%3E%3Ctext x='32' y='44' font-size='30' font-family='system-ui' font-weight='700' text-anchor='middle' fill='%231a1205'%3EFX%3C/text%3E%3C/svg%3E" />
 <title>فكس فون</title>
 <style>
   :root{
-    --bg:#0B0F1A; --surface:#131826; --surface2:#1B2236; --text:#EAEEF7; --dim:#8A93A8;
-    --accent:#FF7A18; --accent2:#FFB020; --cyan:#22D3EE;
+    color-scheme:light;
+    --bg:#F4F6FB; --surface:#FFFFFF; --surface2:#E8EDF6; --line:#E1E7F1;
+    --text:#0F172A; --fg:#0F172A; --dim:#5A6478; --muted:#6B7488;
+    --accent:#FF7A18; --accent2:#FFB020; --cyan:#0E93AC;
+    --shadow:0 1px 2px rgba(15,23,42,.05), 0 10px 26px rgba(15,23,42,.05);
     --r-md:14px; --r-lg:20px;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
@@ -26,7 +30,7 @@
   .iconbtn{width:36px;height:36px;border-radius:12px;border:1px solid var(--surface2);background:var(--surface);
     color:var(--text);font-size:15px;display:grid;place-items:center;cursor:pointer}
   .search{flex:0 0 auto;margin:6px auto 0;width:calc(100% - 28px);max-width:832px;box-sizing:border-box;display:flex;align-items:center;gap:8px;background:var(--surface);
-    border:1px solid var(--surface2);border-radius:var(--r-md);padding:0 12px}
+    border:1px solid var(--surface2);border-radius:var(--r-md);padding:0 12px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
   .search input{flex:1;background:none;border:0;outline:0;color:var(--text);font-size:14px;padding:12px 0}
   .search input::placeholder{color:var(--dim)}
   nav{display:flex;gap:8px;padding:10px 14px 4px}
@@ -35,24 +39,25 @@
   nav button.on{color:#12100a;border-color:transparent;background:linear-gradient(145deg,var(--accent),var(--accent2))}
   .tiles{display:grid;gap:14px;padding:18px;align-content:start}
   .tile{display:flex;flex-direction:column;gap:6px;align-items:flex-start;text-align:start;
-    padding:22px 20px;border-radius:22px;border:1px solid var(--line);
-    background:linear-gradient(160deg,rgba(255,122,26,.14),rgba(255,255,255,.02));
+    padding:22px 20px;border-radius:22px;border:1px solid var(--line);box-shadow:var(--shadow);
+    background:linear-gradient(160deg,rgba(255,122,26,.10),#FFFFFF);
     color:var(--fg);font:inherit;cursor:pointer}
   .tile .tico{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;
     font-size:24px;background:rgba(255,122,26,.16);color:var(--accent);border:1px solid rgba(255,122,26,.3)}
   .tile b{font-size:20px;font-weight:800}
   .tile small{color:var(--muted);font-size:13px}
-  .tile.compat{background:linear-gradient(160deg,rgba(34,211,238,.13),rgba(255,255,255,.02))}
-  .tile.compat .tico{background:rgba(34,211,238,.14);color:#22D3EE;border-color:rgba(34,211,238,.3)}
+  .tile.compat{background:linear-gradient(160deg,rgba(34,211,238,.12),#FFFFFF)}
+  .tile.compat .tico{background:rgba(34,211,238,.14);color:var(--cyan);border-color:rgba(34,211,238,.3)}
   .browse{display:block;margin:6px auto 20px;width:calc(100% - 28px);max-width:832px;box-sizing:border-box}
-  .mcard{border:1px solid var(--line);border-radius:18px;padding:14px;background:rgba(255,255,255,.02)}
+  .mcard{border:1px solid var(--line);border-radius:18px;padding:14px;background:var(--surface);box-shadow:var(--shadow)}
   .mcard .mh{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
   .mcard .mb{color:var(--accent);font-size:12px;font-weight:700}
   .mcard .mm{font-weight:800;font-size:16px}
   .mcard .none{color:var(--muted);font-size:13px}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px;padding:12px 14px 28px;overflow:auto}
   .brand{border-radius:var(--r-lg);border:1px solid var(--surface2);background:var(--surface);
-    padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer}
+    padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;
+    box-shadow:0 2px 10px rgba(15,23,42,.05)}
   .logo{display:grid;place-items:center;overflow:hidden;border:1px solid;position:relative;flex:none}
   .logo img{width:100%;height:100%;object-fit:contain}
   .logo span{position:absolute;font-weight:900}
@@ -60,15 +65,19 @@
   .brand .meta{font-size:10px;color:var(--dim);font-weight:700}
   .rows{display:flex;flex-direction:column;gap:10px;padding:12px 14px 28px;overflow:auto}
   .row{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--surface2);
-    border-radius:var(--r-md);padding:12px;cursor:pointer}
+    border-radius:var(--r-md);padding:12px;cursor:pointer;box-shadow:0 1px 2px rgba(15,23,42,.04)}
   .row .ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:16px;flex:none}
   .row .txt{flex:1;min-width:0}
   .row .t{font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .row .s{font-size:11px;color:var(--dim);margin-top:3px}
   .row .go{color:var(--dim);font-size:18px}
   .cards{display:grid;grid-template-columns:1fr;gap:10px;padding:12px 14px 28px;overflow:auto;flex:1 1 auto;min-height:0;align-content:start}
+  /* Search answers with rows, and rows read sideways: one card per part. */
+  .cards.side{display:flex;align-items:flex-start;gap:10px;overflow-x:auto;overflow-y:auto;
+    scroll-snap-type:x proximity;scrollbar-width:thin;padding-bottom:20px}
+  .cards.side > .card{flex:0 0 min(80%,380px);scroll-snap-align:start;margin:0}
   .card{background:var(--surface);border:1px solid var(--surface2);border-radius:var(--r-md);padding:12px;
-    border-inline-start:3px solid var(--cyan)}
+    border-inline-start:3px solid var(--cyan);box-shadow:0 1px 2px rgba(15,23,42,.05)}
   .card .top{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
   .tag{font-size:10px;font-weight:900;padding:4px 8px;border-radius:8px;border:1px solid}
   .card .title{font-size:14px;font-weight:800}
@@ -100,15 +109,15 @@
   .tab[aria-selected="true"]{background:var(--surface2)}
   .tab .n{font-size:10.5px;color:var(--dim);font-weight:700}
   .tab[disabled]{opacity:.35;cursor:default}
-  mark{background:rgba(255,122,24,.28);color:inherit;border-radius:4px;padding:0 2px}
-  #canvas{flex:1;position:relative;overflow:auto;background:#05070d;text-align:center;min-height:220px}
+  mark{background:rgba(255,122,24,.22);color:inherit;border-radius:4px;padding:0 2px}
+  #canvas{flex:1;position:relative;overflow:auto;background:#EDF1F7;text-align:center;min-height:220px}
   #canvas .center{position:absolute;inset:0;display:grid;place-items:center}
   #canvas .center[hidden]{display:none}
   #canvas img{display:inline-block;width:100%;max-width:100%;height:auto}
   #canvas iframe{width:100%;height:100%;border:0;background:#fff}
   .zoombar{position:absolute;inset-inline-end:12px;bottom:16px;display:flex;flex-direction:column;gap:8px}
   .zoombar button{width:40px;height:40px;border-radius:12px;border:1px solid var(--surface2);
-    background:rgba(19,24,38,.92);color:var(--text);font-size:18px;cursor:pointer}
+    background:rgba(255,255,255,.94);color:var(--text);font-size:18px;cursor:pointer;box-shadow:var(--shadow)}
   .center{flex:1;display:grid;place-items:center;padding:28px;text-align:center;color:var(--dim);font-size:13.5px}
   .login{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:26px;max-width:420px;
     margin:0 auto;width:100%}
@@ -121,7 +130,7 @@
     background:linear-gradient(145deg,var(--accent),var(--accent2));color:#1a1205;width:100%}
   .btn.ghost{background:var(--surface);color:var(--text);border:1px solid var(--surface2)}
   .status{font-size:12px;color:var(--dim);text-align:center;min-height:16px}
-  .status.err{color:#ff7b7b}
+  .status.err{color:#C62828}
   .hint{font-size:11px;color:var(--dim);text-align:center;line-height:1.6}
   .bar{display:flex;flex:0 0 auto;align-items:center;gap:10px;padding:8px 14px 0}
   .bar .back{width:34px;height:34px;border-radius:11px;border:1px solid var(--surface2);background:var(--surface);
@@ -308,15 +317,19 @@
     return "rgba(" + parseInt(h.slice(0,2),16) + "," + parseInt(h.slice(2,4),16) + "," + parseInt(h.slice(4,6),16) + "," + a + ")";
   }
   var LOGO_FILE = { one_plus: "oneplus", oneplus: "oneplus" };
-  var NO_IMG = { reno: 1, meizu: 1, zte: 1, iqoo: 1 };
+  var NO_IMG = { reno: 1, meizu: 1, zte: 1, iqoo: 1, exclusive: 1 };
+  var LOGO_EXT = { lenovo: "svg", lg: "svg" };
 
   function logo(key, name, size) {
     var file = LOGO_FILE[key] || key;
+    var ext = LOGO_EXT[file] || "jpg";
     var c = color(key);
     var initial = esc((String(name || "?").replace(/^\d+/, "").trim()[0] || "?").toUpperCase());
-    var img = NO_IMG[key] ? "" : '<img src="/assets/brands/' + esc(file) + '.jpg" alt="" decoding="async"' +
+    var img = NO_IMG[key] ? "" : '<img src="/assets/brands/' + esc(file) + "." + ext + '" alt="" decoding="async"' +
       ' onload="var s=this.nextElementSibling;if(s)s.style.display=\'none\'"' +
-      ' onerror="if(!this.dataset.f){this.dataset.f=1;this.src=\'/assets/brands/' + esc(key) + '.svg\'}else{this.remove()}" />';
+      (ext === "jpg"
+        ? ' onerror="if(!this.dataset.f){this.dataset.f=1;this.src=\'/assets/brands/' + esc(file) + '.svg\'}else{this.remove()}"'
+        : ' onerror="this.remove()"') + ' />';
     return '<div class="logo" style="width:' + size + 'px;height:' + size + 'px;border-radius:' + (size/2) + 'px;' +
       'background:' + rgba(c,.12) + ';border-color:' + rgba(c,.28) + '">' + img +
       '<span style="color:' + c + ';font-size:' + Math.round(size*0.45) + 'px">' + initial + '</span></div>';
@@ -530,7 +543,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25h";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25n";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -681,10 +694,13 @@
     }).catch(function () {});
   }
 
+  // A sub-brand chip opens that sub-brand, not the parent it sits under.
   function memberChips(members) {
     if (!members || !members.length) return "";
     return '<div class="members">' + members.map(function (m) {
-      return '<span class="member">' + esc(m) + '</span>';
+      if (typeof m === "string") return '<span class="member">' + esc(m) + '</span>';
+      return '<span class="member" data-sub="' + esc(m.key) + '" title="' +
+        (m.models ? m.models + " موديل" : m.rows + " قطعة") + '">' + esc(m.label) + '</span>';
     }).join("") + '</div>';
   }
 
@@ -706,7 +722,8 @@
       cards.push({
         key: members[0].key, label: g.label,
         rows: members[0].rows, models: members[0].models,
-        sub: members.map(function (m) { return m.label; })
+        sub: members.filter(function (m) { return m.key !== members[0].key; })
+          .map(function (m) { return { key: m.key, label: m.label, models: m.models, rows: m.rows }; })
       });
     });
     brands.forEach(function (b) {
@@ -716,9 +733,10 @@
         sub: b.kind === "virtual" ? ["من " + b.file.replace("\d+", "")] : []
       });
     });
+    var subLabel = function (m) { return typeof m === "string" ? m : m.label; };
     var list = cards.filter(function (c) {
       if (!q) return true;
-      return normAr(c.label).indexOf(q) >= 0 || (c.sub || []).some(function (m) { return normAr(m).indexOf(q) >= 0; });
+      return normAr(c.label).indexOf(q) >= 0 || (c.sub || []).some(function (m) { return normAr(subLabel(m)).indexOf(q) >= 0; });
     });
     grid.hidden = false;
     $("brands-title").textContent = "التوافقات";
@@ -735,7 +753,10 @@
         memberChips(c.sub) + '</div>';
     }).join("");
     Array.prototype.forEach.call(grid.querySelectorAll(".brand"), function (node) {
-      node.addEventListener("click", function () { openCompatBrand(node.dataset.brand); });
+      node.addEventListener("click", function (e) {
+        var chip = e.target.closest("[data-sub]");
+        openCompatBrand(chip ? chip.dataset.sub : node.dataset.brand);
+      });
     });
   }
 
@@ -934,7 +955,12 @@
   };
 
   function renderCompatResults(query) {
-    if (state.compatMode === "rows") return renderCompatRowResults(query);
+    if (state.compatMode === "rows") {
+      $("cd-list").classList.add("side");
+      $("cd-list").scrollLeft = 0;
+      return renderCompatRowResults(query);
+    }
+    $("cd-list").classList.toggle("side", String(query || "").trim().length >= MIN_QUERY);
     var q = String(query || "").trim(), list = $("cd-list");
     var pool = state.compatModels || [];
     if (q.length >= MIN_QUERY) {
@@ -950,14 +976,20 @@
       list.innerHTML = '<div class="center">لا يوجد موديل مطابق<br><span class="dim">جرّب كتابة أخرى أو نوعاً آخر</span></div>';
       return;
     }
-    var shown = pool.slice(0, state.browseShown || BROWSE_STEP);
+    var searching = q.length >= MIN_QUERY;
+    var shown = pool.slice(0, searching ? MAX_ROWS : state.browseShown || BROWSE_STEP);
     $("cd-sub").textContent = pool.length + " موديل · " + label;
     list.innerHTML = shown.map(function (m) { return compatModelCard(m, q); }).join("") +
-      (pool.length > shown.length
-        ? '<button class="tab" id="cd-more" style="margin:10px auto;display:block">عرض ' +
-          Math.min(BROWSE_STEP, pool.length - shown.length) + ' أخرى (' +
-          (pool.length - shown.length) + ' متبقية)</button>'
-        : '<div class="center dim" style="padding:10px 0">انتهت القائمة — اكتب موديلاً للتصفية</div>');
+      (searching
+        ? (pool.length > shown.length
+            ? '<div class="dim" style="flex:0 0 auto;align-self:center;font-size:12px">+' +
+              (pool.length - shown.length) + ' موديل — اكتب أكثر</div>'
+            : "")
+        : pool.length > shown.length
+          ? '<button class="tab" id="cd-more" style="margin:10px auto;display:block">عرض ' +
+            Math.min(BROWSE_STEP, pool.length - shown.length) + ' أخرى (' +
+            (pool.length - shown.length) + ' متبقية)</button>'
+          : '<div class="center dim" style="padding:10px 0">انتهت القائمة — اكتب موديلاً للتصفية</div>');
     var more = $("cd-more");
     if (more) more.addEventListener("click", function () {
       state.browseShown = (state.browseShown || BROWSE_STEP) + BROWSE_STEP;
@@ -992,12 +1024,13 @@
     var shown = pool.slice(0, state.browseShown || BROWSE_STEP);
     list.innerHTML = shown.map(function (row) { return compatCard(row, q); }).join("") +
       (pool.length > shown.length
-        ? '<button class="tab" id="cd-more" style="margin:10px auto;display:block">عرض ' +
-          Math.min(BROWSE_STEP, pool.length - shown.length) + ' أخرى</button>'
+        ? '<button class="tab" id="cd-more" style="flex:0 0 auto;align-self:center;margin:0 6px">عرض ' +
+          Math.min(MAX_ROWS, pool.length - shown.length) + ' أخرى (' +
+          (pool.length - shown.length) + ')</button>'
         : "");
     var more = $("cd-more");
     if (more) more.addEventListener("click", function () {
-      state.browseShown = (state.browseShown || BROWSE_STEP) + BROWSE_STEP;
+      state.browseShown = (state.browseShown || BROWSE_STEP) + MAX_ROWS;
       renderCompatResults($("in-cd-search").value);
     });
     bindCompatChips(list, q);
@@ -1147,22 +1180,24 @@
 
   function renderCompatSearchRows(q) {
     var rows = state.compatSearch || [], list = $("cd-list");
+    list.classList.add("side");
+    list.scrollLeft = 0;
     $("cd-sub").textContent = rows.length + " نتيجة · " + (q ? "بحث: " + q : "");
     if (!rows.length) {
       list.innerHTML = '<div class="center">لا توجد توافقات مطابقة<br>' +
         '<span class="dim">جرّب كتابة اسم الموديل كما في التطبيق: smart 7</span></div>';
       return;
     }
-    var shown = rows.slice(0, state.browseShown || BROWSE_STEP);
+    var shown = rows.slice(0, Math.max(state.browseShown || 0, MAX_ROWS));
     list.innerHTML = shown.map(function (row) { return compatSearchCard(row, q); }).join("") +
       (rows.length > shown.length
-        ? '<button class="tab" id="cd-more" style="margin:10px auto;display:block">عرض ' +
-          Math.min(BROWSE_STEP, rows.length - shown.length) + ' أخرى (' +
-          (rows.length - shown.length) + ' متبقية)</button>'
+        ? '<button class="tab" id="cd-more" style="flex:0 0 auto;align-self:center;margin:0 6px">عرض ' +
+          Math.min(MAX_ROWS, rows.length - shown.length) + ' أخرى (' +
+          (rows.length - shown.length) + ')</button>'
         : "");
     var more = $("cd-more");
     if (more) more.addEventListener("click", function () {
-      state.browseShown = (state.browseShown || BROWSE_STEP) + BROWSE_STEP;
+      state.browseShown = (state.browseShown || MAX_ROWS) + MAX_ROWS;
       renderCompatSearchRows(q);
     });
     bindCompatChips(list, q);

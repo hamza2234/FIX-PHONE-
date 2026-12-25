@@ -89,14 +89,22 @@ a name with no brand word belongs to the brand that is the only user of its seri
 words (`note`, `g10`, `c20`) claim nothing. Rows mix brands, so the name decides — never the
 `brand` column of the row it sits in, which is how `hot 30i` would land under Itel. Brand
 cards and the brand screen both count these phones; they have no `id`, so the UI opens them
-through `/catalog/compat/model?name=`. Grouped base brands also answer to their sub-brand
-words, ungrouped brands answer only to themselves.
+through `/catalog/compat/model?name=`. A base brand also answers to its sub-brand words when
+they share a group or the same catalogue file (Xiaomi→Redmi/Poco, Infinix→Tecno,
+Vivo→iQOO); every `rowOnlyIndex()` bucket is keyed by the brand key, so a sub-brand owns its
+own names as well (`iqoo z9` is listed under iQOO even though the parent claimed it too).
 
-UI: the brand grid states **model** counts (`compat_model_docs`, the app's
-`compatibility_search`), not part-row counts — Xiaomi 336, Realme 319, Infinix 198,
-Samsung 168, Huawei 128, Vivo 127, Motorola 115, Itel 86, OnePlus 46, Nokia 32, Lenovo 31,
-LG 25, Sony 22. A parent's count includes its sub-brand models, so the group card and the
-brand screen agree. Inside a brand: type tabs from `model-types`, then the model list, then
+Counting is shared state, so both paths must use the same key: docs are deduped with
+`dedupeKey(brand, model)` (drops the leading brand word: "Xiaomi Redmi 9A" = "Redmi 9A") and
+row names with `dedupeKey("", model)`. `/library/brands` reports `docs`, `rowOnly` and
+`models = docs + rowOnly`, and `models` always equals `/models?brand=` `total` — the test
+"counts every brand exactly like its model list" walks all brands to keep it that way.
+Brand docs are matched with `REPLACE(UPPER(brand),'_','')` so `one_plus` finds `ONEPLUS`.
+
+UI: the brand grid states **model** counts (docs + row-only phones), not part-row counts. A
+parent's count includes its sub-brand models, and the sub-brand chip inside a card opens the
+sub-brand itself (Tecno 124, Redmi 216, Poco 79). Inside a brand: type tabs from
+`model-types`, then the model list, then
 the per-model part page. Brands with no model docs at all (ZTE, Google, Reno, Meizu, iQOO)
 fall back to the part-row view (`library/types` + `library/pool`) and their card says
 "قطعة" instead of "موديل". `0014_compat_extra_brands.sql` adds Lenovo and LG, which exist
@@ -113,6 +121,16 @@ Gotchas learned the hard way:
 - Brand logos are plain `<img>` without `loading="lazy"`: lazy images inside a hidden screen
   never load and fall back to the letter monogram.
 - `button.chip` must not use `font: inherit`; it resets the 11px size and blows the chips up.
+- Search answers read sideways: `.cards.side` turns `#cd-list` into a horizontal strip
+  (one card per part, `flex:0 0 min(80%,380px)`). Both `renderCompatSearchRows` and the
+  rows-mode renderer add the class and reset `scrollLeft = 0`, which in RTL is the start
+  edge; browsing without a query keeps the vertical grid.
+- The theme is light only (`--bg:#F4F6FB`, `--surface:#FFF`). Any new rule that needs a
+  panel colour takes `var(--surface)`/`var(--shadow)`; hardcoding a dark `rgba()` brings the
+  old look back in one spot.
+- Brand logos live in `apps/web/assets/brands/` as `.jpg` except `lenovo`/`lg` (`.svg`);
+  `LOGO_EXT` picks the extension and `NO_IMG` lists brands with no file (the letter
+  monogram), otherwise every render fires two 404s.
 - Do not dedupe the catalog in search or on import: identical-looking rows are different
   parts. `src/lib/compat-search.ts` only scores and sorts now.
 - Scraped noise must be stripped on import: 11+ char mixed-case video ids, and
