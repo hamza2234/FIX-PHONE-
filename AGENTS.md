@@ -81,6 +81,17 @@ Identical phone lists are collapsed per query and the card states how many parts
 them (`variants`), otherwise the same 24-phone list repeats 11 times. Type tabs map the two
 vocabularies through `TYPE_FAMILY` (rows say SCREEN/GLASS, docs say LCD/COVER).
 
+Row-only phones: a phone can exist in `compat_rows` with no doc at all — `smart 9`, `smart 9
+hd`, `camon 17`, `itel a05s`, hundreds more. `rowOnlyIndex()` files those names under a
+brand before browsing: a name that carries a brand word (`itel a05s`) belongs to that brand;
+a name with no brand word belongs to the brand that is the only user of its series word
+(`smart` → Infinix, `galaxy` → Samsung, `spark`/`pop`/`camon` → Infinix group). Shared series
+words (`note`, `g10`, `c20`) claim nothing. Rows mix brands, so the name decides — never the
+`brand` column of the row it sits in, which is how `hot 30i` would land under Itel. Brand
+cards and the brand screen both count these phones; they have no `id`, so the UI opens them
+through `/catalog/compat/model?name=`. Grouped base brands also answer to their sub-brand
+words, ungrouped brands answer only to themselves.
+
 UI: the brand grid states **model** counts (`compat_model_docs`, the app's
 `compatibility_search`), not part-row counts — Xiaomi 336, Realme 319, Infinix 198,
 Samsung 168, Huawei 128, Vivo 127, Motorola 115, Itel 86, OnePlus 46, Nokia 32, Lenovo 31,

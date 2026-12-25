@@ -334,7 +334,9 @@ catalogRoutes.get("/catalog/compat/models", async (c) => {
       best.set(key, row);
     }
   }
-  const models = [...best.values()]
+  const rowModels = scoped && q.length < 2 ? await rowOnlyModels(c.env.DB, scoped, type) : [];
+  type RowModel = { id: string; brand: string; model: string; parts: number; rows: number; counts: Record<string, number> };
+  const models = [...best.values(), ...rowModels]
     .sort(
       q.length >= 2
         ? (a, b) => b.parts - a.parts || a.model.length - b.model.length || a.model.localeCompare(b.model)
@@ -346,16 +348,160 @@ catalogRoutes.get("/catalog/compat/models", async (c) => {
       brand: r.brand,
       model: r.model,
       parts: r.parts,
-      counts: {
-        lcd: Number(r.lcd ?? 0),
-        battery: Number(r.battery ?? 0),
-        ic: Number(r.ic ?? 0),
-        flex: Number(r.flex ?? 0),
-        cover: Number(r.cover ?? 0),
-      },
+      rows: (r as RowModel).rows ?? 0,
+      counts:
+        (r as RowModel).counts ??
+        {
+          lcd: Number((r as ModelHit).lcd ?? 0),
+          battery: Number((r as ModelHit).battery ?? 0),
+          ic: Number((r as ModelHit).ic ?? 0),
+          flex: Number((r as ModelHit).flex ?? 0),
+          cover: Number((r as ModelHit).cover ?? 0),
+        },
     }));
   return c.json({ total: models.length, models });
 });
+
+/** Row types use a different vocabulary than the model docs. */
+const ROW_TYPE_BUCKET: Record<string, string> = {
+  SCREEN: "lcd",
+  LCD: "lcd",
+  GLASS: "lcd",
+  BATTERY: "battery",
+  IC: "ic",
+  FLEX: "flex",
+  COVER: "cover",
+  INCASSABLE: "cover",
+};
+
+/**
+ * Phones that only the part rows know (Infinix Smart 9 for one). A row name is
+ * claimed by a brand when it carries the brand word or opens with a series the
+ * brand's docs already use ("smart 9" belongs to Infinix, "hot 30i" does not
+ * belong to Itel just because an itel row mentions it).
+ */
+type RowModelHit = { model: string; rows: number; types: Set<string> };
+
+/**
+ * Phones that only the part rows know, filed under a brand. A row name is
+ * claimed by the brand whose word it carries ("itel a05s") or, when it carries
+ * none, by the single brand that uses its series word ("smart 9" → Infinix).
+ * Rows mix brands, so the name decides, never the row it sits in.
+ */
+async function rowOnlyIndex(db: D1Database, brands: BrandRow[]): Promise<Map<string, Map<string, RowModelHit>>> {
+  const { results: docs } = await db
+    .prepare(`SELECT brand, model FROM compat_model_docs LIMIT 4000`)
+    .all<{ brand: string; model: string }>();
+
+  const allWords = new Set<string>();
+  for (const b of brands) {
+    allWords.add(b.key.replace(/_/g, " "));
+    if (b.keyword) allWords.add(b.keyword.toLowerCase());
+    for (const part of String(b.label ?? "").toLowerCase().split(/\s+/)) if (part) allWords.add(part);
+  }
+
+  // Doc brands are spelled their own way ("ONEPLUS"), the table keys differ.
+  const brandKeyOf = new Map<string, string>();
+  for (const b of brands) {
+    if (b.kind !== "base") continue;
+    brandKeyOf.set(normModel(b.label), b.key);
+    brandKeyOf.set(normModel(b.key.replace(/_/g, " ")), b.key);
+  }
+
+  const seriesBrands = new Map<string, Set<string>>();
+  const known = new Set<string>();
+  for (const doc of docs ?? []) {
+    const name = normModel(doc.model);
+    known.add(name);
+    const tokens = name.split(" ");
+    if (tokens[0] && allWords.has(tokens[0])) tokens.shift();
+    const word = tokens[0] ?? "";
+    const key = brandKeyOf.get(normModel(doc.brand ?? ""));
+    if (word.length < 3 || !key) continue;
+    const set = seriesBrands.get(word) ?? new Set<string>();
+    set.add(key);
+    seriesBrands.set(word, set);
+  }
+
+  const ownWords = new Map<string, Set<string>>();
+  for (const b of brands) {
+    const set = ownWords.get(b.key) ?? new Set<string>();
+    set.add(b.key.replace(/_/g, " "));
+    if (b.keyword) set.add(b.keyword.toLowerCase());
+    for (const part of String(b.label ?? "").toLowerCase().split(/\s+/)) if (part) set.add(part);
+    ownWords.set(b.key, set);
+  }
+  // A base brand also answers to its sub-brands' words (Xiaomi to Redmi/Poco).
+  for (const b of brands) {
+    if (b.kind !== "base" || !b.group_key) continue;
+    for (const sub of brands) {
+      if (sub.group_key !== b.group_key || sub.key === b.key) continue;
+      const subWords = ownWords.get(sub.key);
+      if (subWords) for (const w of subWords) ownWords.get(b.key)?.add(w);
+    }
+  }
+
+  const junk = (name: string) =>
+    name.length < 5 || /^(model:|\(|\d)/.test(name) || /[a-z0-9]{14,}/.test(name) || !/[a-z]/.test(name);
+
+  const index = new Map<string, Map<string, RowModelHit>>();
+  const { results: rows } = await db
+    .prepare(`SELECT type, models FROM compat_rows LIMIT 4000`)
+    .all<{ type: string; models: string }>();
+
+  for (const row of rows ?? []) {
+    for (const raw of safeJson<string[]>(row.models, [])) {
+      const name = normModel(raw);
+      if (!name || junk(name) || known.has(name)) continue;
+      const claimed: string[] = [];
+      for (const b of brands) {
+        if (b.kind !== "base") continue;
+        const words = ownWords.get(b.key);
+        if (words && [...words].some((w) => name === w || name.startsWith(w + " "))) claimed.push(b.key);
+      }
+      if (!claimed.length) {
+        const holders = seriesBrands.get(name.split(" ")[0] ?? "");
+        if (holders && holders.size === 1) for (const brand of holders) claimed.push(brand);
+      }
+      for (const key of claimed) {
+        const target = index.get(key) ?? new Map<string, RowModelHit>();
+        const hit = target.get(name) ?? { model: raw.trim(), rows: 0, types: new Set<string>() };
+        hit.rows += 1;
+        hit.types.add(String(row.type ?? "").toUpperCase());
+        target.set(name, hit);
+        index.set(key, target);
+      }
+    }
+  }
+  return index;
+}
+
+async function rowOnlyModels(
+  db: D1Database,
+  scoped: { brand: BrandRow; baseKey: string; brands: BrandRow[] },
+  type: string,
+): Promise<{ id: string; brand: string; model: string; parts: number; rows: number; counts: Record<string, number> }[]> {
+  const index = await rowOnlyIndex(db, scoped.brands);
+  const mine = index.get(scoped.baseKey) ?? new Map<string, RowModelHit>();
+  const bucket = type ? type.toLowerCase() : "";
+  return [...mine.values()]
+    .filter((hit) => !bucket || [...hit.types].some((t) => ROW_TYPE_BUCKET[t] === bucket))
+    .map((hit) => {
+      const counts = { lcd: 0, battery: 0, ic: 0, flex: 0, cover: 0 } as Record<string, number>;
+      for (const t of hit.types) {
+        const slot = ROW_TYPE_BUCKET[t];
+        if (slot) counts[slot] = (counts[slot] ?? 0) + 1;
+      }
+      return {
+        id: "",
+        brand: scoped.baseKey.toUpperCase(),
+        model: hit.model,
+        parts: hit.types.size,
+        rows: hit.rows,
+        counts,
+      };
+    });
+}
 
 /** How many models of one brand carry each kind of part — the type tabs. */
 catalogRoutes.get("/catalog/compat/model-types", async (c) => {
@@ -521,23 +667,36 @@ catalogRoutes.get("/catalog/compat/search-rows", async (c) => {
   const scoped = brandKey ? await resolveBrand(c.env.DB, brandKey) : null;
   const limit = clampLimit(c.req.query("limit") ?? "120");
 
+  // A token must start a word: "smart 9" must not match "P Smart (2019)".
   const hitsModel = (name: string) => {
     const hay = normModel(name);
-    return tokens.every((t) => hay.includes(t));
+    return tokens.every((t) =>
+      new RegExp(`(^|[^a-z0-9])${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(hay),
+    );
   };
 
-  // Part rows: a row matches when one of its phones matches every token.
-  const filter = scoped ? brandFilter(scoped) : { conds: [], binds: [] };
-  const conds = [...filter.conds, tokens.map(() => "LOWER(models) LIKE ?").join(" AND ")];
+  // Part rows: a row matches when one of its phones matches every token. Rows mix
+  // brands, so a row inside a brand is kept when the row belongs to it or when the
+  // matched phone is filed under it ("smart 9" lives in an itel row, is an Infinix).
+  const owned = scoped
+    ? (await rowOnlyIndex(c.env.DB, scoped.brands)).get(scoped.baseKey) ?? new Map<string, RowModelHit>()
+    : null;
+  const conds = [tokens.map(() => "LOWER(models) LIKE ?").join(" AND ")];
   const { results: rowHits } = await c.env.DB.prepare(
     `SELECT id, brand, type, sub, models FROM compat_rows${whereSql(conds)} ORDER BY sort, id LIMIT 2000`,
   )
-    .bind(...filter.binds, ...tokens.map((t) => `%${t}%`))
+    .bind(...tokens.map((t) => `%${t}%`))
     .all<{ id: string; brand: string; type: string; sub: string; models: string }>();
 
   const rows = (rowHits ?? [])
     .map((row) => ({ row, models: safeJson<string[]>(row.models, []) }))
     .filter((hit) => hit.models.some(hitsModel))
+    .filter(
+      (hit) =>
+        !scoped ||
+        hit.row.brand === scoped.baseKey ||
+        (owned?.size ? hit.models.some((m) => owned.has(normModel(m))) : false),
+    )
     .map<CompatCard>((hit) => ({
       kind: hit.row.type,
       title: hit.row.sub ?? "",
@@ -679,6 +838,19 @@ catalogRoutes.get("/catalog/compat/library/brands", async (c) => {
     modelCounts.set(b.key, n);
   }
 
+  // Phones that exist only as row entries still belong to a brand on the grid.
+  const rowOnly = await rowOnlyIndex(c.env.DB, brands);
+  const rowOnlyCount = (b: BrandRow): number => {
+    const base = b.kind === "virtual" ? keyOfFile(b.brand_file, brands) : b.key;
+    const entries = rowOnly.get(base);
+    if (!entries) return 0;
+    if (b.kind !== "virtual") return entries.size;
+    const keyword = b.keyword.toLowerCase();
+    let n = 0;
+    for (const name of entries.keys()) if (name.includes(keyword)) n += 1;
+    return n;
+  };
+
   const described = brands.map((b) => ({
     key: b.key,
     label: b.label,
@@ -688,7 +860,7 @@ catalogRoutes.get("/catalog/compat/library/brands", async (c) => {
     group: b.group_key,
     groupLabel: b.group_label,
     rows: counts.get(b.key) ?? 0,
-    models: modelCounts.get(b.key) ?? 0,
+    models: (modelCounts.get(b.key) ?? 0) + rowOnlyCount(b),
   }));
 
   const groups = new Map<string, { key: string; label: string; refs: string[] }>();

@@ -530,7 +530,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25f";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25g";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -964,7 +964,10 @@
       renderCompatResults($("in-cd-search").value);
     });
     Array.prototype.forEach.call(list.querySelectorAll("[data-model]"), function (node) {
-      node.addEventListener("click", function () { openCompatModel(node.dataset.model); });
+      node.addEventListener("click", function () {
+        if (node.dataset.model) openCompatModel(node.dataset.model);
+        else openCompatModelByName(node.dataset.modelName);
+      });
     });
   }
 
@@ -1009,7 +1012,10 @@
       return '<span class="chip" style="color:' + meta.color + '">' + meta.icon + " " + esc(meta.label) +
         ' · ' + n + '</span>';
     }).join("");
-    return '<div class="card" data-model="' + esc(m.id) + '">' +
+    if (!chips && m.rows) {
+      chips = '<span class="chip" style="color:' + typeMeta("SCREEN").color + '">▭ ' + m.rows + ' صف توافق</span>';
+    }
+    return '<div class="card" data-model="' + esc(m.id) + '" data-model-name="' + esc(m.model) + '">' +
       '<div class="name" style="font-weight:800;font-size:15px;margin:2px 0 8px">' + mark(m.model, query) + '</div>' +
       '<div class="chips">' + (chips || '<span class="chip dim">لا قطع مسجّلة</span>') + '</div></div>';
   }
