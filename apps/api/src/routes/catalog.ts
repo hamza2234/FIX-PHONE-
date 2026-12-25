@@ -483,16 +483,20 @@ catalogRoutes.get("/catalog/compat/library/brands", async (c) => {
   return c.json({ brands: described, groups: [...groups.values()] });
 });
 
+function whereSql(conds: string[]): string {
+  return conds.length ? ` WHERE ${conds.join(" AND ")}` : "";
+}
+
 function keyOfFile(file: string, brands: BrandRow[]): string {
   return brands.find((b) => b.kind === "base" && b.brand_file === file)?.key ?? "";
 }
 
-/** WHERE fragment for one brand: parent hides sub-brand rows, sub-brand keeps only its own. */
+/** WHERE terms for one brand: parent hides sub-brand rows, sub-brand keeps only its own. */
 function brandFilter(resolved: { brand: BrandRow; baseKey: string } | null): {
-  sql: string;
+  conds: string[];
   binds: string[];
 } {
-  if (!resolved) return { sql: "", binds: [] };
+  if (!resolved) return { conds: [], binds: [] };
   const { brand, baseKey } = resolved;
   const clauses = ["brand = ?"];
   const binds = [baseKey];
@@ -505,7 +509,7 @@ function brandFilter(resolved: { brand: BrandRow; baseKey: string } | null): {
       binds.push(`%${kw}%`);
     }
   }
-  return { sql: " WHERE " + clauses.join(" AND "), binds };
+  return { conds: clauses, binds };
 }
 
 catalogRoutes.get("/catalog/compat/library/types", async (c) => {
@@ -513,7 +517,7 @@ catalogRoutes.get("/catalog/compat/library/types", async (c) => {
   const brand = await resolveBrand(c.env.DB, key);
   const filter = brandFilter(brand);
   const { results } = await c.env.DB.prepare(
-    `SELECT type, COUNT(*) AS rows FROM compat_rows${filter.sql}
+    `SELECT type, COUNT(*) AS rows FROM compat_rows${whereSql(filter.conds)}
       GROUP BY type
       ORDER BY CASE type WHEN 'SCREEN' THEN 0 WHEN 'BATTERY' THEN 1 WHEN 'GLASS' THEN 2 ELSE 3 END, rows DESC`,
   )
@@ -531,9 +535,9 @@ catalogRoutes.get("/catalog/compat/library/pool", async (c) => {
   if (!brand) return c.json({ error: "brand_unknown" }, 404);
 
   const filter = brandFilter(brand);
+  const conds = [...filter.conds, "(? = '' OR type = ?)"];
   const { results } = await c.env.DB.prepare(
-    `SELECT id, brand, type, sub, models FROM compat_rows${filter.sql}
-        AND (? = '' OR type = ?)
+    `SELECT id, brand, type, sub, models FROM compat_rows${whereSql(conds)}
       ORDER BY sort, id
       LIMIT 2000`,
   )
@@ -553,9 +557,9 @@ catalogRoutes.get("/catalog/compat/library/search", async (c) => {
 
   const brand = await resolveBrand(c.env.DB, key);
   const filter = brandFilter(brand);
+  const conds = [...filter.conds, "(? = '' OR type = ?)"];
   const { results } = await c.env.DB.prepare(
-    `SELECT id, brand, type, sub, models FROM compat_rows${filter.sql}
-        AND (? = '' OR type = ?)
+    `SELECT id, brand, type, sub, models FROM compat_rows${whereSql(conds)}
       ORDER BY sort, id
       LIMIT 4000`,
   )

@@ -220,7 +220,6 @@
     <span>🔍</span>
     <input id="in-cd-search" placeholder="اكتب موديل الهاتف، مثل: Smart 7" autocomplete="off" />
   </div>
-  <div class="cards" id="cd-models"></div>
   <div class="cards" id="cd-list"></div>
 </section>
 
@@ -618,42 +617,17 @@
     if (brand) meta = Math.min(meta, compatScore(brand, query) + 1.5);
     return Math.min(model, meta);
   }
-  function rowSignature(row) {
-    var models = (row.models || []).map(normAr).sort().join("\u0001");
-    return [row.brand, row.type, normAr(row.sub || ""), models].join("\u0002");
-  }
-  function modelSet(row) {
-    var set = {};
-    (row.models || []).forEach(function (m) { set[normAr(m)] = 1; });
-    return set;
-  }
-  function strictSuperset(big, small) {
-    var bigKeys = Object.keys(big), smallKeys = Object.keys(small);
-    if (bigKeys.length <= smallKeys.length) return false;
-    return smallKeys.every(function (k) { return big[k]; });
-  }
   function searchPool(rows, query) {
     var q = String(query || "").trim();
     if (q.length < MIN_QUERY) return [];
-    var scored = [], seen = {};
+    var scored = [];
     rows.forEach(function (row, i) {
       var sc = compatRowScore(row, q);
       if (sc < 99) scored.push({ s: sc, i: i, row: row });
     });
     scored.sort(function (a, b) { return a.s - b.s || a.i - b.i; });
     var strict = scored.filter(function (x) { return x.s <= 3; });
-    var unique = (strict.length ? strict : scored).map(function (x) { return x.row; }).filter(function (row) {
-      var key = rowSignature(row);
-      if (seen[key]) return false;
-      seen[key] = 1;
-      return true;
-    });
-    var sets = unique.map(modelSet);
-    return unique.filter(function (row, i) {
-      return !unique.some(function (other, j) {
-        return j !== i && other.type === row.type && strictSuperset(sets[j], sets[i]);
-      });
-    });
+    return (strict.length ? strict : scored).map(function (x) { return x.row; });
   }
   function matchingModels(row, query) {
     var q = String(query || "").trim();
@@ -842,34 +816,8 @@
       });
   }
 
-  var modelSeq = 0;
-  function loadModelMatches(query) {
-    var box = $("cd-models"), q = String(query || "").trim();
-    if (q.length < MIN_QUERY) { box.innerHTML = ""; return; }
-    var seq = ++modelSeq;
-    api("/v1/catalog/compat/models?q=" + encodeURIComponent(q) + "&limit=12&brand=" +
-      encodeURIComponent(state.compatBrand || ""))
-      .then(function (data) {
-        if (seq !== modelSeq) return;
-        var list = data.models || [];
-        if (!list.length) { box.innerHTML = ""; return; }
-        box.innerHTML = '<div class="center dim" style="padding:2px 0 6px">موديلات لها قطع مسجّلة</div>' +
-          list.map(function (m) {
-            return '<div class="card" data-model="' + esc(m.id) + '"><div class="model-row">' +
-              '<div class="txt"><div class="t">' + mark(m.model, q) + '</div>' +
-              '<div class="m">' + esc(m.brand) + ' · ' + m.parts + ' قطعة</div></div>' +
-              '<span class="chev">‹</span></div></div>';
-          }).join("");
-        Array.prototype.forEach.call(box.querySelectorAll("[data-model]"), function (n) {
-          n.addEventListener("click", function () { openCompatModel(n.dataset.model); });
-        });
-      })
-      .catch(function () { box.innerHTML = ""; });
-  }
-
   function renderCompatResults(query) {
     var q = String(query || "").trim(), list = $("cd-list");
-    loadModelMatches(q);
     if (q.length < MIN_QUERY) {
       $("cd-sub").textContent = state.compatType ? "توافقات " + typeMeta(state.compatType).label : "كل الأنواع";
       list.innerHTML = '<div class="center">ابحث باسم الموديل<br><span class="dim">حرفان على الأقل — مثال: smart 5</span></div>';

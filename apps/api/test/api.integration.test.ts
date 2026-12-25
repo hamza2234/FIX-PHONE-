@@ -467,6 +467,13 @@ describe("compat library", () => {
     expect(redmi.rows.every((r) => r.models.some((m) => /redmi/i.test(m)))).toBe(true);
   });
 
+  it("searches across every brand when no brand is given", async () => {
+    const res = await call("/v1/catalog/compat/library/search?q=smart%207");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { total: number; rows: { id: string }[] };
+    expect(body.total).toBe(body.rows.length);
+  });
+
   it("lists the grouped brands the app shows", async () => {
     const body = (await (await call("/v1/catalog/compat/library/brands")).json()) as {
       brands: { key: string; kind: string }[];

@@ -48,10 +48,13 @@ That is the data behind the model pages, and it is not part of the type rows.
 
 ## Compat library (mirrors the PhoneX app 1:1)
 
-1. `compat_rows` + `compat_brands` (`migrations/0006_compat_library.sql`, cleaned by
-   `0009_compat_owner_edits.sql`) — 1,253 rows after the owner's edits, 13 component types
-   in display order (SCREEN, BATTERY, GLASS, INCASSABLE). One row = one component plus every
-   phone that fits it (`models` is a JSON array).
+1. `compat_rows` + `compat_brands` — rebuilt straight from the mirror by
+   `0011_compat_rows_from_mirror.sql` (one row per source doc, 1,254 after the owner's
+   edits), types in display order (SCREEN, BATTERY, GLASS, INCASSABLE). One row = one
+   component plus every phone that fits it (`models` is a JSON array).
+   Never merge rows that share a phone list: the source keeps one row per part, and the
+   itel file alone has b_07itel_289..299 all listing "smart 7" — merging them hid most of
+   the catalog. `migrations/0006` (the older hand-cleaned import) is superseded.
 2. `compat_model_docs` (`migrations/0007_compat_models.sql`) — the per-model breakdown,
    stored as the original doc JSON with `search_text` as the haystack.
 3. `migrations/0010_compat_sub_brands.sql` — the six virtual sub-brands the app derives
@@ -77,9 +80,8 @@ Gotchas learned the hard way:
 - Brand logos are plain `<img>` without `loading="lazy"`: lazy images inside a hidden screen
   never load and fall back to the letter monogram.
 - `button.chip` must not use `font: inherit`; it resets the 11px size and blows the chips up.
-- The catalog repeats a part as a shorter row of the same type ("bn56" alone next to a row
-  listing bn56 + 4 phones). `src/lib/compat-search.ts` dedupes case-insensitively and drops
-  rows whose model set is a strict subset of another row of the same type.
+- Do not dedupe the catalog in search or on import: identical-looking rows are different
+  parts. `src/lib/compat-search.ts` only scores and sorts now.
 - Scraped noise must be stripped on import: 11+ char mixed-case video ids, and
   `(bn56)`/`model:bn56` aliases that only repeat the part code.
 - The 1.1 MB model migration cannot be injected as a vitest binding (workerd crashes with a

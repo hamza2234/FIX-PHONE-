@@ -117,22 +117,6 @@ export function compatRowScore(row: CompatRow, query: string): number {
   return Math.min(model, meta);
 }
 
-function rowSignature(row: CompatRow): string {
-  const models = row.models.map(normAr).sort().join("\u0001");
-  return [row.brand, row.type, normAr(row.sub || ""), models].join("\u0002");
-}
-
-function modelSet(row: CompatRow): Set<string> {
-  return new Set(row.models.map(normAr));
-}
-
-/** True when `big` carries every model `small` does, plus at least one more. */
-function strictSuperset(big: Set<string>, small: Set<string>): boolean {
-  if (big.size <= small.size) return false;
-  for (const m of small) if (!big.has(m)) return false;
-  return true;
-}
-
 export function searchCompatRows(rows: CompatRow[], query: string, limit?: number): CompatRow[] {
   const q = query.trim();
   if (q.length < MIN_QUERY) return [];
@@ -143,24 +127,9 @@ export function searchCompatRows(rows: CompatRow[], query: string, limit?: numbe
   });
   scored.sort((a, b) => a.s - b.s || a.i - b.i);
   const strict = scored.filter((x) => x.s <= STRICT_MAX);
-  const seen = new Set<string>();
-  const unique = (strict.length ? strict : scored)
-    .map((x) => x.row)
-    .filter((row) => {
-      const key = rowSignature(row);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  // The catalog repeats a part as a shorter row of the same type ("bn56" alone);
-  // showing the row that already lists every one of its models is enough.
-  const sets = unique.map(modelSet);
-  const out = unique.filter(
-    (row, i) =>
-      !unique.some(
-        (other, j) => j !== i && other.type === row.type && strictSuperset(sets[j]!, sets[i]!),
-      ),
-  );
+  // Every source row is shown: the catalog keeps several parts that share one phone
+  // list (itel b_07itel_289..299 all list "smart 7"), so rows are never merged here.
+  const out = (strict.length ? strict : scored).map((x) => x.row);
   return limit ? out.slice(0, limit) : out;
 }
 
