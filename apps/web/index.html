@@ -25,7 +25,7 @@
   header .spacer{flex:1}
   .iconbtn{width:36px;height:36px;border-radius:12px;border:1px solid var(--surface2);background:var(--surface);
     color:var(--text);font-size:15px;display:grid;place-items:center;cursor:pointer}
-  .search{margin:6px auto 0;width:calc(100% - 28px);max-width:832px;box-sizing:border-box;display:flex;align-items:center;gap:8px;background:var(--surface);
+  .search{flex:0 0 auto;margin:6px auto 0;width:calc(100% - 28px);max-width:832px;box-sizing:border-box;display:flex;align-items:center;gap:8px;background:var(--surface);
     border:1px solid var(--surface2);border-radius:var(--r-md);padding:0 12px}
   .search input{flex:1;background:none;border:0;outline:0;color:var(--text);font-size:14px;padding:12px 0}
   .search input::placeholder{color:var(--dim)}
@@ -66,7 +66,7 @@
   .row .t{font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .row .s{font-size:11px;color:var(--dim);margin-top:3px}
   .row .go{color:var(--dim);font-size:18px}
-  .cards{display:grid;grid-template-columns:1fr;gap:10px;padding:12px 14px 28px;overflow:auto}
+  .cards{display:grid;grid-template-columns:1fr;gap:10px;padding:12px 14px 28px;overflow:auto;flex:1 1 auto;min-height:0;align-content:start}
   .card{background:var(--surface);border:1px solid var(--surface2);border-radius:var(--r-md);padding:12px;
     border-inline-start:3px solid var(--cyan)}
   .card .top{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
@@ -91,7 +91,7 @@
   .chip.hit{background:var(--accent);color:#001016;font-weight:800}
   button.chip{font-family:inherit;border:0;cursor:pointer;line-height:1.2}
   button.chip:active{transform:scale(.97)}
-  .tabs{display:flex;gap:8px;overflow-x:auto;padding:8px 12px 2px;scrollbar-width:none}
+  .tabs{display:flex;flex:0 0 auto;gap:8px;overflow-x:auto;padding:8px 12px 2px;scrollbar-width:none}
   .tabs::-webkit-scrollbar{display:none}
   .tabs[hidden]{display:none}
   .tab{flex:none;display:flex;align-items:center;gap:6px;padding:9px 13px;border-radius:999px;
@@ -123,7 +123,7 @@
   .status{font-size:12px;color:var(--dim);text-align:center;min-height:16px}
   .status.err{color:#ff7b7b}
   .hint{font-size:11px;color:var(--dim);text-align:center;line-height:1.6}
-  .bar{display:flex;align-items:center;gap:10px;padding:8px 14px 0}
+  .bar{display:flex;flex:0 0 auto;align-items:center;gap:10px;padding:8px 14px 0}
   .bar .back{width:34px;height:34px;border-radius:11px;border:1px solid var(--surface2);background:var(--surface);
     color:var(--text);font-size:17px;display:grid;place-items:center;cursor:pointer;flex:none}
   .bar .h{flex:1;min-width:0}
@@ -308,15 +308,17 @@
     return "rgba(" + parseInt(h.slice(0,2),16) + "," + parseInt(h.slice(2,4),16) + "," + parseInt(h.slice(4,6),16) + "," + a + ")";
   }
   var LOGO_FILE = { one_plus: "oneplus", oneplus: "oneplus" };
+  var NO_IMG = { reno: 1, meizu: 1, zte: 1, iqoo: 1 };
+
   function logo(key, name, size) {
     var file = LOGO_FILE[key] || key;
     var c = color(key);
     var initial = esc((String(name || "?").replace(/^\d+/, "").trim()[0] || "?").toUpperCase());
-    return '<div class="logo" style="width:' + size + 'px;height:' + size + 'px;border-radius:' + (size/2) + 'px;' +
-      'background:' + rgba(c,.12) + ';border-color:' + rgba(c,.28) + '">' +
-      '<img src="/assets/brands/' + esc(file) + '.jpg" alt="" decoding="async"' +
+    var img = NO_IMG[key] ? "" : '<img src="/assets/brands/' + esc(file) + '.jpg" alt="" decoding="async"' +
       ' onload="var s=this.nextElementSibling;if(s)s.style.display=\'none\'"' +
-      ' onerror="if(!this.dataset.f){this.dataset.f=1;this.src=\'/assets/brands/' + esc(key) + '.svg\'}else{this.remove()}" />' +
+      ' onerror="if(!this.dataset.f){this.dataset.f=1;this.src=\'/assets/brands/' + esc(key) + '.svg\'}else{this.remove()}" />';
+    return '<div class="logo" style="width:' + size + 'px;height:' + size + 'px;border-radius:' + (size/2) + 'px;' +
+      'background:' + rgba(c,.12) + ';border-color:' + rgba(c,.28) + '">' + img +
       '<span style="color:' + c + ';font-size:' + Math.round(size*0.45) + 'px">' + initial + '</span></div>';
   }
   function size(bytes) {
@@ -526,7 +528,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25a";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25c";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     BATTERY: { label: "بطاريات", icon: "▮", color: "#2EE6A8" },
@@ -817,6 +819,7 @@
       .then(function (data) {
         if (seq !== poolSeq) return;
         state.compatPool = data.rows || [];
+        state.browseShown = BROWSE_STEP;
         renderCompatResults($("in-cd-search").value);
       })
       .catch(function (e) {
@@ -826,11 +829,32 @@
       });
   }
 
+  var BROWSE_STEP = 60;
+
   function renderCompatResults(query) {
     var q = String(query || "").trim(), list = $("cd-list");
     if (q.length < MIN_QUERY) {
-      $("cd-sub").textContent = state.compatType ? "توافقات " + typeMeta(state.compatType).label : "كل الأنواع";
-      list.innerHTML = '<div class="center">ابحث باسم الموديل<br><span class="dim">حرفان على الأقل — مثال: smart 5</span></div>';
+      var all = state.compatPool || [];
+      var label = state.compatType ? "توافقات " + typeMeta(state.compatType).label : "كل الأنواع";
+      if (!all.length) {
+        $("cd-sub").textContent = label;
+        list.innerHTML = '<div class="center">لا توجد صفوف مسجّلة<br><span class="dim">جرّب شركة أخرى</span></div>';
+        return;
+      }
+      var shown = all.slice(0, state.browseShown || BROWSE_STEP);
+      $("cd-sub").textContent = all.length + " قطعة · " + label;
+      list.innerHTML = shown.map(function (row) { return compatCard(row, ""); }).join("") +
+        (all.length > shown.length
+          ? '<button class="tab" id="cd-more" style="margin:10px auto;display:block">عرض ' +
+            Math.min(BROWSE_STEP, all.length - shown.length) + ' أخرى (' +
+            (all.length - shown.length) + ' متبقية)</button>'
+          : '<div class="center dim" style="padding:10px 0">انتهت القائمة — اكتب موديلاً للتصفية</div>');
+      bindCompatChips(list, "");
+      var more = $("cd-more");
+      if (more) more.addEventListener("click", function () {
+        state.browseShown = (state.browseShown || BROWSE_STEP) + BROWSE_STEP;
+        renderCompatResults("");
+      });
       return;
     }
     var matches = searchPool(state.compatPool, q);
