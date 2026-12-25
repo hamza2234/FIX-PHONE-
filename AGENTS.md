@@ -257,6 +257,14 @@ and a 500 on whatever route was running. Do not memoise the instance.
 ## Device variants must be real and de-duplicated
 - `mergeVariants` folds device names by upper-case: the library stores `IPHONE 11` and `iPhone 11` as separate rows, which used to show one board as two choices.
 - The chooser carries `{ device, files }` so the buttons prove the names and counts come from D1, not from the model.
-- An exact name match skips the chooser: `IPHONE 11 PRO` must not re-ask between PRO and PRO MAX.
+- A family name always asks: "ايفون 12" sits next to PRO, PRO MAX and MINI, and only the user knows which board is on the bench.
+- A tapped version card sends `pin`, and the server then skips the chooser: without it, picking `IPHONE 12` would re-open the same question because `IPHONE 12 PRO` extends the name.
+- The chooser puts the exact match first, then the biggest folder; the counts are file counts from D1.
 - The part filter never hides a second board; the variant question comes before the file list.
 - `planFromArgs` translates Arabic model words (ايفون/سفن/بلس) before querying, so tool calls with Arabic names still hit the catalogue.
+
+## The assistant must not hand out the library
+- Every file is metered when it is opened (distinct items/day, section coverage, bytes/day, concurrent streams), so a prose list would bypass the meter. `BULK_REQUEST` in `assistant.ts` refuses "كل الملفات / كل الموديلات / list all / dump" before the model is called, and the prompt repeats the rule.
+- The agent prompt forbids printing item ids, storage paths or download links: a diagram is opened from the chips only.
+- The viewer prints the account phone and the device tail across every diagram, and the screen blocks context menu and drag. This is deterrence, not protection: the bytes are already on the client.
+- Media stays `cache-control: no-store` with auth on every request, so no shared cache can serve one subscriber's file to another.

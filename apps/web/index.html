@@ -378,24 +378,42 @@
   .ai-chips::-webkit-scrollbar{display:none}
   .ai-chips button{flex:0 0 auto;padding:7px 12px;border-radius:999px;border:1px solid var(--line);
     background:var(--surface);color:var(--dim);font-size:12px;cursor:pointer}
-  .ai-opts{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 9px}
-  .ai-opts button{flex:0 0 auto;max-width:100%;padding:8px 12px;border-radius:11px;cursor:pointer;
-    border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:12.5px;
-    line-height:1.35;text-align:right;white-space:normal;word-break:break-word}
-  .ai-opts button:hover{border-color:var(--accent);color:var(--accent)}
-  .ai-opts.ver button{color:var(--dim);border-style:dashed}
-  .ai-optwrap{margin:6px 0 10px;padding:10px 11px;border:1px solid var(--line);border-radius:14px;
-    background:var(--surface);box-shadow:0 1px 2px rgba(15,23,42,.04)}
-  .ai-optwrap.ver{border-style:dashed;background:var(--surface2)}
-  .ai-opt-h{font-size:12px;font-weight:700;color:var(--dim);margin-bottom:8px}
-  .ai-opt-g{margin-top:2px}
-  .ai-opt-t{display:block;font-size:11px;color:var(--muted);opacity:.85;margin:4px 0 5px}
-  .ai-opt-g .ai-opts{margin:0 0 6px}
-  .ai-opt-s{margin-top:6px;font-size:10.5px;color:var(--muted);opacity:.75}
-  .ai-opts.ver button{display:flex;align-items:center;gap:7px}
-  .ai-opts.ver button b{font-weight:600}
-  .ai-opts.ver button .n{font-size:10.5px;color:var(--muted);border:1px solid var(--line);
-    border-radius:999px;padding:1px 6px}
+  .ai-opts{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 9px}
+  .ai-opts button{flex:0 0 auto;max-width:100%;padding:9px 13px;border-radius:999px;cursor:pointer;
+    border:1px solid var(--bd,var(--line));background:var(--tint,var(--surface));color:var(--tx,var(--text));
+    font:inherit;font-size:12.5px;line-height:1.35;text-align:right;white-space:normal;word-break:break-word;
+    display:inline-flex;align-items:center;gap:6px;
+    transition:transform .12s ease,box-shadow .12s ease}
+  .ai-opts button:hover{box-shadow:0 6px 16px rgba(15,23,42,.10)}
+  .ai-opts button:active{transform:scale(.97)}
+  .ai-opts button .dot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.6;flex:0 0 auto}
+  .ai-optwrap{margin:8px 0 10px;padding:12px;border:1px solid var(--line);border-radius:16px;
+    background:var(--surface);box-shadow:var(--shadow)}
+  .ai-opt-h{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:800;color:var(--text);margin-bottom:9px}
+  .ai-opt-h .cnt{margin-inline-start:auto;font-size:10.5px;font-weight:800;color:var(--accent);
+    background:rgba(255,122,24,.10);border:1px solid rgba(255,122,24,.26);border-radius:999px;padding:2px 8px}
+  .ai-opt-g{margin-top:4px}
+  .ai-opt-t{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:800;margin:6px 0 6px}
+  .ai-opt-t .dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}
+  .ai-opt-g .ai-opts{margin:0 0 8px}
+  .ai-opt-s{margin-top:4px;font-size:10.5px;color:var(--muted);opacity:.8}
+  /* A version is a folder, not a filter: it gets a full-width card with its own count. */
+  .ai-optwrap.ver{background:linear-gradient(180deg,#FFF8F1,#FFFFFF 46%)}
+  .ai-opts.ver{flex-direction:column;gap:8px}
+  .ai-opts.ver button{width:100%;justify-content:space-between;gap:10px;border-radius:14px;padding:11px 12px;
+    background:linear-gradient(180deg,#FFFFFF,#F7FAFF);border:1px solid var(--line);color:var(--text)}
+  .ai-opts.ver button:hover{border-color:rgba(255,122,24,.45);box-shadow:0 8px 20px rgba(15,23,42,.07)}
+  .ai-opts.ver button .v-t{display:flex;flex-direction:column;gap:2px;text-align:right;flex:1;min-width:0}
+  .ai-opts.ver button b{font-size:13px;font-weight:800;letter-spacing:.2px;word-break:break-word}
+  .ai-opts.ver button .v-s{font-size:10.5px;color:var(--muted)}
+  .ai-opts.ver button .n{font-size:11px;font-weight:800;color:var(--accent);white-space:nowrap;
+    background:rgba(255,122,24,.10);border:1px solid rgba(255,122,24,.28);border-radius:999px;padding:3px 9px}
+  .ai-opts.ver button .v-go{color:var(--muted);font-size:15px;line-height:1}
+  /* Deterrence, not protection: a screenshot carries the account it was taken on. */
+  #viewer-wm{position:absolute;inset:0;pointer-events:none;z-index:4;opacity:.075;display:none;
+    background-repeat:repeat;background-size:240px 150px}
+  #viewer-wm.on{display:block}
+  #viewer-stage img,#viewer-stage canvas,#viewer-frame{-webkit-touch-callout:none;user-select:none;-webkit-user-drag:none}
   .ai-form{display:flex;gap:8px;padding:10px 12px 14px;border-top:1px solid var(--line);background:var(--surface)}
   .ai-form textarea{flex:1;resize:none;max-height:96px;min-height:42px;padding:11px 13px;border-radius:14px;
     border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:13.5px;line-height:1.4}
@@ -746,6 +764,7 @@
   </div>
   <div id="canvas">
     <div class="center" id="viewer-status">جارٍ التحميل…</div>
+    <div id="viewer-wm" aria-hidden="true"></div>
     <div id="viewer-stage">
       <img id="viewer-img" alt="" decoding="async" hidden />
       <canvas id="viewer-canvas" hidden></canvas>
@@ -1113,36 +1132,53 @@
     return AI_OPT_ORDER[4];
   }
 
+  /** One palette per fault family, in AI_OPT_ORDER order. */
+  var AI_OPT_STYLE = [
+    { tint: "#EAF3FF", bd: "#C6DCFE", tx: "#12509C", dot: "#2F80ED" },
+    { tint: "#FFF4E6", bd: "#FFD8AC", tx: "#8F4400", dot: "#FF7A18" },
+    { tint: "#F3ECFF", bd: "#DBC9FF", tx: "#5223AE", dot: "#8B5CF6" },
+    { tint: "#E9F9F0", bd: "#BCEAD2", tx: "#0A6440", dot: "#12B76A" },
+    { tint: "#F1F4F9", bd: "#DCE3EE", tx: "#39425A", dot: "#8A94A6" }
+  ];
+
   function aiOptionsHtml(m) {
     var groups = {};
     m.options.forEach(function (o) {
       var key = aiOptGroup(o.label);
       (groups[key] = groups[key] || []).push(o);
     });
-    var html = '<div class="ai-optwrap"><div class="ai-opt-h">ماذا تريد بالضبط؟</div>';
-    AI_OPT_ORDER.forEach(function (key) {
+    var html = '<div class="ai-optwrap"><div class="ai-opt-h">أي عطل تريد له مخطط؟' +
+      '<span class="cnt">' + m.options.length + ' خيار</span></div>';
+    AI_OPT_ORDER.forEach(function (key, i) {
       if (!groups[key]) return;
-      html += '<div class="ai-opt-g"><span class="ai-opt-t">' + esc(key) + '</span><div class="ai-opts">' +
+      var st = AI_OPT_STYLE[i] || AI_OPT_STYLE[4];
+      html += '<div class="ai-opt-g"><span class="ai-opt-t" style="color:' + st.dot + '">' +
+        '<span class="dot"></span>' + esc(key) + '</span><div class="ai-opts">' +
         groups[key].map(function (o) {
-          return '<button data-ai-open="' + esc(o.id || "") + '"' +
+          return '<button style="--tint:' + st.tint + ';--bd:' + st.bd + ';--tx:' + st.tx + '"' +
+            ' data-ai-open="' + esc(o.id || "") + '"' +
             ' data-ai-title="' + esc(o.title || o.label || "") + '"' +
-            ' data-ai-mime="' + esc(o.mime || "") + '">' + esc(o.label || "") + '</button>';
+            ' data-ai-mime="' + esc(o.mime || "") + '"><span class="dot"></span>' +
+            esc(o.label || "") + '</button>';
         }).join("") + '</div></div>';
     });
-    return html + '</div>';
+    return html + '<div class="ai-opt-s">الأسماء من مجلد جهازك نفسه — اضغط على العطل ليُفتح المخطط.</div></div>';
   }
 
   function aiVersionsHtml(m) {
     var list = m.versions.map(function (v) {
       var name = typeof v === "string" ? v : (v.device || "");
       var files = typeof v === "string" ? 0 : (v.files || 0);
-      return '<button data-ai-ask="مخطط ' + esc(name) + '"><b>' + esc(name) + '</b>' +
-        (files ? '<span class="n">' + files + ' ملف</span>' : '') + '</button>';
+      return '<button data-ai-ask="مخطط ' + esc(name) + '" data-ai-pin="' + esc(name) + '">' +
+        '<span class="v-t"><b>' + esc(name) + '</b><span class="v-s">' +
+        (files ? 'مجلد كامل بمخططاته' : 'مجلد جهاز') + '</span></span>' +
+        (files ? '<span class="n">' + files + ' ملف</span>' : '') +
+        '<span class="v-go">\u2039</span></button>';
     }).join("");
-    return '<div class="ai-optwrap ver"><div class="ai-opt-h">الإصدارات المتاحة (' +
-      m.versions.length + ')</div>' +
+    return '<div class="ai-optwrap ver"><div class="ai-opt-h">أي إصدار جهازك؟' +
+      '<span class="cnt">' + m.versions.length + ' إصدار</span></div>' +
       '<div class="ai-opts ver">' + list + '</div>' +
-      '<div class="ai-opt-s">الأسماء والأعداد من مكتبتك نفسها</div></div>';
+      '<div class="ai-opt-s">الإصدارات والأعداد من مكتبتك نفسها — اختر واحداً وتظهر أعطاله.</div></div>';
   }
 
   function aiGroupHtml(m) {
@@ -1239,7 +1275,7 @@
     }
   }
 
-  function aiAsk(text) {
+  function aiAsk(text, pin) {
     text = String(text || "").trim();
     if (!text || aiChat.busy) return;
     if (!state.token) { show("login"); return; }
@@ -1255,7 +1291,7 @@
     api("/v1/assistant", {
       method: "POST",
       headers: {"content-type": "application/json"},
-      body: JSON.stringify({messages: payload})
+      body: JSON.stringify({messages: payload, pin: pin || ""})
     }).then(function (data) {
       aiChat.msgs.push({
         id: "a" + (++aiSeq),
@@ -1313,7 +1349,7 @@
     if (!e.target.closest) return;
     var chip = e.target.closest("[data-ai-ask]");
     if (chip) {
-      aiAsk(chip.getAttribute("data-ai-ask"));
+      aiAsk(chip.getAttribute("data-ai-ask"), chip.getAttribute("data-ai-pin") || "");
       return;
     }
     var openChip = e.target.closest("[data-ai-open]");
@@ -1736,6 +1772,11 @@
       .then(function (d) {
         state.summary = d;
         state.support = d.support_phone || state.support;
+        if (!acct.data) {
+          api("/v1/me/status")
+            .then(function (a) { acct.data = a; setWatermark(); })
+            .catch(function () {});
+        }
         var tile = $("go-owner");
         if (tile) tile.hidden = d.role !== "owner";
       })
@@ -3051,6 +3092,7 @@
     var d = acct.data;
     if (!d) return;
     $("acct-mail").textContent = displayAccount(d.email);
+    setWatermark();
     var pair = acctState(d);
     var chip = $("acct-chip");
     chip.textContent = "";
@@ -3370,6 +3412,34 @@
   };
 
   function stageEl() { return $("viewer-stage"); }
+
+  /**
+   * The viewer is the only place a full diagram is visible, so the account is
+   * printed across it: a leaked screenshot names the phone that opened it.
+   */
+  function setWatermark() {
+    var wm = $("viewer-wm");
+    if (!wm) return;
+    var d = (acct && acct.data) || {};
+    var who = displayAccount(d.email) || "تيكو";
+    var dev = String(d.device_id || state.deviceId || "");
+    if (!dev) { wm.classList.remove("on"); return; }
+    var text = who + " · " + dev.slice(-4);
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="150">' +
+      '<text x="6" y="78" fill="#0F172A" font-size="13" font-family="system-ui,Tahoma,sans-serif" ' +
+      'transform="rotate(-26 60 78)">' + text.replace(/[<>&]/g, "") + '</text></svg>';
+    wm.style.backgroundImage = 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '")';
+    wm.classList.add("on");
+  }
+  setWatermark();
+  // No "save image as" and no drag-to-desktop: the file is handed to this
+  // session only, and the watermark survives any screenshot of it.
+  (function () {
+    var wrap = $("s-viewer");
+    if (!wrap) return;
+    wrap.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    wrap.addEventListener("dragstart", function (e) { e.preventDefault(); });
+  })();
   function measure() {
     var el = $("canvas");
     var rect = el.getBoundingClientRect();
@@ -4028,6 +4098,7 @@
     $("viewer-status").textContent = "جارٍ التحميل…";
     if (stageEl()) stageEl().style.visibility = "hidden";
     show("viewer");
+    setWatermark();
 
     fetch("/v1/media/" + encodeURIComponent(id), {headers: {
         authorization: "Bearer " + state.token,

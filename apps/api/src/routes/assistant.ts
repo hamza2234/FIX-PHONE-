@@ -560,7 +560,7 @@ async function countFiles(env: Env, plan: Plan): Promise<number> {
   return results?.[0]?.files ?? 0;
 }
 
-async function filesAnswer(env: Env, plan: Plan) {
+async function filesAnswer(env: Env, plan: Plan, pin?: string) {
   if (!plan.tokens.length) {
     return {
       answer: "أي جهاز تقصد؟ اكتب الموديل كما هو على الجهاز، مثل: REDMI 12 أو A32.",
@@ -571,14 +571,19 @@ async function filesAnswer(env: Env, plan: Plan) {
   // The part filter must not hide a second board: "iPhone 7 Plus" stays a
   // question about INTEL vs QCM even when only one of them has LCD files.
   const allGroups = await deviceGroups(env, { ...plan, bucket: undefined });
-  // An exact name ends the guessing: "IPHONE 11 PRO" is not a question about PRO MAX.
-  const exact = allGroups.find((row) => row.device.toUpperCase() === plan.device.toUpperCase());
-  if (!exact && allGroups.length > 1) {
+  const upper = (name: string) => name.trim().toUpperCase();
+  // A tapped card is a folder the user already chose: no second question.
+  const pinned = pin ? allGroups.find((row) => upper(row.device) === upper(pin)) : undefined;
+  const exact = allGroups.find((row) => upper(row.device) === upper(plan.device));
+  if (!pinned && allGroups.length > 1) {
+    // "ايفون 12" is a family, not a folder: the plain model exists next to PRO,
+    // PRO MAX and MINI, and only the user knows which board is on the bench.
+    const ordered = exact ? [exact, ...allGroups.filter((row) => row !== exact)] : allGroups;
     return {
-      answer: `«${plan.device}» موجود بـ${allGroups.length} إصدارات في مكتبتك:`,
+      answer: `«${plan.device}» موجود بـ${allGroups.length} إصدارات في مكتبتك.`,
       items: [] as AssistantItem[],
       options: [] as { id: string; label: string; title: string; mime: string }[],
-      versions: allGroups.map((row) => ({ device: row.device, files: row.count })),
+      versions: ordered.map((row) => ({ device: row.device, files: row.count })),
     };
   }
   if (!groups.length && plan.bucket) groups = allGroups;
@@ -593,7 +598,7 @@ async function filesAnswer(env: Env, plan: Plan) {
     };
   }
 
-  const first = exact ?? groups[0]!;
+  const first = pinned ?? exact ?? groups[0]!;
   const options = await folderOptions(env, first.device, plan.bucket);
   return {
     answer: `مكتبة ${first.device} — ${first.count} ملفاً.`,
@@ -810,6 +815,8 @@ const AGENT_PROMPT = [
   "لا تضف إصداراً من عندك (INTEL، QCM، INDIA، PRO…) إن لم يذكره المستخدم؛ استخدم اسمه كما قاله حرفياً.",
   "لا تكتب «ماذا تريد بالضبط؟» ولا تسرد أسماء الملفات: الواجهة تعرضها كأزرار تحت ردك. اكتب سطراً واحداً فقط: «مكتبة <الجهاز> — <العدد> ملفاً.»",
   "لأسئلة الأعطال العامة أجب من خبرتك بخطوات فحص قصيرة مرتبة، وبتحذير سلامة واحد فقط عند البطارية أو الحرارة.",
+  "لو طُلب منك سرد المكتبة كلها أو كل الموديلات أو كل الملفات، ارفض بلطف واطلب اسم جهاز واحد: المكتبة تُفتح ملفاً ملفاً، ولا تُسرد بالجملة.",
+  "لا تذكر رقم الملف (id) ولا مسار التخزين ولا روابط تحميل؛ المستخدم يفتح المخطط من الأزرار فقط.",
   "الرد بالعربية، جمل قصيرة، بلا مقدمات ولا خاتمة طويلة.",
 ].join("\n");
 
@@ -943,19 +950,22 @@ async function agentReply(env: Env, history: ChatMessage[], question: string): P
     if (!text) return null;
     // The chooser is a UI decision, not prose: one short line, then the buttons.
     const answer = ui.versions?.length && !ui.options?.length
-      ? `«${ui.device ?? "الجهاز"}» موجود بـ${ui.versions.length} إصدارات في مكتبتك:`
+      ? `«${ui.device ?? "الجهاز"}» موجود بـ${ui.versions.length} إصدارات في مكتبتك.`
       : text;
     return { ...ui, answer };
   }
   return null;
 }
 
+const BULK_REQUEST =
+  /(كل الملفات|كل المخططات|كل الموديلات|كل الأجهزة|كل الاجهزة|كل الأسماء|كل حاجة|كل شيء|المكتبة كلها|قائمة كاملة|اسرد|اذكر كل|dump|list all|everything|export all)/i;
+
 export const assistantRoutes = new Hono<AppEnv>();
 
 assistantRoutes.use("*", requireAuth, meterCatalog);
 
 assistantRoutes.post("/assistant", async (c) => {
-  let body: { messages?: { role?: string; content?: string }[] };
+  let body: { messages?: { role?: string; content?: string }[]; pin?: string };
   try {
     body = await c.req.json();
   } catch {
@@ -972,7 +982,27 @@ assistantRoutes.post("/assistant", async (c) => {
   if (last.content.length > MAX_QUESTION) return c.json({ error: "question_too_long" }, 400);
 
   const question = last.content.trim();
+
+  // A catalogue dump is not a question: every file is metered on open, and a
+  // prose list would hand out the whole library without touching that meter.
+  if (BULK_REQUEST.test(question)) {
+    return c.json({
+      answer:
+        "المكتبة تُفتح حسب جهازك وعطلك، مش بالجملة. اكتب موديل الجهاز (مثل «مخطط ايفون 13») وأعرض لك الإصدارات، ثم تختار العطل ويُفتح المخطط.",
+      items: [],
+      source: "guard",
+    });
+  }
+
   let plan = readQuestion(question);
+
+  const pinned = typeof body.pin === "string" ? body.pin.trim().slice(0, 80) : "";
+  if (pinned) {
+    const pinPlan = readQuestion(`مخطط ${pinned}`);
+    if (pinPlan.tokens.length) {
+      plan = { ...plan, intent: "files", device: pinned, tokens: pinPlan.tokens };
+    }
+  }
 
   // "والبطارية؟" — the device lives in the previous turn, not this one.
   if (!plan.tokens.length) {
@@ -1034,9 +1064,10 @@ assistantRoutes.post("/assistant", async (c) => {
     return c.json({ answer: talked ?? result.answer, items: [], source: talked ? "chat" : "compat" });
   }
 
-  const result = await filesAnswer(c.env, plan);
+  const result = await filesAnswer(c.env, plan, pinned || undefined);
   const group = (result as { group?: unknown }).group;
-  if (result.items.length || group) return c.json({ ...result, source: "files" });
+  const versions = (result as { versions?: Variant[] }).versions;
+  if (result.items.length || group || versions?.length) return c.json({ ...result, source: "files" });
   const agent = await agentReply(c.env, history, question);
   if (agent?.answer) {
     return c.json({ ...result, ...agent, answer: agent.answer, source: "agent" });
