@@ -39,7 +39,7 @@ adminRoutes.get("/overview", async (c) => {
 adminRoutes.get("/users", async (c) => {
   const q = (c.req.query("q") ?? "").trim().toLowerCase();
   const { results } = await c.env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.role, u.banned, u."banReason", u."createdAt",
+    `SELECT u.id, u.email, u.name, u.role, u.country, u.banned, u."banReason", u."createdAt",
             b.device_id, b.bound_at,
             s.plan_id, s.period_end
        FROM "user" u

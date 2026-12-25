@@ -16,7 +16,7 @@ accountRoutes.get("/status", async (c) => {
   const user = c.get("user");
   const now = Date.now();
 
-  const [subscription, devices, session] = await Promise.all([
+  const [subscription, devices, session, account] = await Promise.all([
     c.env.DB.prepare(
       `SELECT p.id AS plan_id, p.name AS plan_name, p.max_devices,
               s.status, s.period_end, s.created_at
@@ -44,6 +44,11 @@ accountRoutes.get("/status", async (c) => {
     c.env.DB.prepare('SELECT "deviceId", "expiresAt", "createdAt" FROM "session" WHERE id = ?')
       .bind(c.get("sid"))
       .first<{ deviceId: string | null; expiresAt: string; createdAt: string }>(),
+    // Read here rather than from the session: the auth library only returns the
+    // columns it knows about, and the country arrived after it was set up.
+    c.env.DB.prepare('SELECT country FROM "user" WHERE id = ?')
+      .bind(user.id)
+      .first<{ country: string | null }>(),
   ]);
 
   const live =
@@ -79,6 +84,7 @@ accountRoutes.get("/status", async (c) => {
   return c.json({
     email: user.email,
     role: user.role,
+    country: account?.country ?? null,
     state,
     plan: subscription
       ? { id: subscription.plan_id, name: subscription.plan_name }

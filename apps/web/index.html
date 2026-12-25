@@ -267,7 +267,19 @@
   .zoombar button{width:40px;height:40px;border-radius:12px;border:1px solid var(--surface2);
     background:rgba(255,255,255,.94);color:var(--text);font-size:18px;cursor:pointer;box-shadow:var(--shadow)}
   .center{flex:1;display:grid;place-items:center;padding:28px;text-align:center;color:var(--dim);font-size:13.5px}
-  .login{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:22px 22px 28px;
+  /* Sign-in and sign-up share one card with two tabs, so the form never jumps
+     between screens just to switch sides. */
+  .authcard{width:100%;max-width:430px;margin:0 auto;background:var(--surface);border:1px solid var(--surface2);
+    border-radius:24px;padding:20px 18px 22px;box-shadow:0 18px 44px -28px rgba(15,23,42,.45)}
+  .authtabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--bg);border-radius:999px;
+    padding:4px;margin:0 0 6px}
+  .authtab{border:0;background:transparent;border-radius:999px;padding:10px 8px;font-size:13px;font-weight:800;
+    color:var(--dim);cursor:pointer;font-family:inherit;transition:background .15s,color .15s}
+  .authtab[aria-selected="true"]{background:var(--surface);color:var(--text);box-shadow:0 2px 10px -6px rgba(15,23,42,.5)}
+  /* Keeps the native arrow: a list of 247 names needs to look like a list. */
+  .select{font-family:inherit;font-size:14px;font-weight:700;color:var(--text);padding-inline:10px}
+  .select:focus{outline:2px solid var(--accent);outline-offset:1px}
+  .login{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:22px 16px 28px;
     max-width:420px;margin:0 auto;width:100%;overflow-y:auto;-webkit-overflow-scrolling:touch}
   .login .mark{margin:0 auto 6px;width:46px;height:46px;border-radius:16px;font-size:19px}
   .login h2{margin:0;font-size:20px;font-weight:900;text-align:center}
@@ -278,6 +290,9 @@
     background:linear-gradient(145deg,var(--accent),var(--accent2));color:#1a1205;width:100%}
   .btn.ghost{background:var(--surface);color:var(--text);border:1px solid var(--surface2)}
   .status{font-size:12px;color:var(--dim);text-align:center;min-height:16px}
+  .status.loading::before{content:"";display:inline-block;width:11px;height:11px;margin-inline-end:6px;
+    vertical-align:-1px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;
+    animation:spin .7s linear infinite}
   .status.err{color:#C62828}
   .hint{font-size:11px;color:var(--dim);text-align:center;line-height:1.6}
 
@@ -357,13 +372,22 @@
   <div id="offline-bar" hidden>لا يوجد اتصال بالإنترنت — التطبيق يعمل، لكن البحث وعرض المخططات يحتاجان اتصالاً.</div>
 <section class="screen active" id="s-login">
   <div class="login">
+   <div class="authcard">
     <div class="mark"><svg class="mk" aria-hidden="true"><use href="#mark"/></svg></div>
     <h2>تيكو</h2>
     <p>مخططات وتوافقات صيانة الهواتف</p>
+    <div class="authtabs" role="tablist" aria-label="دخول أو حساب جديد">
+      <button class="authtab" id="tab-login" role="tab" aria-selected="true">تسجيل الدخول</button>
+      <button class="authtab" id="tab-signup" role="tab" aria-selected="false">إنشاء حساب</button>
+    </div>
     <span class="trialchip" id="trial-chip" hidden></span>
     <div class="fieldgroup">
+      <label class="fieldlabel" for="in-country">الدولة</label>
+      <select class="field select" id="in-country"></select>
+    </div>
+    <div class="fieldgroup">
       <label class="fieldlabel" for="in-email">رقم الهاتف</label>
-      <input class="field" id="in-email" type="tel" placeholder="مثال: 0555123456" inputmode="numeric"
+      <input class="field" id="in-email" type="tel" placeholder="0555123456" inputmode="numeric"
              autocomplete="tel" maxlength="15" aria-describedby="login-status" />
     </div>
     <div class="fieldgroup">
@@ -380,7 +404,6 @@
     </div>
     <div class="alert" id="login-alert" role="alert" hidden></div>
     <button class="btn" id="btn-login">دخول</button>
-    <button class="btn ghost" id="btn-signup">إنشاء حساب جديد</button>
     <div class="status" id="login-status" role="status" aria-live="polite"></div>
     <div class="hint" id="device-hint"></div>
     <div class="hint"><button class="linkbtn" id="btn-forgot">نسيت كلمة المرور؟</button></div>
@@ -389,6 +412,7 @@
       <p id="claim-text"></p>
       <a class="btn ghost" id="claim-support" href="#">تواصل مع الدعم</a>
     </div>
+   </div>
   </div>
 </section>
 
@@ -399,11 +423,20 @@
     <div class="spacer"></div>
   </header>
   <div class="login">
+   <div class="authcard">
+    <div class="authtabs" role="tablist" aria-label="دخول أو حساب جديد">
+      <button class="authtab" id="tab-login2" role="tab" aria-selected="false">تسجيل الدخول</button>
+      <button class="authtab" id="tab-signup2" role="tab" aria-selected="true">إنشاء حساب</button>
+    </div>
     <p>الحساب يُربط بهذا الهاتف مرة واحدة، ويبقى بعد حذف التطبيق وتثبيته من جديد.</p>
     <span class="trialchip" id="signup-trial" hidden></span>
     <div class="fieldgroup">
+      <label class="fieldlabel" for="in-country2">الدولة</label>
+      <select class="field select" id="in-country2"></select>
+    </div>
+    <div class="fieldgroup">
       <label class="fieldlabel" for="in-phone2">رقم الهاتف</label>
-      <input class="field" id="in-phone2" type="tel" inputmode="numeric" placeholder="مثال: 0555123456"
+      <input class="field" id="in-phone2" type="tel" inputmode="numeric" placeholder="0555123456"
              maxlength="15" autocomplete="tel" aria-describedby="signup-status" />
     </div>
     <div class="fieldgroup">
@@ -425,9 +458,9 @@
     </div>
     <div class="alert" id="signup-alert" role="alert" hidden></div>
     <button class="btn" id="btn-signup2">إنشاء الحساب</button>
-    <button class="btn ghost" id="btn-back-login">لدي حساب — تسجيل الدخول</button>
     <div class="status" id="signup-status" role="status" aria-live="polite"></div>
-    <div class="hint">لا يوجد بريد إلكتروني: رقم هاتفك هو اسم الدخول، ولا نرسل رسائل.</div>
+    <div class="hint" id="signup-hint">لا يوجد بريد إلكتروني: رقم هاتفك هو اسم الدخول، ولا نرسل رسائل.</div>
+   </div>
   </div>
 </section>
 
@@ -627,6 +660,7 @@
       <div class="acct-grid">
         <div class="stat"><small>المتبقي</small><b id="acct-left">—</b></div>
         <div class="stat"><small>ينتهي في</small><b id="acct-end">—</b></div>
+        <div class="stat"><small>الدولة</small><b id="acct-country">—</b></div>
         <div class="stat wide"><small>هذا الجهاز</small><b id="acct-device">—</b>
           <button class="copy" id="acct-copy" hidden>نسخ المعرّف</button></div>
       </div>
@@ -639,6 +673,66 @@
 (function () {
   "use strict";
   var TOKEN_KEY = "fp_token", DEVICE_KEY = "fp_device";
+  // Every country the app knows, in the order it is offered: Iraq, its
+  // neighbours and the diaspora first, then the rest by ISO code. Packed into
+  // one string because 247 object literals in source are not worth the bytes.
+  var COUNTRY_PACK =
+    "IQ|العراق|964;SA|السعودية|966;AE|الإمارات|971;KW|الكويت|965;QA|قطر|974;BH|البحرين|973;" +
+    "OM|عُمان|968;JO|الأردن|962;SY|سوريا|963;LB|لبنان|961;PS|فلسطين|970;YE|اليمن|967;EG|مصر|20;" +
+    "LY|ليبيا|218;TN|تونس|216;DZ|الجزائر|213;MA|المغرب|212;SD|السودان|249;TR|تركيا|90;IR|إيران|98;" +
+    "DE|ألمانيا|49;SE|السويد|46;NL|هولندا|31;GB|المملكة المتحدة|44;US|الولايات المتحدة|1;CA|كندا|1;" +
+    "AU|أستراليا|61;FR|فرنسا|33;IT|إيطاليا|39;ES|إسبانيا|34;BE|بلجيكا|32;AT|النمسا|43;CH|سويسرا|41;" +
+    "DK|الدنمارك|45;NO|النرويج|47;FI|فنلندا|358;GR|اليونان|30;PL|بولندا|48;RO|رومانيا|40;" +
+    "UA|أوكرانيا|380;RU|روسيا|7;IN|الهند|91;PK|باكستان|92;BD|بنغلاديش|880;PH|الفلبين|63;" +
+    "ID|إندونيسيا|62;MY|ماليزيا|60;CN|الصين|86;JP|اليابان|81;KR|كوريا الجنوبية|82;BR|البرازيل|55;" +
+    "MX|المكسيك|52;ZA|جنوب أفريقيا|27;NG|نيجيريا|234;KE|كينيا|254;ET|إثيوبيا|251;GH|غانا|233;" +
+    "TZ|تنزانيا|255;UG|أوغندا|256;AZ|أذربيجان|994;KZ|كازاخستان|7;AF|أفغانستان|93;NZ|نيوزيلندا|64;" +
+    "IE|أيرلندا|353;PT|البرتغال|351;CZ|التشيك|420;SK|سلوفاكيا|421;HU|هنغاريا|36;BG|بلغاريا|359;" +
+    "RS|صربيا|381;HR|كرواتيا|385;SI|سلوفينيا|386;BA|البوسنة والهرسك|387;AL|ألبانيا|355;" +
+    "MK|مقدونيا الشمالية|389;ME|الجبل الأسود|382;CY|قبرص|357;MT|مالطا|356;LU|لوكسمبورغ|352;" +
+    "IS|آيسلندا|354;EE|إستونيا|372;LV|لاتفيا|371;LT|ليتوانيا|370;BY|بيلاروسيا|375;MD|مولدوفا|373;" +
+    "GE|جورجيا|995;AM|أرمينيا|374;MN|منغوليا|976;TH|تايلاند|66;VN|فيتنام|84;SG|سنغافورة|65;" +
+    "HK|هونغ كونغ|852;TW|تايوان|886;LK|سريلانكا|94;NP|نيبال|977;MV|المالديف|960;MM|ميانمار|95;" +
+    "KH|كمبوديا|855;LA|لاوس|856;BN|بروناي|673;KP|كوريا الشمالية|850;BT|بوتان|975;TJ|طاجيكستان|992;" +
+    "TM|تركمانستان|993;UZ|أوزبكستان|998;KG|قيرغيزستان|996;AX|جزر أولاند|358;AS|ساموا الأمريكية|1;" +
+    "AD|أندورا|376;AO|أنغولا|244;AI|أنغيلا|1;AQ|أنتاركتيكا|672;AG|أنتيغوا وبربودا|1;AR|الأرجنتين|54;" +
+    "AW|أروبا|297;BS|الباهاما|1;BB|بربادوس|1;BZ|بليز|501;BJ|بنين|229;BM|برمودا|1;BO|بوليفيا|591;" +
+    "BQ|الجزر الكاريبية الهولندية|599;BW|بوتسوانا|267;IO|إقليم المحيط الهندي البريطاني|246;" +
+    "BF|بوركينا فاسو|226;BI|بوروندي|257;CV|الرأس الأخضر|238;CM|الكاميرون|237;KY|جزر كايمان|1;" +
+    "CF|جمهورية أفريقيا الوسطى|236;TD|تشاد|235;CL|تشيلي|56;CX|جزيرة كريسماس|61;CC|جزر كوكوس|61;" +
+    "CO|كولومبيا|57;KM|جزر القمر|269;CG|الكونغو|242;CD|الكونغو الديمقراطية|243;CK|جزر كوك|682;" +
+    "CR|كوستاريكا|506;CI|ساحل العاج|225;CU|كوبا|53;CW|كوراساو|599;DJ|جيبوتي|253;DM|دومينيكا|1;" +
+    "DO|جمهورية الدومينيكان|1;EC|الإكوادور|593;SV|السلفادور|503;GQ|غينيا الاستوائية|240;" +
+    "ER|إريتريا|291;SZ|إسواتيني|268;FK|جزر فوكلاند|500;FO|جزر فارو|298;FJ|فيجي|679;" +
+    "GF|غويانا الفرنسية|594;PF|بولينيزيا الفرنسية|689;GA|الغابون|241;GM|غامبيا|220;GI|جبل طارق|350;" +
+    "GL|غرينلاند|299;GD|غرينادا|1;GP|غوادلوب|590;GU|غوام|1;GT|غواتيمالا|502;GG|غيرنزي|44;" +
+    "GN|غينيا|224;GW|غينيا بيساو|245;GY|غيانا|592;HT|هايتي|509;HN|هندوراس|504;IM|جزيرة مان|44;" +
+    "IL|إسرائيل|972;JM|جامايكا|1;JE|جيرزي|44;KI|كيريباتي|686;LS|ليسوتو|266;LR|ليبيريا|231;" +
+    "LI|ليختنشتاين|423;MO|ماكاو|853;MG|مدغشقر|261;MW|مالاوي|265;ML|مالي|223;MH|جزر مارشال|692;" +
+    "MQ|مارتينيك|596;MR|موريتانيا|222;MU|موريشيوس|230;YT|مايوت|262;FM|ميكرونيزيا|691;MC|موناكو|377;" +
+    "MS|مونتسرات|1;MZ|موزمبيق|258;NA|ناميبيا|264;NR|ناورو|674;NC|كاليدونيا الجديدة|687;" +
+    "NI|نيكاراغوا|505;NE|النيجر|227;NU|نييوي|683;NF|جزيرة نورفولك|672;MP|جزر ماريانا الشمالية|1;" +
+    "PW|بالاو|680;PA|بنما|507;PG|بابوا غينيا الجديدة|675;PY|باراغواي|595;PE|بيرو|51;" +
+    "PN|جزر بيتكيرن|64;PR|بورتوريكو|1;RE|ريونيون|262;RW|رواندا|250;BL|سان بارتيلمي|590;" +
+    "SH|سانت هيلينا|290;KN|سانت كيتس ونيفيس|1;LC|سانت لوسيا|1;MF|سان مارتن|590;" +
+    "PM|سان بيير وميكلون|508;VC|سانت فينسنت والغرينادين|1;WS|ساموا|685;SM|سان مارينو|378;" +
+    "ST|ساو تومي وبرينسيبي|239;SN|السنغال|221;SC|سيشل|248;SL|سيراليون|232;SX|سينت مارتن|1;" +
+    "SB|جزر سليمان|677;SO|الصومال|252;GS|جورجيا الجنوبية|500;SS|جنوب السودان|211;SR|سورينام|597;" +
+    "SJ|سفالبارد وجان ماين|47;TL|تيمور الشرقية|670;TG|توغو|228;TK|توكيلاو|690;TO|تونغا|676;" +
+    "TT|ترينيداد وتوباغو|1;TC|جزر توركس وكايكوس|1;TV|توفالو|688;UM|جزر الولايات المتحدة النائية|1;" +
+    "UY|أوروغواي|598;VU|فانواتو|678;VA|الفاتيكان|379;VE|فنزويلا|58;VG|جزر العذراء البريطانية|1;" +
+    "VI|جزر العذراء الأمريكية|1;WF|واليس وفوتونا|681;EH|الصحراء الغربية|212;ZM|زامبيا|260;" +
+    "ZW|زيمبابوي|263;XK|كوسوفو|383";
+  var COUNTRIES = COUNTRY_PACK.split(";").map(function (row) {
+    var p = row.split("|");
+    return {iso: p[0], name: p[1], dial: p[2]};
+  });
+  var COUNTRY_BY_ISO = {};
+  COUNTRIES.forEach(function (c) { COUNTRY_BY_ISO[c.iso] = c; });
+  function countryName(iso) {
+    var c = COUNTRY_BY_ISO[String(iso || "").toUpperCase()];
+    return c ? c.name : "";
+  }
   var COLORS = {xiaomi:"#FF6900",realme:"#FFC915",huawei:"#CF0A2C",samsung:"#1428A0",infinix:"#44B979",
     itel:"#00A8E8",tecno:"#005EB8",vivo:"#415FFF",oppo:"#2D683D",nokia:"#0065A3",oneplus:"#EB0028",
     one_plus:"#EB0028",sony:"#8A8A8A",meizu:"#008DEB",zte:"#0A50A0",google:"#4285F4",reno:"#2D683D",
@@ -929,16 +1023,16 @@
     });
   }
 
-  function setStatus(text, err) {
+  function setStatus(text, err, loading) {
     var el = $("login-status");
     el.textContent = text || "";
-    el.className = "status" + (err ? " err" : "");
+    el.className = "status" + (err ? " err" : "") + (loading ? " loading" : "");
   }
-  function setSignupStatus(text, err) {
+  function setSignupStatus(text, err, loading) {
     var el = $("signup-status");
     if (!el) return;
     el.textContent = text || "";
-    el.className = "status" + (err ? " err" : "");
+    el.className = "status" + (err ? " err" : "") + (loading ? " loading" : "");
   }
   function setAlert(id, text, ok) {
     var el = $(id);
@@ -961,6 +1055,20 @@
     setAlert("login-alert", "");
     paintDeviceHint();
   }
+  /**
+   * A stored token can outlive its session (a wiped device, a reinstalled app, a
+   * phone that moved, a ban). Leaving the user on a home screen that answers
+   * "تعذر قراءة الاشتراك" to everything is what made sign-up look broken.
+   */
+  function sessionExpired(text) {
+    state.token = "";
+    try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    showLogin();
+    setAlert("login-alert", text || "انتهت صلاحية الجلسة على هذا الهاتف. سجّل الدخول من جديد.", true);
+  }
+  function isSessionBroken(e) {
+    return !!e && (e.status === 401 || e.status === 403);
+  }
   function afterLogin(token) {
     state.token = token;
     deviceHintCache = {at: 0, data: null};
@@ -968,6 +1076,8 @@
       localStorage.setItem(TOKEN_KEY, token);
       var typed = String($("in-email").value || "").replace(/[^\d]/g, "");
       if (typed) localStorage.setItem("fp_phone", typed);
+      var iso = pickCountry("in-country");
+      if (iso) localStorage.setItem("fp_country", iso);
     } catch (e) {}
     state.stack = ["home"];
     show("home", false);
@@ -998,7 +1108,7 @@
         renderPlanBar(d);
       })
       .catch(function (e) {
-        if (e.status === 401) return showLogin();
+        if (isSessionBroken(e)) return sessionExpired();
         if (!bar) return;
         bar.hidden = false;
         bar.className = "planbar";
@@ -1071,20 +1181,59 @@
     return "تعذّر إنشاء الحساب. تحقّق من الاتصال ثم أعد المحاولة.";
   }
 
-  function phoneToEmail(v) {
+  function dialOf(iso) {
+    var c = COUNTRY_BY_ISO[String(iso || "").toUpperCase()];
+    return c ? c.dial : "964";
+  }
+  /**
+   * The number is stored with its dialling code, because two countries share
+   * local numbers. Iraq is the home market and stays exactly as typed: every
+   * account made before the country list existed is keyed that way.
+   */
+  function phoneToEmail(v, iso) {
     var d = String(v || "").replace(/[^0-9]/g, "");
+    var dial = dialOf(iso);
+    if (dial !== "964") d = dial + d.replace(/^0+/, "");
     return d.length >= 8 && d.length <= 15 ? d + "@phone.local" : "";
+  }
+  function pickCountry(sel) {
+    var el = $(sel);
+    return el && el.value ? el.value : savedCountry();
+  }
+  function savedCountry() {
+    var iso = "IQ";
+    try { iso = localStorage.getItem("fp_country") || "IQ"; } catch (e) {}
+    return COUNTRY_BY_ISO[iso] ? iso : "IQ";
+  }
+  function fillCountries() {
+    var options = COUNTRIES.map(function (c) {
+      return '<option value="' + c.iso + '">' + esc(c.name) + " (+" + c.dial + ")</option>";
+    }).join("");
+    ["in-country", "in-country2"].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.innerHTML = options;
+      el.value = savedCountry();
+      el.addEventListener("change", function () {
+        try { localStorage.setItem("fp_country", el.value); } catch (e) {}
+        var other = $(id === "in-country" ? "in-country2" : "in-country");
+        if (other) other.value = el.value;
+        $("in-email").placeholder = el.value === "IQ" ? "0555123456" : "رقم الهاتف";
+        $("in-phone2").placeholder = $("in-email").placeholder;
+      });
+    });
   }
 
   function submit(path) {
-    var email = phoneToEmail($("in-email").value), password = $("in-pass").value;
+    var iso = pickCountry("in-country");
+    var email = phoneToEmail($("in-email").value, iso), password = $("in-pass").value;
     var btn = $("btn-login");
     setAlert("login-alert", "");
-    if (!email) return setStatus("أدخل رقم هاتف صحيح (٨ أرقام على الأقل)", true);
+    if (!email) return setStatus("أدخل رقم هاتف صحيح (٨ أرقام على الأقل) واختر الدولة", true);
     if (!password) return setStatus("أدخل كلمة المرور", true);
     if (btn.disabled) return;
     busy(btn, true);
-    setStatus("جارٍ التحقق…");
+    setStatus("جارٍ التحقق…", false, true);
     api(path, {
       method: "POST",
       headers: {"content-type": "application/json"},
@@ -1119,18 +1268,19 @@
   });
 
   function signUp() {
-    var email = phoneToEmail($("in-phone2").value);
+    var iso = pickCountry("in-country2");
+    var email = phoneToEmail($("in-phone2").value, iso);
     var password = $("in-pass2").value;
     var again = $("in-pass2b").value;
     var btn = $("btn-signup2");
     setAlert("signup-alert", "");
     setSignupStatus("");
-    if (!email) return setAlert("signup-alert", "أدخل رقم هاتف صحيح (٨ أرقام على الأقل، بدون رمز الدولة).");
+    if (!email) return setAlert("signup-alert", "أدخل رقم هاتف صحيح (٨ أرقام على الأقل) واختر الدولة.");
     if (password.length < 10) return setAlert("signup-alert", "كلمة المرور ١٠ أحرف على الأقل.");
     if (password !== again) return setAlert("signup-alert", "كلمتا المرور غير متطابقتين.");
     if (btn.disabled) return;
     busy(btn, true);
-    setSignupStatus("جارٍ إنشاء الحساب…");
+    setSignupStatus("جارٍ التحقق من الهاتف ثم إنشاء الحساب…", false, true);
     api(deviceCheckPath())
       .then(function (d) {
         deviceHintCache = {at: Date.now(), data: d || {}};
@@ -1142,9 +1292,15 @@
         return api("/api/auth/sign-up/email", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ email: email, password: password, name: email.split("@")[0] })
+          body: JSON.stringify({
+            email: email,
+            password: password,
+            name: email.split("@")[0],
+            country: iso
+          })
         }).then(function (data) {
           if (!data.token) throw new Error("no_token");
+          try { localStorage.setItem("fp_country", iso); } catch (e) {}
           $("in-phone2").value = "";
           $("in-pass2").value = "";
           $("in-pass2b").value = "";
@@ -1164,13 +1320,15 @@
   }
 
   $("btn-signup2").addEventListener("click", function () { signUp(); });
-  $("btn-back-login").addEventListener("click", showLogin);
-  $("btn-signup").addEventListener("click", function () {
+  function openSignup() {
     $("claimbox").hidden = true;
     setAlert("signup-alert", "");
     setSignupStatus("");
     show("signup");
-  });
+  }
+  $("tab-signup").addEventListener("click", openSignup);
+  $("tab-login2").addEventListener("click", showLogin);
+  $("tab-login").addEventListener("click", showLogin);
 
   /** One account per phone: say whose account it is and how to get help. */
   function showClaim(d) {
@@ -1182,11 +1340,11 @@
       : "سجّل الدخول بالحساب المرتبط بهذا الهاتف" + who +
         ". لا يمكن إنشاء حساب ثانٍ على هذا الهاتف إلا بعد فك الارتباط عبر الدعم.";
     var a = $("claim-support");
-    if (d && d.support) {
-      a.href = supportHref("أحتاج مساعدة في حسابي على تيكو") || ("tel:" + d.support);
-    } else {
-      a.href = "#";
-    }
+    // A button that opens "#" reads as a broken app: either it reaches support
+    // or it does not exist.
+    var reach = supportHref("أحتاج مساعدة في حسابي على تيكو") || (d && d.support ? "tel:" + d.support : "");
+    a.hidden = !reach;
+    if (reach) a.href = reach;
     a.textContent = d && d.support ? "تواصل مع الدعم: " + d.support : "تواصل مع الدعم";
     $("claimbox").hidden = false;
     setStatus("");
@@ -2051,6 +2209,8 @@
     // Only the tail is shown: a screenshot of this screen must not hand out the
     // identifier the server uses to decide which phone owns the account.
     $("acct-device").textContent = device ? "…" + device.slice(-4) : "—";
+    // The country is what makes the number meaningful: same digits, other code.
+    $("acct-country").textContent = countryName(d.country) || "—";
     var copy = $("acct-copy");
     copy.hidden = !device;
     copy.textContent = "نسخ المعرّف";
@@ -2077,6 +2237,11 @@
         }, 1000);
       })
       .catch(function (e) {
+        if (isSessionBroken(e)) {
+          closeAccount();
+          sessionExpired();
+          return;
+        }
         $("acct-left").textContent = "—";
         $("acct-note").textContent = failText(e, "تعذر تحميل بيانات الحساب");
       });
@@ -2524,6 +2689,7 @@
   $("in-email").addEventListener("keydown", function (e) { if (e.key === "Enter") $("in-pass").focus(); });
   $("in-pass").addEventListener("keydown", function (e) { if (e.key === "Enter") $("btn-login").click(); });
   $("in-pass2b").addEventListener("keydown", function (e) { if (e.key === "Enter") $("btn-signup2").click(); });
+  fillCountries();
   try {
     var lastPhone = localStorage.getItem("fp_phone");
     if (lastPhone) $("in-email").value = lastPhone;

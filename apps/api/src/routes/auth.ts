@@ -6,6 +6,7 @@ import {
   boundDevice,
   accountLabel,
   deviceOwner,
+  handsetTrialUsed,
   hashPart,
   maskEmail,
   rebindDevice,
@@ -25,6 +26,9 @@ const HOUR = 3_600_000;
 // Long enough to catch "uninstall, reinstall, sign up again" the same evening,
 // short enough that a phone resold or reflashed later is not treated as abuse.
 const SAME_PHONE_DAYS = 7;
+// A handset that already opened an account does not open a second free trial.
+// One year keeps a resold phone from being branded forever.
+const TRIAL_REUSE_DAYS = 365;
 const FP = /^[0-9a-fA-F]{8,64}$/;
 
 /**
@@ -88,7 +92,7 @@ authRoutes.use("*", async (c, next) => {
   const body = (await c.req.raw
     .clone()
     .json()
-    .catch(() => null)) as { email?: string; deviceId?: string } | null;
+    .catch(() => null)) as { email?: string; deviceId?: string; country?: string } | null;
   const deviceId = deviceOf((name) => c.req.header(name), body);
   if (!deviceId) return c.json({ code: "device_id_required", message: "device_id_required" }, 400);
   if (!DEVICE_ID.test(deviceId)) {
@@ -96,6 +100,10 @@ authRoutes.use("*", async (c, next) => {
   }
 
   const email = (body?.email ?? "").trim().toLowerCase();
+  // Exactly two letters or nothing: "Iraq" must not be stored as "IR".
+  const rawCountry = String(body?.country ?? "").trim();
+  const country = rawCountry.toUpperCase();
+  const hasCountry = /^[A-Za-z]{2}$/.test(rawCountry);
 
   if (path === "/sign-up/email") {
     // The throttle bucket and the stored address hash must agree with the ones
@@ -110,23 +118,12 @@ authRoutes.use("*", async (c, next) => {
 
     const fpHash = hashPart(fingerprintOf((name) => c.req.header(name)));
     const ipHash = hashPart(ip);
-    const samePhone = isBrowserId(deviceId)
-      ? await samePhoneOwner(c.env.DB, fpHash, ipHash, Date.now() - SAME_PHONE_DAYS * 86_400_000)
-      : null;
-    if (samePhone) {
-      // The stored device id is gone but the handset and its connection are not:
-      // this is a reinstall, and the answer is the account it already has.
-      return c.json(
-        {
-          code: "device_claimed",
-          email: maskEmail(samePhone.email),
-          label: accountLabel(samePhone.email),
-          support: await supportPhone(c.env.DB),
-          message: "device_claimed",
-        },
-        409,
-      );
-    }
+    // A handset keeps the right to open a fresh account (the old one may have
+    // been deleted, or was never theirs), but not to a second free trial.
+    // Refusing the sign-up outright only made real users give up.
+    const trialSpent = isBrowserId(deviceId)
+      ? await handsetTrialUsed(c.env.DB, fpHash, Date.now() - TRIAL_REUSE_DAYS * 86_400_000)
+      : false;
 
     const owner = await deviceOwner(c.env.DB, deviceId);
     if (owner) {
@@ -156,9 +153,18 @@ authRoutes.use("*", async (c, next) => {
         .first<{ id: string }>();
       if (created) {
         await bindDevice(c.env.DB, created.id, deviceId, { fpHash, ipHash });
-        // Every new account starts with the trial the owner set in the dashboard.
-        // A row always exists, even with zero days: a silent absence made "no
-        // subscription" look like a lost subscription.
+        // The country belongs to the number: it decides the dialling code, and
+        // support reads it to know which numbers they are looking after.
+        if (hasCountry) {
+          await c.env.DB.prepare('UPDATE "user" SET country = ? WHERE id = ?')
+            .bind(country, created.id)
+            .run();
+        }
+        // Every new account starts with the trial the owner set in the dashboard,
+        // unless this handset already spent one. A row always exists for a trial,
+        // even with zero days: a silent absence made "no subscription" look like a
+        // lost subscription. No row at all is the free plan: locked, not "expired".
+        if (trialSpent) return;
         const days = await trialDays(c.env.DB);
         const stamp = Date.now();
         await c.env.DB.prepare(
@@ -194,9 +200,15 @@ authRoutes.use("*", async (c, next) => {
   const fp = fingerprintOf((name) => c.req.header(name));
   const ip = c.req.header("cf-connecting-ip") ?? "";
   const handset = isBrowserId(deviceId)
-    ? await samePhoneOwner(c.env.DB, hashPart(fp), hashPart(ip), Date.now() - SAME_PHONE_DAYS * 86_400_000)
+    ? await samePhoneOwner(
+        c.env.DB,
+        hashPart(fp),
+        hashPart(ip),
+        Date.now() - SAME_PHONE_DAYS * 86_400_000,
+        account.id,
+      )
     : null;
-  if (handset && handset.id === account.id) {
+  if (handset) {
     await rebindDevice(c.env.DB, account.id, deviceId);
     await c.env.DB.prepare(
       "INSERT INTO admin_audit_log (actor_id, action, target, detail, ts) VALUES (?, ?, ?, ?, ?)",

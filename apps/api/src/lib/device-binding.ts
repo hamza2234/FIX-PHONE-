@@ -30,15 +30,38 @@ export async function samePhoneOwner(
   fpHash: string,
   ipHash: string,
   since: number,
+  userId = "",
 ): Promise<{ id: string; email: string } | null> {
   if (!fpHash || !ipHash) return null;
+  const filter = userId ? " AND b.user_id = ?" : "";
+  const params = userId ? [fpHash, ipHash, since, userId] : [fpHash, ipHash, since];
   return db
     .prepare(
       `SELECT u.id, u.email FROM device_bindings b JOIN "user" u ON u.id = b.user_id
-        WHERE b.fp_hash = ? AND b.ip_hash = ? AND b.bound_at > ?`,
+        WHERE b.fp_hash = ? AND b.ip_hash = ? AND b.bound_at > ?${filter}
+        LIMIT 1`,
     )
-    .bind(fpHash, ipHash, since)
+    .bind(...params)
     .first<{ id: string; email: string }>();
+}
+
+/**
+ * Whether this handset already opened an account and spent its free trial.
+ * Clearing the app data wipes the stored id, so the id cannot answer this; the
+ * fingerprint survives the wipe and is what ties the trial to the phone. The
+ * answer never blocks a sign-up, it only decides whether a trial comes with it.
+ */
+export async function handsetTrialUsed(
+  db: D1Database,
+  fpHash: string,
+  since: number,
+): Promise<boolean> {
+  if (!fpHash) return false;
+  const row = await db
+    .prepare("SELECT 1 AS used FROM device_bindings WHERE fp_hash = ? AND bound_at > ? LIMIT 1")
+    .bind(fpHash, since)
+    .first<{ used: number }>();
+  return Boolean(row?.used);
 }
 
 /** A reinstalled app that proves it is the same handset takes the binding over. */

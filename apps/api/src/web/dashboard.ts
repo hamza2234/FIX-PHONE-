@@ -121,7 +121,7 @@ export const dashboardHtml = `<!doctype html>
             </div>
             <div class="table-responsive">
               <table class="table table-vcenter card-table">
-                <thead><tr><th>البريد</th><th>الدور</th><th>محظور</th><th>إجراءات</th></tr></thead>
+                <thead><tr><th>البريد</th><th>الدولة</th><th>الدور</th><th>محظور</th><th>إجراءات</th></tr></thead>
                 <tbody id="users"></tbody>
               </table>
             </div>
@@ -584,6 +584,9 @@ export const dashboardJs = `
         var tr = document.createElement('tr');
         var email = document.createElement('td');
         email.textContent = u.email;
+        // The country came from the sign-up form; older accounts have none.
+        var country = document.createElement('td');
+        country.textContent = u.country || '—';
         var role = document.createElement('td');
         role.textContent = u.role || 'user';
         var banned = document.createElement('td');
@@ -609,6 +612,7 @@ export const dashboardJs = `
         actions.appendChild(toggle);
         actions.appendChild(release);
         tr.appendChild(email);
+        tr.appendChild(country);
         tr.appendChild(role);
         tr.appendChild(banned);
         tr.appendChild(actions);

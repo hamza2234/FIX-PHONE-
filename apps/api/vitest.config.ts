@@ -32,6 +32,7 @@ export default defineWorkersConfig({
             SQL_SIGNUP_GUARDS: sql("migrations/0017_signup_guards.sql"),
             SQL_SAME_PHONE: sql("migrations/0018_same_phone_guard.sql"),
             SQL_REQUEST_BUCKETS: sql("migrations/0019_request_buckets.sql"),
+            SQL_USER_COUNTRY: sql("migrations/0020_user_country.sql"),
           },
         },
       },

@@ -117,6 +117,7 @@ beforeAll(async () => {
   await applySql(testEnv.SQL_SIGNUP_GUARDS!);
   await applySql(testEnv.SQL_SAME_PHONE!);
   await applySql(testEnv.SQL_REQUEST_BUCKETS!);
+  await applySql(testEnv.SQL_USER_COUNTRY!);
   await applySql(`CREATE TABLE compat_model_docs (id TEXT PRIMARY KEY, brand TEXT NOT NULL, model TEXT NOT NULL,
     search_text TEXT NOT NULL, data TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0)`);
   for (const doc of MODEL_FIXTURES) {
@@ -205,14 +206,54 @@ describe("worker end to end", () => {
     const first = await post("dev-fp-first", "aaaaaaaaaaaaaaaa", "0771000001@phone.local");
     expect(first.status).toBe(200);
 
-    // Cleared app storage: new id, same phone, same connection.
+    // Cleared app storage: new id, same phone, same connection. The account is
+    // allowed, the free trial is not.
     const again = await post("dev-fp-second", "aaaaaaaaaaaaaaaa", "0771000002@phone.local");
-    expect(again.status).toBe(409);
-    expect(await again.json()).toMatchObject({ code: "device_claimed" });
+    expect(again.status).toBe(200);
+    const second = await env.DB.prepare(
+      `SELECT s.plan_id FROM subscriptions s JOIN "user" u ON u.id = s.user_id
+        WHERE lower(u.email) = '0771000002@phone.local'`,
+    ).first<{ plan_id: string }>();
+    expect(second).toBeNull();
 
     // A different handset behind the same address keeps its own right to sign up.
     const other = await post("dev-fp-third", "bbbbbbbbbbbbbbbb", "0771000003@phone.local");
     expect(other.status).toBe(200);
+    const third = await env.DB.prepare(
+      `SELECT s.plan_id FROM subscriptions s JOIN "user" u ON u.id = s.user_id
+        WHERE lower(u.email) = '0771000003@phone.local'`,
+    ).first<{ plan_id: string }>();
+    expect(third?.plan_id).toBe("trial");
+  });
+
+  it("stores the country the number was registered with", async () => {
+    // Its own address, so the sign-up budget every test shares is untouched.
+    const post = (deviceId: string, email: string, country: string) =>
+      SELF.fetch(ORIGIN + "/api/auth/sign-up/email", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: ORIGIN,
+          "x-device-id": deviceId,
+          "cf-connecting-ip": "203.0.113.9",
+        },
+        body: JSON.stringify({ email, password: PASSWORD, name: "Abroad", country }),
+      });
+
+    const res = await post("abroad-device", "9647701234567@phone.local", "iq");
+    expect(res.status).toBe(200);
+    const row = await env.DB.prepare('SELECT country FROM "user" WHERE lower(email) = ?')
+      .bind("9647701234567@phone.local")
+      .first<{ country: string | null }>();
+    expect(row?.country).toBe("IQ");
+
+    // A value that is not a country code is dropped, not stored half-written.
+    const junk = await post("abroad-device-2", "9647701234568@phone.local", "Iraq");
+    expect(junk.status).toBe(200);
+    const other = await env.DB.prepare('SELECT country FROM "user" WHERE lower(email) = ?')
+      .bind("9647701234568@phone.local")
+      .first<{ country: string | null }>();
+    expect(other?.country).toBeNull();
   });
 
   it("lets that handset sign in and moves the binding to its new id", async () => {
