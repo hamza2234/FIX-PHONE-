@@ -17,7 +17,7 @@ export const dashboardHtml = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>لوحة مالك فكس فون</title>
+<title>لوحة مالك تيكو</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.0.0-beta20/dist/css/tabler.rtl.min.css">
 <style>
   /* The owner works from a phone as often as a desk, so the panels fold down
@@ -42,7 +42,7 @@ export const dashboardHtml = `<!doctype html>
 <div class="page">
   <header class="navbar navbar-expand-md d-print-none">
     <div class="container-xl">
-      <span class="navbar-brand">فكس فون — لوحة المالك</span>
+      <span class="navbar-brand">تيكو — لوحة المالك</span>
       <div class="navbar-nav flex-row order-md-last">
         <button class="btn btn-sm btn-outline-secondary" id="signout" hidden>خروج</button>
       </div>

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#F4F6FB" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FF7A18'/%3E%3Ctext x='32' y='44' font-size='30' font-family='system-ui' font-weight='700' text-anchor='middle' fill='%231a1205'%3EFX%3C/text%3E%3C/svg%3E" />
-<title>فكس فون</title>
+<title>تيكو — Tekko</title>
 <style>
   :root{
     color-scheme:light;
@@ -314,7 +314,7 @@
 <section class="screen active" id="s-login">
   <div class="login">
     <div class="mark">FX</div>
-    <h2>فكس فون</h2>
+    <h2>تيكو</h2>
     <p>مخططات وتوافقات صيانة الهواتف</p>
     <input class="field" id="in-email" placeholder="البريد الإلكتروني" inputmode="email" autocomplete="username" />
     <input class="field" id="in-pass" type="password" placeholder="كلمة المرور" autocomplete="current-password" />
@@ -333,7 +333,7 @@
 <section class="screen" id="s-home">
   <header>
     <div class="mark">FX</div>
-    <h1>فكس فون</h1>
+    <h1>تيكو</h1>
     <div class="spacer"></div>
     <button class="iconbtn clockbtn" id="btn-account" title="حسابي">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -487,7 +487,7 @@
     <div class="card">
       <div class="mark">FX</div>
       <h2>تحديث مطلوب</h2>
-      <p id="update-text">صدر إصدار أحدث من فكس فون. حدّث التطبيق من متجر Play للمتابعة.</p>
+      <p id="update-text">صدر إصدار أحدث من تيكو. حدّث التطبيق من متجر Play للمتابعة.</p>
       <a class="wa" id="update-link" hidden target="_blank" rel="noopener"
          style="background:linear-gradient(145deg,var(--accent),var(--accent2));color:#1a1205">فتح متجر Play</a>
     </div>
@@ -751,13 +751,13 @@
 
   function supportHref(message) {
     if (!state.support) return "";
-    var text = encodeURIComponent(message || "مرحباً، أحتاج مساعدة في تطبيق فكس فون");
+    var text = encodeURIComponent(message || "مرحباً، أحتاج مساعدة في تطبيق تيكو");
     return "https://wa.me/" + state.support + "?text=" + text;
   }
 
   function paintSupport() {
-    [["blocked-wa", "أحتاج مساعدة في تفعيل حسابي على فكس فون"],
-     ["acct-wa", "أحتاج مساعدة في حسابي على فكس فون"]].forEach(function (pair) {
+    [["blocked-wa", "أحتاج مساعدة في تفعيل حسابي على تيكو"],
+     ["acct-wa", "أحتاج مساعدة في حسابي على تيكو"]].forEach(function (pair) {
       var node = $(pair[0]);
       if (!node) return;
       var href = supportHref(pair[1]);
