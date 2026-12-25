@@ -820,7 +820,7 @@
     var all = localSearch("");
     if (all) {
       state.compatSearch = all;
-      state.browseShown = MAX_ROWS;
+      state.browseShown = Math.max(MAX_ROWS, all.length);
       renderCompatSearchRows("");
     } else {
       $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
@@ -939,7 +939,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26i", APP_VERSION = "2.1.1";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26k", APP_VERSION = "2.1.1";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -1609,7 +1609,7 @@
       return new RegExp("(^|[^a-z0-9])" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     });
     var out = [];
-    var cap = pats.length ? 200 : MAX_ROWS;
+    var cap = pats.length ? 400 : MAX_ROWS;
     for (var i = 0; i < snap.rows.length && out.length < cap; i++) {
       var r = snap.rows[i];
       if (brandSet && brandSet.indexOf(String(r.brand).toLowerCase()) < 0) continue;
@@ -1632,20 +1632,20 @@
   }
 
   function loadCompatSearchRows(q) {
-    // The local copy only answers when the compat screen is ready to render it;
-    // anything else falls through to the server path unchanged.
-    try {
-      var local = localSearch(q);
-      if (local) {
-        state.compatSearch = local;
-        state.browseShown = MAX_ROWS;
-        renderCompatSearchRows(q);
-        return;
-      }
-    } catch (e) {}
+    // The local copy paints at once, then the server answers with the full list
+    // (model documents included) and replaces it, so nothing is ever missing.
+    var local = null;
+    try { local = localSearch(q); } catch (e) {}
+    if (local && local.length) {
+      state.compatSearch = local;
+      state.browseShown = Math.max(MAX_ROWS, local.length);
+      renderCompatSearchRows(q);
+    }
     var seq = ++searchSeq;
-    $("cd-sub").textContent = "جارٍ البحث…";
-    $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+    if (!local || !local.length) {
+      $("cd-sub").textContent = "جارٍ البحث…";
+      $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+    }
     api("/v1/catalog/compat/search-rows?brand=" + encodeURIComponent(state.compatBrand) +
         "&q=" + encodeURIComponent(q) + "&limit=200")
       .then(function (data) {
@@ -1654,7 +1654,7 @@
         var rows = data.rows || [];
         if (family.length) rows = rows.filter(function (r) { return family.indexOf(r.kind) >= 0; });
         state.compatSearch = rows;
-        state.browseShown = MAX_ROWS;
+        state.browseShown = Math.max(MAX_ROWS, rows.length);
         renderCompatSearchRows(q);
       })
       .catch(function (e) {
