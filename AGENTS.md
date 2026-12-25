@@ -150,6 +150,12 @@ Gotchas learned the hard way:
   `brand_rows` (~1.4 MB, once per version); `compatSearchLocal()` in `apps/web/index.html`
   mirrors `search-rows` (rank, dedupe, brand scoping via `buildOwnedIndex`). Both sides must
   change together: compare them with a query matrix before shipping a matcher edit.
+- Sharpness at any zoom is two layers, not one big image: `#viewer-canvas` holds the page
+  decoded at screen size (cheap to move), and `paintCrop()` cuts the visible window out of
+  the original pixels into `#viewer-crop` at exactly the screen's pixel size whenever a
+  gesture settles. Never composite the full-resolution bitmap: that is the 48 MB layer that
+  made zooming crawl. Zoom during a gesture is soft on purpose; it sharpens on release.
+
 - What "flicker at open" came from, in order: the header grew a line when the file size
   label arrived (page shoved down), a large PNG was painted while still decoding
   (`img.decode()` now gates the reveal), the first frame was drawn before its transform was

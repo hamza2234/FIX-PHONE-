@@ -289,6 +289,7 @@
   #viewer-stage img,#viewer-stage canvas{display:block;max-width:none;max-height:none;
     height:auto;-webkit-user-drag:none}
   /* Marks live inside the stage, so they zoom with the board they belong to. */
+  #viewer-crop{position:absolute;left:0;top:0;pointer-events:none}
   #viewer-marks{position:absolute;top:0;left:0;overflow:visible;pointer-events:none}
   #canvas iframe{width:100%;height:100%;border:0;background:#fff}
   .zoombar{position:absolute;inset-inline-end:12px;bottom:16px;display:flex;flex-direction:column;gap:8px}
@@ -632,6 +633,7 @@
     <div id="viewer-stage">
       <img id="viewer-img" alt="" decoding="async" hidden />
       <canvas id="viewer-canvas" hidden></canvas>
+      <canvas id="viewer-crop" hidden></canvas>
       <svg id="viewer-marks" aria-hidden="true"></svg>
     </div>
     <iframe id="viewer-frame" title="PDF" hidden></iframe>
@@ -2907,6 +2909,7 @@
     // flicker the user sees at open.
     paintNow();
     paintMarks();
+    paintCrop();
     var st = stageEl();
     if (st) st.style.visibility = "";
   }
@@ -2933,6 +2936,7 @@
     var tx = Math.min(box.w - keepX, Math.max(keepX - w, view.tx));
     var ty = Math.min(box.h - keepY, Math.max(keepY - h, view.ty));
     if (Math.abs(tx - view.tx) > 0.5 || Math.abs(ty - view.ty) > 0.5) animateTranslate(tx, ty);
+    else sharpenSoon();
   }
 
   function animateTranslate(tx, ty) {
@@ -2973,6 +2977,7 @@
     view.sharpTimer = setTimeout(function () {
       if (view.pdf) paintPdfPage();
       paintMarks();
+      paintCrop();
     }, 200);
   }
 
@@ -3444,66 +3449,139 @@
   }
 
   /** The pixels this screen can actually show, with room left to zoom in. */
-  function rasterCap() {
-    var box = viewBox();
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
-    return Math.min(2560, Math.max(1500, Math.round(2 * Math.max(box.w, box.h) * dpr)));
-  }
+  /* ---------- بدقة أصلية وبلا ثقل ----------
+     الطبقة الأولى: الصفحة كاملة مفكوكة على حجم الشاشة على #viewer-canvas — وهي ما
+     تراه دائماً وسحبها رخيص. الطبقة الثانية: #viewer-crop نافذة مقتطعة من بكسل
+     الأصل بحجم ما تعرضه الشاشة فعلاً، تُرسم عند سكون الإصبع. فلا يُختلق بكسل ولا
+     تُسحب طبقة 48 م.ب مع كل حركة. */
+  var previewCache = {}, previewOrder = [];
+  var sharp = null, sharpFor = "";
 
-  /** A 4000×3000 PNG decodes to a 48 MB bitmap that the phone then shrinks by
-   *  hand on every frame. Decoding at screen size is what makes the drag light. */
-  var rasterCache = {}, rasterOrder = [];
-
-  function cacheRaster(url) {
-    rasterCache[markItem] = url;
-    rasterOrder.push(markItem);
-    while (rasterOrder.length > 6) {
-      var old = rasterOrder.shift();
-      if (old === markItem) continue;
-      var gone = rasterCache[old];
-      delete rasterCache[old];
-      if (gone) { try { URL.revokeObjectURL(gone); } catch (e) {} }
+  function cachePreview(id, bitmap) {
+    previewCache[id] = bitmap;
+    previewOrder.push(id);
+    while (previewOrder.length > 3) {
+      var old = previewOrder.shift();
+      if (old === id) continue;
+      var gone = previewCache[old];
+      delete previewCache[old];
+      if (gone && gone.close) gone.close();
     }
   }
 
+  function previewCap() {
+    var box = viewBox();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    return Math.max(1100, Math.round(Math.min(2200, 2 * Math.max(box.w, box.h) * dpr)));
+  }
+
   function showRaster(blob) {
-    var cached = rasterCache[markItem];
-    if (cached) return showImage(cached);
+    view.blob = blob;
     return headerSize(blob).then(function (size) {
-      if (!size || !size.w || !size.h || !window.createImageBitmap) return showImage(view.url);
-      var cap = rasterCap();
+      if (!size || !size.w || !size.h || !window.createImageBitmap) throw new Error("unsized");
       var long = Math.max(size.w, size.h);
-      if (long <= cap) return showImage(view.url);
-      var k = cap / long;
+      var k = Math.min(1, previewCap() / long);
       var w = Math.max(1, Math.round(size.w * k));
       var h = Math.max(1, Math.round(size.h * k));
-      return createImageBitmap(blob, {resizeWidth: w, resizeHeight: h, resizeQuality: "high"})
-        .then(function (bitmap) {
-          var canvas = document.createElement("canvas");
-          canvas.width = w;
-          canvas.height = h;
-          var ctx = canvas.getContext("2d");
-          ctx.imageSmoothingQuality = "high";
-          ctx.drawImage(bitmap, 0, 0);
-          if (bitmap.close) bitmap.close();
-          // Back to an <img>: the browser's own image path is the one that keeps
-          // large boards smooth to move, unlike a canvas layer we scale ourselves.
-          return new Promise(function (done) {
-            canvas.toBlob(function (out) {
-              done(out ? URL.createObjectURL(out) : view.url);
-            }, "image/jpeg", 0.95);
-          });
-        })
-        .then(function (url) {
-          if (url !== view.url) cacheRaster(url);
-          return showImage(url);
-        });
+      var hit = previewCache[markItem];
+      var ready = hit ? Promise.resolve(hit) : createImageBitmap(blob, k < 1
+        ? {resizeWidth: w, resizeHeight: h, resizeQuality: "high"}
+        : undefined);
+      if (!hit) ready.then(function (b) { cachePreview(markItem, b); }, function () {});
+      return ready.then(function (bitmap) {
+        var canvas = $("viewer-canvas");
+        canvas.width = w;
+        canvas.height = h;
+        var ctx = canvas.getContext("2d");
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(bitmap, 0, 0);
+        canvas.dataset.iw = String(size.w);
+        canvas.dataset.ih = String(size.h);
+        $("viewer-img").hidden = true;
+        $("viewer-crop").hidden = true;
+        layoutStage(false, canvas);
+        canvas.hidden = false;
+        $("viewer-status").hidden = true;
+        setTimeout(prepareSharp, 300);
+      });
     }).catch(function () { return showImage(view.url); });
   }
 
+  /** The original pixels, kept aside as the source for the sharp window. */
+  function prepareSharp() {
+    var blob = view.blob;
+    var id = markItem;
+    if (!blob || !window.createImageBitmap || sharpFor === id) return;
+    sharpFor = id;
+    headerSize(blob).then(function (size) {
+      var cap = 4096;
+      var long = size ? Math.max(size.w, size.h) : 0;
+      if (!long || long <= cap) return createImageBitmap(blob);
+      var k = cap / long;
+      return createImageBitmap(blob, {
+        resizeWidth: Math.max(1, Math.round(size.w * k)),
+        resizeHeight: Math.max(1, Math.round(size.h * k)),
+        resizeQuality: "high"
+      });
+    }).then(function (bitmap) {
+      if (sharpFor !== id) { if (bitmap.close) bitmap.close(); return; }
+      if (sharp && sharp.close) sharp.close();
+      sharp = bitmap;
+      sharpenSoon();
+    }).catch(function () { sharpFor = ""; });
+  }
+
+  /** Crop the visible area out of the original at screen resolution. */
+  function paintCrop() {
+    var crop = $("viewer-crop");
+    if (!crop) return;
+    if (!sharp || !view.baseW || view.pdf) {
+      crop.hidden = true;
+      return;
+    }
+    var box = viewBox();
+    var s = view.scale;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var density = sharp.width / view.baseW;
+    if (s * dpr < density * 0.85) {
+      crop.hidden = true;
+      return;
+    }
+    var pad = 0.15;
+    var w = box.w / s, h = box.h / s;
+    var ww = Math.min(view.baseW, w * (1 + pad * 2));
+    var hh = Math.min(view.baseH, h * (1 + pad * 2));
+    var x0 = Math.max(0, Math.min(view.baseW - ww, -view.tx / s - (ww - w) / 2));
+    var y0 = Math.max(0, Math.min(view.baseH - hh, -view.ty / s - (hh - h) / 2));
+    var k = Math.min(s * dpr, density);
+    var bw = Math.round(ww * k), bh = Math.round(hh * k);
+    var cap = 2400;
+    if (bw > cap || bh > cap) {
+      var f = cap / Math.max(bw, bh);
+      bw = Math.max(1, Math.round(bw * f));
+      bh = Math.max(1, Math.round(bh * f));
+    }
+    crop.width = Math.max(1, bw);
+    crop.height = Math.max(1, bh);
+    crop.style.left = x0.toFixed(2) + "px";
+    crop.style.top = y0.toFixed(2) + "px";
+    crop.style.width = ww.toFixed(2) + "px";
+    crop.style.height = hh.toFixed(2) + "px";
+    var ctx = crop.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    var sx = x0 * density, sy = y0 * density;
+    var sw = Math.max(1, Math.min(ww * density, sharp.width - sx));
+    var sh = Math.max(1, Math.min(hh * density, sharp.height - sy));
+    ctx.drawImage(sharp, sx, sy, sw, sh, 0, 0, crop.width, crop.height);
+    crop.hidden = false;
+  }
+
+  /** Fallback for a browser without createImageBitmap: the plain image. */
   function showImage(src) {
     var img = $("viewer-img");
     $("viewer-canvas").hidden = true;
+    $("viewer-crop").hidden = true;
     var shown = false;
     var reveal = function () {
       if (shown) return;
@@ -3521,8 +3599,6 @@
       if (status) status.hidden = true;
     };
     img.onload = function () {
-      // Painting a partially decoded 15 MB PNG looks like flicker; wait for all
-      // of it, then show the page in one go.
       if (img.decode) img.decode().then(reveal, reveal);
       else reveal();
     };
@@ -3554,6 +3630,11 @@
     resetView();
     markItem = id;
     markReset();
+    if (sharp && sharp.close) sharp.close();
+    sharp = null;
+    sharpFor = "";
+    var cropEl = $("viewer-crop");
+    if (cropEl) cropEl.hidden = true;
     $("viewer-status").hidden = false;
     $("viewer-status").textContent = "جارٍ التحميل…";
     if (stageEl()) stageEl().style.visibility = "hidden";
