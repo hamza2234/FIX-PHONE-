@@ -850,7 +850,8 @@
     var box = $("cd-models"), q = String(query || "").trim();
     if (q.length < MIN_QUERY) { box.innerHTML = ""; return; }
     var seq = ++modelSeq;
-    api("/v1/catalog/compat/models?q=" + encodeURIComponent(q) + "&limit=12")
+    api("/v1/catalog/compat/models?q=" + encodeURIComponent(q) + "&limit=12&brand=" +
+      encodeURIComponent(state.compatBrand || ""))
       .then(function (data) {
         if (seq !== modelSeq) return;
         var list = data.models || [];

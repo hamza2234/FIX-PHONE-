@@ -292,6 +292,12 @@ catalogRoutes.get("/catalog/compat/models", async (c) => {
   const limit = clampLimit(c.req.query("limit") ?? "40");
   if (q.length < 2) return c.json({ total: 0, models: [] });
 
+  const brandKey = (c.req.query("brand") ?? "").trim().toLowerCase();
+  const scoped = brandKey ? await resolveBrand(c.env.DB, brandKey) : null;
+  const virtual = scoped && scoped.brand.kind === "virtual" ? scoped.brand.keyword.toLowerCase() : "";
+  const brandSql = scoped ? " AND brand = ?" + (virtual ? " AND search_text LIKE ?" : "") : "";
+  const brandBinds = scoped ? [scoped.baseKey, ...(virtual ? [`%${virtual}%`] : [])] : [];
+
   const { results } = await c.env.DB.prepare(
     `SELECT id, brand, model,
             (SELECT COUNT(*) FROM json_each(data, '$.lcd')) +
@@ -300,10 +306,10 @@ catalogRoutes.get("/catalog/compat/models", async (c) => {
             (SELECT COUNT(*) FROM json_each(data, '$.flex')) +
             (SELECT COUNT(*) FROM json_each(data, '$.cover')) AS parts
        FROM compat_model_docs
-      WHERE search_text LIKE '%' || ? || '%'
+      WHERE search_text LIKE '%' || ? || '%'${brandSql}
       LIMIT 400`,
   )
-    .bind(q)
+    .bind(q, ...brandBinds)
     .all<{ id: string; brand: string; model: string; parts: number }>();
 
   // The mirror holds duplicates ("Redmi 9A" and "Xiaomi Redmi 9A"); keep the
