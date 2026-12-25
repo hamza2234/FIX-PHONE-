@@ -809,6 +809,22 @@ describe("compat library", () => {
     ).toBe(true);
   });
 
+  it("keeps a row that carries no brand when searching inside a brand", async () => {
+    await env.DB.prepare(
+      `INSERT OR REPLACE INTO compat_rows (id, brand, type, sub, models, sort)
+       VALUES ('cbt-nobrand', '', 'SCREEN', 'شاشة مشتركة بلا شركة', '["Zztr Phone 9X", "Zztr Phone 9X Pro"]', 9999)`,
+    ).run();
+    const res = await call(
+      "/v1/catalog/compat/search-rows?brand=infinix&q=" + encodeURIComponent("zztr phone 9x"),
+    );
+    const body = (await res.json()) as { rows: { models: { model: string }[] }[] };
+    expect(res.status).toBe(200);
+    // Scoping to a brand must not hide a row that belongs to no brand.
+    const hit = body.rows.filter((r) => r.models.some((m) => /zztr/i.test(m.model)));
+    expect(hit.length).toBe(1);
+    expect(hit[0].models.map((m) => m.model)).toContain("Zztr Phone 9X Pro");
+  });
+
   it("counts every brand exactly like its model list", async () => {
     const grid = (await (await call("/v1/catalog/compat/library/brands")).json()) as {
       brands: { key: string; models: number; docs: number; rowOnly: number }[];

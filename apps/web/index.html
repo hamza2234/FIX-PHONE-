@@ -2357,6 +2357,11 @@
       .catch(function () { if (done) done(compatSnapshot()); });
   }
 
+  /** Phone names compare without case, spaces or punctuation: "Smart 7+" = "smart7". */
+  function phoneKey(name) {
+    return normAr(String(name || "")).toLowerCase().replace(/[^a-z0-9]/g, "");
+  }
+
   function localSearch(q) {
     var snap = compatSnapshot();
     if (!snap || !snap.rows) return null;
@@ -2369,20 +2374,48 @@
     var pats = toks.map(function (t) {
       return new RegExp("(^|[^a-z0-9])" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     });
-    var out = [];
+    // Which brands file each phone? The rows answer it, so a row filed under itel
+    // still counts for the Infinix phone it lists. Rows with no brand belong to
+    // every brand and are never dropped.
+    var owners = null;
+    if (brandSet) {
+      owners = {};
+      for (var r0 = 0; r0 < snap.rows.length; r0++) {
+        var rb0 = String(snap.rows[r0].brand || "").toLowerCase();
+        if (!rb0) continue;
+        var ms0 = snap.rows[r0].models || [];
+        for (var m0 = 0; m0 < ms0.length; m0++) {
+          var k0 = phoneKey(ms0[m0]);
+          if (k0) (owners[k0] || (owners[k0] = {}))[rb0] = 1;
+        }
+      }
+    }
+    var out = [], seen = {};
     var cap = pats.length ? 400 : MAX_ROWS;
     for (var i = 0; i < snap.rows.length && out.length < cap; i++) {
       var r = snap.rows[i];
-      if (brandSet && brandSet.indexOf(String(r.brand).toLowerCase()) < 0) continue;
       if (fam && fam.indexOf(r.type) < 0) continue;
-      var hit = !pats.length;
-      for (var j = 0; j < r.models.length && !hit; j++) {
+      var hit = "";
+      for (var j = 0; j < r.models.length; j++) {
         var hay = String(r.models[j]).toLowerCase();
         var all = true;
         for (var k = 0; k < pats.length; k++) { if (!pats[k].test(hay)) { all = false; break; } }
-        if (all) { hit = true; break; }
+        if (all) { hit = r.models[j]; break; }
       }
       if (!hit) continue;
+      if (brandSet) {
+        var rowBrand = String(r.brand || "").toLowerCase();
+        var keep = !rowBrand || brandSet.indexOf(rowBrand) >= 0;
+        if (!keep) {
+          var own = owners[phoneKey(hit)] || {};
+          keep = brandSet.some(function (b) { return own[b]; });
+        }
+        if (!keep) continue;
+      }
+      // One part arrives once per source file: identical phone lists are one card.
+      var sig = r.type + "::" + r.models.map(phoneKey).sort().join("|");
+      if (seen[sig]) continue;
+      seen[sig] = 1;
       out.push({
         id: r.id, brand: r.brand, kind: r.type, title: r.sub || "", extra: "",
         variants: 1, source: "row",
@@ -2393,18 +2426,17 @@
   }
 
   function loadCompatSearchRows(q) {
-    // The local copy paints at once, then the server answers with the full list
-    // (model documents included) and replaces it, so nothing is ever missing.
+    var seq = ++searchSeq;
+    // The phone paints what it already holds so typing never waits; the server
+    // answer replaces it because it also carries the model documents, ranks the
+    // rows by the phone name and drops duplicates the local copy cannot see.
     var local = null;
     try { local = localSearch(q); } catch (e) {}
     if (local && local.length) {
       state.compatSearch = local;
       state.browseShown = Math.max(MAX_ROWS, local.length);
       renderCompatSearchRows(q);
-      return;
-    }
-    var seq = ++searchSeq;
-    if (!local || !local.length) {
+    } else {
       $("cd-sub").textContent = "جارٍ البحث…";
       $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
     }
@@ -2421,6 +2453,7 @@
       })
       .catch(function (e) {
         if (seq !== searchSeq) return;
+        if (local && local.length) return;
         $("cd-list").innerHTML = '<div class="center">' + failText(e, "تعذر البحث") + '</div>';
       });
   }

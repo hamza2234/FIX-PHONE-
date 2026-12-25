@@ -678,7 +678,7 @@ function withoutBrand(brand: string, model: string): string {
   return cut || name;
 }
 
-function rankCards(cards: CompatCard[], query: string): CompatCard[] {
+function rankCards(cards: CompatCard[], query: string, preferBrand = ""): CompatCard[] {
   const scored = cards.map((card, i) => {
     let best = 99;
     let hit = "";
@@ -699,9 +699,15 @@ function rankCards(cards: CompatCard[], query: string): CompatCard[] {
         if (!hit) hit = card.title;
       }
     }
-    return { card: { ...card, score: scorePercent(best), hit }, best, i };
+    // Among equal hits the brand the user is standing in wins: a row filed under
+    // itel still lists Infinix phones, but the Infinix rows read first.
+    const own = preferBrand && (card.brand || card.owner || "") === preferBrand ? 0 : 1;
+    return { card: { ...card, score: scorePercent(best), hit }, best, own, i };
   });
-  scored.sort((a, b) => a.best - b.best || typeRank(a.card.kind) - typeRank(b.card.kind) || a.i - b.i);
+  scored.sort(
+    (a, b) =>
+      a.best - b.best || a.own - b.own || typeRank(a.card.kind) - typeRank(b.card.kind) || a.i - b.i,
+  );
   return scored.map((x) => x.card);
 }
 
@@ -968,6 +974,9 @@ catalogRoutes.get("/catalog/compat/search-rows", async (c) => {
     .filter(
       (hit) =>
         !scoped ||
+        // A row that carries no brand is shared by every brand, not somebody
+        // else's, so scoping must never hide it.
+        !hit.row.brand ||
         hit.row.brand === scoped.baseKey ||
         (owned?.size ? hit.models.some((m) => owned.has(dedupeKey("", normModel(m)))) : false),
     )
@@ -1016,7 +1025,7 @@ catalogRoutes.get("/catalog/compat/search-rows", async (c) => {
     });
 
   // Closest match first, screens first among equals; the client shows the score.
-  const ranked = rankCards(dedupeCards([...rows, ...docs]), q);
+  const ranked = rankCards(dedupeCards([...rows, ...docs]), q, scoped?.baseKey ?? "");
   return c.json({ total: ranked.length, rows: ranked.slice(0, limit) });
 });
 
