@@ -288,6 +288,8 @@
   #viewer-stage{position:absolute;top:0;left:0;transform-origin:0 0;contain:paint}
   #viewer-stage img,#viewer-stage canvas{display:block;max-width:none;max-height:none;
     height:auto;-webkit-user-drag:none}
+  /* Marks live inside the stage, so they zoom with the board they belong to. */
+  #viewer-marks{position:absolute;top:0;left:0;overflow:visible;pointer-events:none}
   #canvas iframe{width:100%;height:100%;border:0;background:#fff}
   .zoombar{position:absolute;inset-inline-end:12px;bottom:16px;display:flex;flex-direction:column;gap:8px}
   .zoombar button{width:40px;height:40px;border-radius:12px;border:1px solid var(--surface2);
@@ -629,12 +631,15 @@
     <div id="viewer-stage">
       <img id="viewer-img" alt="" decoding="async" hidden />
       <canvas id="viewer-canvas" hidden></canvas>
+      <svg id="viewer-marks" aria-hidden="true"></svg>
     </div>
     <iframe id="viewer-frame" title="PDF" hidden></iframe>
     <div class="pager" id="viewer-pager" hidden>
       <button id="pg-prev">‹</button><span id="pg-info">1 / 1</span><button id="pg-next">›</button>
     </div>
     <div class="zoombar">
+      <button id="mark-spot" title="عزل المستر المحدد">◎</button>
+      <button id="mark-clear" title="مسح التحديد">✕</button>
       <button id="zoom-in">+</button>
       <button id="zoom-out">−</button>
     </div>
@@ -2863,32 +2868,40 @@
     var el = $("canvas");
     return { w: el.clientWidth || 1, h: el.clientHeight || 1, left: el.getBoundingClientRect().left, top: el.getBoundingClientRect().top };
   }
+  function pageOf(el) {
+    if (!el) return null;
+    if (el === $("viewer-img")) {
+      return el.naturalWidth ? {el: el, w: el.naturalWidth, h: el.naturalHeight} : null;
+    }
+    return el.dataset.iw ? {el: el, w: Number(el.dataset.iw), h: Number(el.dataset.ih)} : null;
+  }
   function activePage() {
     var img = $("viewer-img");
-    if (!img.hidden && img.naturalWidth) return { el: img, w: img.naturalWidth, h: img.naturalHeight };
+    if (!img.hidden) return pageOf(img);
     var canvas = $("viewer-canvas");
-    if (!canvas.hidden && canvas.dataset.iw) {
-      return { el: canvas, w: Number(canvas.dataset.iw), h: Number(canvas.dataset.ih) };
-    }
+    if (!canvas.hidden) return pageOf(canvas);
     return null;
   }
 
   /** The image fits once; zoom never changes the layout, only the transform. */
-  function layoutStage(keepZoom) {
-    var page = activePage();
+  function layoutStage(keepZoom, el) {
+    var page = el ? pageOf(el) : activePage();
     if (!page) return;
     var box = viewBox();
     var fit = Math.min(box.w / page.w, box.h / page.h);
     view.baseW = page.w * fit;
     view.baseH = page.h * fit;
-    // The picture stops growing where its own pixels run out; a PDF page is
-    // redrawn at each zoom, so it may go further.
-    view.max = view.pdf ? 8 : Math.max(3, Math.min(8, page.w / view.baseW));
+    view.max = 40;
     page.el.style.width = view.baseW + "px";
     page.el.style.height = view.baseH + "px";
     if (!keepZoom) view.scale = view.min;
     clampView();
-    paintView();
+    // Written before the page is shown: one frame at the wrong place is the
+    // flicker the user sees at open.
+    paintNow();
+    paintMarks();
+    var st = stageEl();
+    if (st) st.style.visibility = "";
   }
 
   /** Fitted pages are centred; zoomed ones move freely, with no wall to hit. */
@@ -2938,22 +2951,28 @@
     else setTimeout(function () { if (st) st.style.willChange = ""; }, 400);
   }
 
+  function paintNow() {
+    var st = stageEl();
+    if (!st) return;
+    st.style.transform = "translate3d(" + Math.round(view.tx) + "px," + Math.round(view.ty) +
+      "px,0) scale(" + view.scale.toFixed(4) + ")";
+  }
+
   function paintView() {
     if (view.raf) return;
     view.raf = requestAnimationFrame(function () {
       view.raf = 0;
-      var st = stageEl();
-      if (!st) return;
-      st.style.transform = "translate3d(" + Math.round(view.tx) + "px," + Math.round(view.ty) +
-        "px,0) scale(" + view.scale.toFixed(4) + ")";
+      paintNow();
     });
   }
 
   /** A PDF page is a bitmap: redraw it at the zoom it stopped at, once. */
   function sharpenSoon() {
-    if (!view.pdf) return;
     clearTimeout(view.sharpTimer);
-    view.sharpTimer = setTimeout(function () { paintPdfPage(); }, 220);
+    view.sharpTimer = setTimeout(function () {
+      if (view.pdf) paintPdfPage();
+      paintMarks();
+    }, 200);
   }
 
   function zoomAt(target, cx, cy) {
@@ -3019,8 +3038,131 @@
     view.glide = requestAnimationFrame(step);
   }
 
+  /* ---------- تحديد المستر ومساره على البوردة ---------- */
+  var markDB = null, markItem = "", markSel = -1, markSpot = false;
+
+  function markStore() {
+    if (markDB) return markDB;
+    try { markDB = JSON.parse(localStorage.getItem("fp_marks") || "{}"); } catch (e) { markDB = {}; }
+    return markDB;
+  }
+  function markList() {
+    var db = markStore();
+    if (!db[markItem]) db[markItem] = [];
+    return db[markItem];
+  }
+  function markSave() {
+    try { localStorage.setItem("fp_marks", JSON.stringify(markStore())); } catch (e) {}
+  }
+
+  /** Pins and the path between them, drawn inside the stage so they follow the
+   *  board exactly when it is zoomed. */
+  function paintMarks() {
+    var svg = $("viewer-marks");
+    if (!svg) return;
+    var w = view.baseW, h = view.baseH;
+    if (!w || !h || !markItem) { svg.innerHTML = ""; return; }
+    var pins = markList();
+    svg.setAttribute("viewBox", "0 0 " + w.toFixed(0) + " " + h.toFixed(0));
+    svg.style.width = w.toFixed(0) + "px";
+    svg.style.height = h.toFixed(0) + "px";
+    if (!pins.length) { svg.innerHTML = ""; return; }
+    // Stays the same size on screen at any zoom.
+    var r = 15 / view.scale;
+    var out = "";
+    if (markSpot && markSel >= 0 && pins[markSel]) {
+      var sp = pins[markSel], cx = sp.x * w, cy = sp.y * h, hole = r * 2.6;
+      out += '<defs><mask id="vk-mask"><rect width="' + w + '" height="' + h + '" fill="#fff"/>' +
+        '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + hole.toFixed(1) + '" fill="#000"/></mask></defs>' +
+        '<rect width="' + w + '" height="' + h + '" fill="rgba(8,13,24,.82)" mask="url(#vk-mask)"/>' +
+        '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + hole.toFixed(1) +
+        '" fill="none" stroke="#ffb020" stroke-width="2" vector-effect="non-scaling-stroke"/>' +
+        '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (hole * .55).toFixed(1) +
+        '" fill="none" stroke="rgba(255,176,32,.5)" stroke-width="1" vector-effect="non-scaling-stroke"/>';
+    }
+    if (pins.length > 1) {
+      var d = pins.map(function (p, i) {
+        return (i ? "L" : "M") + (p.x * w).toFixed(1) + " " + (p.y * h).toFixed(1);
+      }).join(" ");
+      out += '<path d="' + d + '" fill="none" stroke="rgba(34,211,238,.35)" stroke-width="7" ' +
+        'stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' +
+        '<path d="' + d + '" fill="none" stroke="#22d3ee" stroke-width="2.5" stroke-dasharray="7 5" ' +
+        'stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+    }
+    pins.forEach(function (pin, i) {
+      var cx = (pin.x * w).toFixed(1), cy = (pin.y * h).toFixed(1);
+      var on = i === markSel;
+      out += '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r * 1.9).toFixed(1) + '" fill="' +
+        (on ? "rgba(255,176,32,.22)" : "rgba(255,176,32,.12)") + '"/>' +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="' + r.toFixed(1) + '" fill="rgba(12,18,30,.35)" stroke="' +
+        (on ? "#ffb020" : "#ffd479") + '" stroke-width="2" vector-effect="non-scaling-stroke"/>' +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="2" fill="#fff"/>' +
+        '<text x="' + cx + '" y="' + (pin.y * h - r * 1.5).toFixed(1) + '" fill="#fff" font-size="' +
+        (r * 1.05).toFixed(1) + '" font-weight="800" text-anchor="middle" paint-order="stroke" ' +
+        'stroke="rgba(0,0,0,.6)" stroke-width="3">' + (i + 1) + '</text>';
+    });
+    svg.innerHTML = out;
+  }
+
+  /** A long press drops a pin: where the part is, in page coordinates. */
+  function dropMark(clientX, clientY) {
+    if (!view.baseW) return;
+    var box = viewBox();
+    var w = view.baseW, h = view.baseH;
+    var x = ((clientX - box.left - view.tx) / view.scale) / w;
+    var y = ((clientY - box.top - view.ty) / view.scale) / h;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    var pins = markList();
+    for (var i = 0; i < pins.length; i++) {
+      var dx = (pins[i].x - x) * w * view.scale;
+      var dy = (pins[i].y - y) * h * view.scale;
+      if (Math.sqrt(dx * dx + dy * dy) < 30) {
+        markSel = i;
+        markSpot = true;
+        paintMarks();
+        return;
+      }
+    }
+    pins.push({x: x, y: y});
+    markSel = pins.length - 1;
+    markSpot = true;
+    markSave();
+    paintMarks();
+    if (view.scale < 2.2) animateZoom(2.2, clientX - box.left, clientY - box.top);
+    else animateZoom(view.scale, clientX - box.left, clientY - box.top);
+  }
+
+  function markReset() {
+    markSel = -1;
+    markSpot = false;
+    var svg = $("viewer-marks");
+    if (svg) svg.innerHTML = "";
+  }
+
+  var pressTimer = 0, pressAt = null;
+  function pressCancel() {
+    clearTimeout(pressTimer);
+    pressTimer = 0;
+    pressAt = null;
+  }
+
+  $("mark-spot").addEventListener("click", function () {
+    if (!markList().length) return;
+    markSpot = !markSpot;
+    if (markSpot && markSel < 0) markSel = 0;
+    paintMarks();
+  });
+  $("mark-clear").addEventListener("click", function () {
+    markStore()[markItem] = [];
+    markSel = -1;
+    markSpot = false;
+    markSave();
+    paintMarks();
+  });
+
   var g = {mode: "", x: 0, y: 0, tx: 0, ty: 0, d: 1, s: 1, ax: 0, ay: 0,
-           lx: 0, ly: 0, lt: 0, vx: 0, vy: 0, moved: false, tap: 0, tapX: 0, tapY: 0};
+           lx: 0, ly: 0, lt: 0, vx: 0, vy: 0, moved: false, longPress: false,
+           tap: 0, tapX: 0, tapY: 0};
 
   function touchGap(a, b) {
     return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
@@ -3056,7 +3198,19 @@
       g.vx = 0;
       g.vy = 0;
       g.moved = false;
+      g.longPress = false;
       stopGlide();
+      pressCancel();
+      pressAt = {x: e.touches[0].clientX, y: e.touches[0].clientY};
+      pressTimer = setTimeout(function () {
+        var at = pressAt;
+        pressTimer = 0;
+        if (!at || g.moved || g.mode !== "pan") return;
+        g.longPress = true;
+        holdLayer(false);
+        try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) {}
+        dropMark(at.x, at.y);
+      }, 420);
     }
   }, {passive: true});
 
@@ -3074,7 +3228,10 @@
     }
     if (g.mode === "pan" && e.touches.length === 1) {
       var dx = e.touches[0].clientX - g.x, dy = e.touches[0].clientY - g.y;
-      if (Math.abs(dx) + Math.abs(dy) > 8) g.moved = true;
+      if (Math.abs(dx) + Math.abs(dy) > 8) {
+        g.moved = true;
+        pressCancel();
+      }
       view.tx = g.tx + dx;
       view.ty = g.ty + dy;
       var dt = e.timeStamp - g.lt;
@@ -3092,7 +3249,15 @@
 
   canvasEl.addEventListener("touchend", function (e) {
     var now = e.timeStamp;
+    pressCancel();
     if (e.touches.length === 0) {
+      if (g.longPress) {
+        g.longPress = false;
+        g.mode = "";
+        holdLayer(false);
+        setTimeout(rescueView, 260);
+        return;
+      }
       if (g.mode === "pan" && !g.moved) {
         var doubleTap = now - g.tap < 320 && Math.abs(g.x - g.tapX) < 40 && Math.abs(g.y - g.tapY) < 40;
         if (doubleTap) {
@@ -3128,6 +3293,18 @@
     g.moved = true;
     sharpenSoon();
   }, {passive: true});
+
+  // A mouse has no long press: a double click or a right click places the pin.
+  canvasEl.addEventListener("dblclick", function (e) {
+    if ("ontouchstart" in window) return;
+    e.preventDefault();
+    dropMark(e.clientX, e.clientY);
+  });
+  canvasEl.addEventListener("contextmenu", function (e) {
+    if (!view.baseW) return;
+    e.preventDefault();
+    dropMark(e.clientX, e.clientY);
+  });
 
   // A mouse or a trackpad on the desktop build zooms at the pointer.
   canvasEl.addEventListener("wheel", function (e) {
@@ -3287,10 +3464,10 @@
           if (bitmap.close) bitmap.close();
           canvas.dataset.iw = String(w);
           canvas.dataset.ih = String(h);
-          canvas.hidden = false;
           $("viewer-img").hidden = true;
+          layoutStage(false, canvas);
+          canvas.hidden = false;
           $("viewer-status").hidden = true;
-          layoutStage(false);
         });
     }).catch(function () { return showImage(); });
   }
@@ -3299,9 +3476,10 @@
     var img = $("viewer-img");
     $("viewer-canvas").hidden = true;
     img.onload = function () {
-      $("viewer-status").hidden = true;
+      $("viewer-canvas").hidden = true;
+      layoutStage(false, img);
       img.hidden = false;
-      layoutStage(false);
+      $("viewer-status").hidden = true;
     };
     img.onerror = function () { $("viewer-status").textContent = "تعذر عرض الصورة"; };
     img.src = view.url;
@@ -3329,8 +3507,11 @@
     $("viewer-canvas").hidden = true;
     $("viewer-pager").hidden = true;
     resetView();
+    markItem = id;
+    markReset();
     $("viewer-status").hidden = false;
     $("viewer-status").textContent = "جارٍ التحميل…";
+    if (stageEl()) stageEl().style.visibility = "hidden";
     show("viewer");
 
     fetch("/v1/media/" + encodeURIComponent(id), {headers: {

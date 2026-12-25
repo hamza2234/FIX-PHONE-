@@ -150,6 +150,14 @@ Gotchas learned the hard way:
   `brand_rows` (~1.4 MB, once per version); `compatSearchLocal()` in `apps/web/index.html`
   mirrors `search-rows` (rank, dedupe, brand scoping via `buildOwnedIndex`). Both sides must
   change together: compare them with a query matrix before shipping a matcher edit.
+- The viewer never paints an unplaced frame: `layoutStage(keepZoom, el)` measures, writes
+  the transform synchronously (`paintNow`) and only then may the caller unhide the element.
+  The stage is hidden while a file loads, so switching diagrams does not flash.
+- `#viewer-marks` (an SVG inside the stage) holds technician pins and the path between
+  them, saved per item id in `fp_marks`. Long press places a pin (desktop: double click or
+  right click), `◎` isolates the selected pin with a mask, `✕` clears. It cannot name a
+  chip on its own: that needs a per-board component table or a vision model.
+
 - Zoomed pages pan with no wall: `clampView()` only centres at fit size, and
   `rescueView()` slides a page back after it is dragged fully off the screen. Do not
   re-introduce edge clamping; it is what made a tall diagram feel stuck.
