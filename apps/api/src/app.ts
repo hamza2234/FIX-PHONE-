@@ -78,6 +78,9 @@ app.route("/v1/app", appConfigRoutes);
 app.route("/v1", catalogRoutes);
 app.route("/v1/media", mediaRoutes);
 app.route("/admin", dashboardRoutes);
+// One page, two names: the old /dashboard link redirects to the live one.
+app.get("/dashboard", (c) => c.redirect("/admin"));
+app.get("/dashboard/*", (c) => c.redirect("/admin"));
 
 interface ReservePayload {
   userId: string;

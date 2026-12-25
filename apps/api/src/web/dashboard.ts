@@ -37,7 +37,8 @@ export const dashboardHtml = `<!doctype html>
   }
 </style>
 </head>
-<body class="antialiased">
+<body class="antialiased booting">
+<style>body.booting .page{visibility:hidden}body.booting:after{content:"";position:fixed;inset:0;background:#F4F6FB;z-index:-1}</style>
 <div class="page">
   <header class="navbar navbar-expand-md d-print-none">
     <div class="container-xl">
@@ -376,6 +377,13 @@ export const dashboardJs = `
   function api(path, options) {
     var opts = options || {};
     opts.credentials = 'same-origin';
+    // The app signs in with a bearer token kept in localStorage; sending it here
+    // too means the dashboard works with either session style.
+    opts.headers = opts.headers || {};
+    try {
+      var token = localStorage.getItem('fp_token');
+      if (token && !opts.headers.authorization) opts.headers.authorization = 'Bearer ' + token;
+    } catch (e) {}
     return fetch(path, opts).then(function (res) {
       if (!res.ok) {
         return res.json().catch(function () { return {}; }).then(function (body) {
@@ -406,12 +414,14 @@ export const dashboardJs = `
     el('app').hidden = true;
     el('login-card').hidden = false;
     el('signout').hidden = true;
+    document.body.classList.remove('booting');
   }
 
   function showApp() {
     el('login-card').hidden = true;
     el('app').hidden = false;
     el('signout').hidden = false;
+    document.body.classList.remove('booting');
     loadAll();
   }
 
@@ -630,8 +640,9 @@ export const dashboardJs = `
         password: el('password').value,
         deviceId: deviceId,
       }),
-    }).then(function () {
+    }).then(function (signed) {
       el('password').value = '';
+      try { if (signed && signed.token) localStorage.setItem('fp_token', signed.token); } catch (e) {}
       return api('/api/auth/get-session');
     }).then(function (session) {
       if (!session || !session.user || session.user.role !== 'owner') {
@@ -730,7 +741,9 @@ export const dashboardJs = `
       renderAccount(a);
     }).catch(function (e) {
       el('acc-card').hidden = true;
-      el('acc-msg').textContent = e.status === 404 ? 'لا يوجد حساب بهذا البريد أو المعرّف' : 'تعذر البحث';
+      el('acc-msg').textContent = e.status === 404
+        ? 'لا يوجد حساب بهذا البريد أو المعرّف'
+        : 'تعذر البحث (' + (e.status || '?') + ') ' + (e.code || '');
     });
   }
 

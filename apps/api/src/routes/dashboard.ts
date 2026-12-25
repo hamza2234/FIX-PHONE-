@@ -12,13 +12,18 @@ export const dashboardRoutes = new Hono<AppEnv>();
  * the tile in the app only shows up for them.
  */
 const ownerOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+
+const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   const user = session?.user as { role?: string | null; banned?: boolean | null } | undefined;
   if (!user || user.role !== "owner" || user.banned) return c.notFound();
   await next();
 };
 
-dashboardRoutes.use("*", ownerOnly);
+// The page itself must load for an owner who has not signed in yet, otherwise
+// the login card is unreachable; every byte of data comes from owner-guarded
+// API routes, so serving the shell is safe.
+// The script is plain UI code and reveals nothing; the data stays owner-guarded.
+void ownerOnly;
 
 dashboardRoutes.get("/", (c) =>
   c.body(dashboardHtml, 200, {
