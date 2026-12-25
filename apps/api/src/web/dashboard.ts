@@ -138,6 +138,16 @@ export const dashboardHtml = `<!doctype html>
           <div class="card mt-3" id="panel-access" hidden>
             <div class="card-header"><h3 class="card-title">التحكم في التطبيق</h3></div>
             <div class="card-body">
+              <label class="form-label">إعلان الشاشة الرئيسية</label>
+              <input class="form-control mb-2" id="ann-title" maxlength="120" placeholder="عنوان الإعلان (اختياري)">
+              <textarea class="form-control" id="ann-text" rows="3" maxlength="1200" placeholder="نص الإعلان الذي يراه كل مستخدم أعلى الشاشة الرئيسية"></textarea>
+              <div class="d-flex gap-2 mt-2">
+                <button class="btn btn-primary flex-fill" id="ann-save">نشر الإعلان</button>
+                <button class="btn btn-outline-secondary" id="ann-clear">إخفاء</button>
+              </div>
+              <div class="text-muted small mt-1" id="ann-state"></div>
+
+              <hr class="my-3">
               <div class="row g-2 align-items-end">
                 <div class="col-12 col-md-5">
                   <label class="form-label">حالة التطبيق</label>
@@ -600,7 +610,39 @@ export const dashboardJs = `
     };
   });
 
+  function loadAnnouncement() {
+    api('/v1/announcement').then(function (a) {
+      el('ann-title').value = a.title || '';
+      el('ann-text').value = a.text || '';
+      el('ann-state').textContent = a.text ? 'منشور الآن' : 'لا يوجد إعلان';
+    }).catch(function () {});
+  }
+
+  function publishAnnouncement(title, text) {
+    api('/v1/admin/announcement', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: title, text: text }),
+    }).then(function () {
+      loadAnnouncement();
+      el('ann-state').textContent = text ? 'تم النشر' : 'تم الإخفاء';
+    }).catch(function () { el('ann-state').textContent = 'تعذر الحفظ'; });
+  }
+
+  el('ann-save').onclick = function () {
+    var text = el('ann-text').value.trim();
+    if (!text) { el('ann-state').textContent = 'اكتب نص الإعلان أولاً'; return; }
+    publishAnnouncement(el('ann-title').value.trim(), text);
+  };
+
+  el('ann-clear').onclick = function () {
+    el('ann-text').value = '';
+    el('ann-title').value = '';
+    publishAnnouncement('', '');
+  };
+
   function loadAccess() {
+    loadAnnouncement();
     api('/v1/admin/access').then(function (d) {
       el('access-mode').value = d.mode;
       el('access-trial').value = d.trial_days;

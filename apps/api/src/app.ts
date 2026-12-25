@@ -7,6 +7,7 @@ import { hasActiveSubscription, lockMode } from "./lib/access";
 import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { accountRoutes } from "./routes/account";
+import { announcementRoutes } from "./routes/announcement";
 import { catalogRoutes } from "./routes/catalog";
 import { dashboardRoutes } from "./routes/dashboard";
 import { mediaRoutes } from "./routes/media";
@@ -71,6 +72,7 @@ app.use("/v1/media/*", async (c, next) => {
 app.route("/api/auth", authRoutes);
 app.route("/v1/admin", adminRoutes);
 app.route("/v1/me", accountRoutes);
+app.route("/v1/announcement", announcementRoutes);
 app.route("/v1", catalogRoutes);
 app.route("/v1/media", mediaRoutes);
 app.route("/admin", dashboardRoutes);

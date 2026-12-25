@@ -500,3 +500,13 @@ adminRoutes.post("/gift", async (c) => {
   await audit(c.env.DB, c.get("user").id, "gift_days", `${scope}:${days}:${rows.length}`);
   return c.json({ ok: true, granted: rows.length, days });
 });
+
+adminRoutes.post("/announcement", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { title?: string; text?: string };
+  const text = (body.text ?? "").trim().slice(0, 1200);
+  const title = (body.title ?? "").trim().slice(0, 120);
+  await setConfig(c.env.DB, "announce_text", text);
+  await setConfig(c.env.DB, "announce_title", text ? title : "");
+  await audit(c.env.DB, c.get("user").id, "announcement", text.slice(0, 80));
+  return c.json({ ok: true, title: text ? title : "", text });
+});
