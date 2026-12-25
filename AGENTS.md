@@ -150,6 +150,14 @@ Gotchas learned the hard way:
   `brand_rows` (~1.4 MB, once per version); `compatSearchLocal()` in `apps/web/index.html`
   mirrors `search-rows` (rank, dedupe, brand scoping via `buildOwnedIndex`). Both sides must
   change together: compare them with a query matrix before shipping a matcher edit.
+- The diagram viewer is a transform, not a scroll box: `#viewer-stage` holds the image or
+  the PDF canvas at fit size and `paintView()` writes `translate3d(...) scale(...)` from
+  `view` (touch pinch/pan, double-tap, wheel, glide). One rAF per frame; clamping keeps a
+  zoomed page inside `#canvas`. A PDF page is re-rendered only when the gesture ends
+  (`sharpenSoon`), at the pixel size the screen actually shows.
+- While the viewer is open `keepAwake(true)` holds the screen: `navigator.wakeLock` on the
+  web, and the APK's `FixPhone.keepAwake` bridge (`webView.setKeepScreenOn`) as fallback.
+
 - The server, not the phone, decides whether the local copy survives: `revokeLocalCopy()`
   wipes `fp_compat`/`fp_build` on 401/403, `app_closed`, `banned`, `device_mismatch`,
   `no_subscription`, logout, a token that differs from the stored `tok` hash, and an

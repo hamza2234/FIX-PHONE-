@@ -68,6 +68,20 @@ public class MainActivity extends Activity {
         settings.setTextZoom(100);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
 
+        // The web layer asks for this while a schematic is open, so the screen does
+        // not sleep in the middle of a repair. It can only toggle that one flag.
+        webView.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void keepAwake(final boolean on) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        webView.setKeepScreenOn(on);
+                    }
+                });
+            }
+        }, "FixPhone");
+
         CookieManager.getInstance().setAcceptCookie(true);
 
         webView.setWebViewClient(new WebViewClient() {

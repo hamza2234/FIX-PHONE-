@@ -279,10 +279,16 @@
   .tab .n{font-size:10.5px;color:var(--dim);font-weight:700}
   .tab[disabled]{opacity:.35;cursor:default}
   mark{background:rgba(255,122,24,.22);color:inherit;border-radius:4px;padding:0 2px}
-  #canvas{flex:1;position:relative;overflow:auto;background:#EDF1F7;text-align:center;min-height:220px}
-  #canvas .center{position:absolute;inset:0;display:grid;place-items:center}
+  #canvas{flex:1;position:relative;overflow:hidden;background:#EDF1F7;min-height:220px;
+    touch-action:none;overscroll-behavior:contain;-webkit-user-select:none;user-select:none;
+    -webkit-tap-highlight-color:transparent}
+  #canvas .center{position:absolute;inset:0;display:grid;place-items:center;z-index:2}
   #canvas .center[hidden]{display:none}
-  #canvas img{display:inline-block;width:100%;max-width:100%;height:auto}
+  /* Read, not crop: the page is laid out at fit size once, then moved by the transform. */
+  #viewer-stage{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform;
+    backface-visibility:hidden}
+  #viewer-stage img,#viewer-stage canvas{display:block;max-width:none;max-height:none;
+    height:auto;-webkit-user-drag:none}
   #canvas iframe{width:100%;height:100%;border:0;background:#fff}
   .zoombar{position:absolute;inset-inline-end:12px;bottom:16px;display:flex;flex-direction:column;gap:8px}
   .zoombar button{width:40px;height:40px;border-radius:12px;border:1px solid var(--surface2);
@@ -621,8 +627,10 @@
   </div>
   <div id="canvas">
     <div class="center" id="viewer-status">جارٍ التحميل…</div>
-    <img id="viewer-img" alt="" hidden />
-    <canvas id="viewer-canvas" hidden></canvas>
+    <div id="viewer-stage">
+      <img id="viewer-img" alt="" decoding="async" hidden />
+      <canvas id="viewer-canvas" hidden></canvas>
+    </div>
     <iframe id="viewer-frame" title="PDF" hidden></iframe>
     <div class="pager" id="viewer-pager" hidden>
       <button id="pg-prev">‹</button><span id="pg-info">1 / 1</span><button id="pg-next">›</button>
@@ -872,6 +880,8 @@
     SCREENS.forEach(function (n) { $("s-" + n).classList.toggle("active", n === name); });
     document.body.classList.remove("booting");
     if (name === "home" && state.token) loadBuildStamp();
+    // A diagram is read for minutes: the screen must not sleep under the finger.
+    if (typeof keepAwake === "function") keepAwake(name === "viewer");
     if (push !== false) state.stack.push(name);
   }
   function back() {
@@ -2842,17 +2852,273 @@
       (hit && !same ? ' · ' + esc(hit) : "") + '</div>';
   }
 
-  var view = { url: "", zoom: 1 };
+  /* ---------- عارض المخطط: سحب وتكبير بالأصابع ---------- */
+  var view = {
+    url: "", pdf: null, page: 1,
+    scale: 1, min: 1, max: 8, tx: 0, ty: 0, baseW: 0, baseH: 0,
+    raf: 0, glide: 0, anim: 0, sharpTimer: 0
+  };
 
-  function zoomTo(next) {
-    view.zoom = Math.min(5, Math.max(1, next));
+  function stageEl() { return $("viewer-stage"); }
+  function viewBox() {
+    var el = $("canvas");
+    return { w: el.clientWidth || 1, h: el.clientHeight || 1, left: el.getBoundingClientRect().left, top: el.getBoundingClientRect().top };
+  }
+  function activePage() {
     var img = $("viewer-img");
-    img.style.width = view.zoom * 100 + "%";
-    img.style.maxWidth = "none";
-    if (view.pdf) paintPdfPage();
+    if (!img.hidden && img.naturalWidth) return { el: img, w: img.naturalWidth, h: img.naturalHeight };
+    var canvas = $("viewer-canvas");
+    if (!canvas.hidden && canvas.dataset.iw) {
+      return { el: canvas, w: Number(canvas.dataset.iw), h: Number(canvas.dataset.ih) };
+    }
+    return null;
   }
 
+  /** The image fits once; zoom never changes the layout, only the transform. */
+  function layoutStage(keepZoom) {
+    var page = activePage();
+    if (!page) return;
+    var box = viewBox();
+    var fit = Math.min(box.w / page.w, box.h / page.h);
+    view.baseW = page.w * fit;
+    view.baseH = page.h * fit;
+    // Up to two device pixels per image pixel, so a diagram stays legible.
+    view.max = Math.max(4, Math.min(16, (page.w / view.baseW) * 2));
+    page.el.style.width = view.baseW + "px";
+    page.el.style.height = view.baseH + "px";
+    if (!keepZoom) view.scale = view.min;
+    clampView();
+    paintView();
+  }
+
+  function clampView() {
+    var box = viewBox();
+    var w = view.baseW * view.scale, h = view.baseH * view.scale;
+    view.tx = w <= box.w ? (box.w - w) / 2 : Math.min(0, Math.max(box.w - w, view.tx));
+    view.ty = h <= box.h ? (box.h - h) / 2 : Math.min(0, Math.max(box.h - h, view.ty));
+  }
+
+  function paintView() {
+    if (view.raf) return;
+    view.raf = requestAnimationFrame(function () {
+      view.raf = 0;
+      var st = stageEl();
+      if (!st) return;
+      st.style.transform = "translate3d(" + view.tx.toFixed(2) + "px," + view.ty.toFixed(2) +
+        "px,0) scale(" + view.scale.toFixed(4) + ")";
+    });
+  }
+
+  /** A PDF page is a bitmap: redraw it at the zoom it stopped at, once. */
+  function sharpenSoon() {
+    if (!view.pdf) return;
+    clearTimeout(view.sharpTimer);
+    view.sharpTimer = setTimeout(function () { paintPdfPage(); }, 220);
+  }
+
+  function zoomAt(target, cx, cy) {
+    var next = Math.min(view.max, Math.max(view.min, target));
+    if (Math.abs(next - view.scale) < 0.0005) return;
+    var k = next / view.scale;
+    view.tx = cx - (cx - view.tx) * k;
+    view.ty = cy - (cy - view.ty) * k;
+    view.scale = next;
+    clampView();
+    paintView();
+    sharpenSoon();
+  }
+
+  function animateZoom(target, cx, cy) {
+    var box = viewBox();
+    var to = Math.min(view.max, Math.max(view.min, target));
+    var from = view.scale;
+    if (Math.abs(to - from) < 0.002) return;
+    var ax = cx == null ? box.w / 2 : cx;
+    var ay = cy == null ? box.h / 2 : cy;
+    var t0 = 0;
+    cancelAnimationFrame(view.anim);
+    var step = function (now) {
+      if (!t0) t0 = now;
+      var p = Math.min(1, (now - t0) / 190);
+      var eased = 1 - Math.pow(1 - p, 3);
+      var s = from + (to - from) * eased;
+      var k = s / view.scale;
+      view.tx = ax - (ax - view.tx) * k;
+      view.ty = ay - (ay - view.ty) * k;
+      view.scale = s;
+      clampView();
+      paintView();
+      if (p < 1) view.anim = requestAnimationFrame(step);
+      else sharpenSoon();
+    };
+    view.anim = requestAnimationFrame(step);
+  }
+
+  function stopGlide() { cancelAnimationFrame(view.glide); view.glide = 0; }
+
+  function glide(vx, vy) {
+    if (Math.abs(vx) + Math.abs(vy) < 0.08) return;
+    var last = performance.now();
+    stopGlide();
+    var step = function (now) {
+      var dt = Math.min(40, now - last);
+      last = now;
+      view.tx += vx * dt;
+      view.ty += vy * dt;
+      var damp = Math.pow(0.94, dt / 16);
+      vx *= damp;
+      vy *= damp;
+      clampView();
+      paintView();
+      view.glide = Math.abs(vx) + Math.abs(vy) > 0.02 ? requestAnimationFrame(step) : 0;
+    };
+    view.glide = requestAnimationFrame(step);
+  }
+
+  var g = {mode: "", x: 0, y: 0, tx: 0, ty: 0, d: 1, s: 1, ax: 0, ay: 0,
+           lx: 0, ly: 0, lt: 0, vx: 0, vy: 0, moved: false, tap: 0, tapX: 0, tapY: 0};
+
+  function touchGap(a, b) {
+    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
+  }
+  function midPoint(a, b) {
+    return {x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2};
+  }
+
+  var canvasEl = $("canvas");
+
+  canvasEl.addEventListener("touchstart", function (e) {
+    var box = viewBox();
+    if (e.touches.length >= 2) {
+      var mid = midPoint(e.touches[0], e.touches[1]);
+      g.mode = "pinch";
+      g.d = touchGap(e.touches[0], e.touches[1]);
+      g.s = view.scale;
+      // The spot under the fingers, in page coordinates: it must not slide away.
+      g.ax = (mid.x - box.left - view.tx) / view.scale;
+      g.ay = (mid.y - box.top - view.ty) / view.scale;
+      g.moved = true;
+      stopGlide();
+    } else if (e.touches.length === 1) {
+      g.mode = "pan";
+      g.x = e.touches[0].clientX;
+      g.y = e.touches[0].clientY;
+      g.tx = view.tx;
+      g.ty = view.ty;
+      g.lx = g.x;
+      g.ly = g.y;
+      g.lt = e.timeStamp;
+      g.vx = 0;
+      g.vy = 0;
+      g.moved = false;
+      stopGlide();
+    }
+  }, {passive: true});
+
+  canvasEl.addEventListener("touchmove", function (e) {
+    if (g.mode === "pinch" && e.touches.length >= 2) {
+      var box = viewBox();
+      var mid = midPoint(e.touches[0], e.touches[1]);
+      var next = Math.min(view.max, Math.max(view.min, g.s * (touchGap(e.touches[0], e.touches[1]) / g.d)));
+      view.scale = next;
+      view.tx = mid.x - box.left - g.ax * next;
+      view.ty = mid.y - box.top - g.ay * next;
+      clampView();
+      paintView();
+      return;
+    }
+    if (g.mode === "pan" && e.touches.length === 1) {
+      var dx = e.touches[0].clientX - g.x, dy = e.touches[0].clientY - g.y;
+      if (Math.abs(dx) + Math.abs(dy) > 8) g.moved = true;
+      view.tx = g.tx + dx;
+      view.ty = g.ty + dy;
+      var dt = e.timeStamp - g.lt;
+      if (dt > 0) {
+        g.vx = (e.touches[0].clientX - g.lx) / dt;
+        g.vy = (e.touches[0].clientY - g.ly) / dt;
+      }
+      g.lx = e.touches[0].clientX;
+      g.ly = e.touches[0].clientY;
+      g.lt = e.timeStamp;
+      clampView();
+      paintView();
+    }
+  }, {passive: true});
+
+  canvasEl.addEventListener("touchend", function (e) {
+    var now = e.timeStamp;
+    if (e.touches.length === 0) {
+      if (g.mode === "pan" && !g.moved) {
+        var doubleTap = now - g.tap < 320 && Math.abs(g.x - g.tapX) < 40 && Math.abs(g.y - g.tapY) < 40;
+        if (doubleTap) {
+          g.tap = 0;
+          var box = viewBox();
+          animateZoom(view.scale > view.min + 0.05 ? view.min : Math.min(view.max, 2.6),
+            g.x - box.left, g.y - box.top);
+        } else {
+          g.tap = now;
+          g.tapX = g.x;
+          g.tapY = g.y;
+        }
+      } else if (g.mode === "pan" && g.moved) {
+        glide(g.vx, g.vy);
+      }
+      if (g.mode === "pinch") sharpenSoon();
+      g.mode = "";
+      return;
+    }
+    // One finger lifted mid-pinch: carry on panning from where it is.
+    g.mode = "pan";
+    g.x = e.touches[0].clientX;
+    g.y = e.touches[0].clientY;
+    g.tx = view.tx;
+    g.ty = view.ty;
+    g.lx = g.x;
+    g.ly = g.y;
+    g.lt = now;
+    g.vx = 0;
+    g.vy = 0;
+    g.moved = true;
+    sharpenSoon();
+  }, {passive: true});
+
+  // A mouse or a trackpad on the desktop build zooms at the pointer.
+  canvasEl.addEventListener("wheel", function (e) {
+    if (!view.baseW) return;
+    e.preventDefault();
+    var box = viewBox();
+    zoomAt(view.scale * Math.pow(1.0016, -e.deltaY), e.clientX - box.left, e.clientY - box.top);
+  }, {passive: false});
+
+  window.addEventListener("resize", function () {
+    if (!view.baseW || !$("s-viewer").classList.contains("active")) return;
+    layoutStage(true);
+  });
+
+  /* ---------- منع إطفاء الشاشة أثناء قراءة المخطط ---------- */
+  var awake = null, wantAwake = false;
+  function keepAwake(on) {
+    wantAwake = on;
+    try { if (window.FixPhone && window.FixPhone.keepAwake) window.FixPhone.keepAwake(!!on); } catch (e) {}
+    if (!on) {
+      if (awake) { try { awake.release(); } catch (e) {} awake = null; }
+      return;
+    }
+    if (awake || !navigator.wakeLock || !navigator.wakeLock.request) return;
+    navigator.wakeLock.request("screen").then(function (lock) {
+      awake = lock;
+      lock.addEventListener("release", function () {
+        awake = null;
+        if (wantAwake && !document.hidden) setTimeout(function () { keepAwake(true); }, 800);
+      });
+    }).catch(function () {});
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && wantAwake) keepAwake(true);
+  });
+
   var pdfjsPromise = null;
+
   function loadPdfJs() {
     if (pdfjsPromise) return pdfjsPromise;
     pdfjsPromise = new Promise(function (resolve, reject) {
@@ -2873,7 +3139,9 @@
     $("viewer-status").textContent = "جارٍ تجهيز الصفحات…";
     return loadPdfJs()
       .then(function (pdfjs) {
-        return blob.arrayBuffer().then(function (buf) { return pdfjs.getDocument({ data: new Uint8Array(buf) }).promise; });
+        return blob.arrayBuffer().then(function (buf) {
+          return pdfjs.getDocument({data: new Uint8Array(buf)}).promise;
+        });
       })
       .then(function (doc) {
         view.pdf = doc;
@@ -2892,21 +3160,44 @@
     var pageNo = Math.min(Math.max(1, view.page || 1), view.pdf.numPages);
     return view.pdf.getPage(pageNo).then(function (page) {
       var canvas = $("viewer-canvas");
-      var wrapWidth = ($("canvas").clientWidth || 380) - 16;
-      var base = page.getViewport({ scale: 1 });
-      var dpr = Math.min(2, window.devicePixelRatio || 1);
-      var scale = (wrapWidth / base.width) * (view.zoom || 1) * dpr;
-      var vp = page.getViewport({ scale: scale });
+      var box = viewBox();
+      var base = page.getViewport({scale: 1});
+      var fit = Math.min(box.w / base.width, box.h / base.height);
+      // The pixels the screen will show at this zoom, so text is drawn sharp
+      // instead of being stretched from the fit-size render.
+      var dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      var render = Math.max(fit, fit * view.scale * dpr);
+      var vp = page.getViewport({scale: render});
+      var cap = 16e6;
+      if (vp.width * vp.height > cap) {
+        vp = page.getViewport({scale: render * Math.sqrt(cap / (vp.width * vp.height))});
+      }
       canvas.width = Math.round(vp.width);
       canvas.height = Math.round(vp.height);
-      canvas.style.width = Math.round(vp.width / dpr) + "px";
-      canvas.style.height = Math.round(vp.height / dpr) + "px";
+      canvas.dataset.iw = String(base.width);
+      canvas.dataset.ih = String(base.height);
       canvas.hidden = false;
       $("viewer-img").hidden = true;
       $("pg-info").textContent = pageNo + " / " + view.pdf.numPages;
       $("viewer-status").hidden = true;
-      return page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+      return page.render({canvasContext: canvas.getContext("2d"), viewport: vp}).promise.then(function () {
+        layoutStage(true);
+      });
     });
+  }
+
+  function resetView() {
+    view.scale = view.min;
+    view.tx = 0;
+    view.ty = 0;
+    view.baseW = 0;
+    view.baseH = 0;
+    view.pdf = null;
+    view.page = 1;
+    stopGlide();
+    cancelAnimationFrame(view.anim);
+    var st = stageEl();
+    if (st) st.style.transform = "";
   }
 
   function openItem(id, title, mime) {
@@ -2916,8 +3207,7 @@
     $("viewer-frame").hidden = true;
     $("viewer-canvas").hidden = true;
     $("viewer-pager").hidden = true;
-    view.pdf = null;
-    view.page = 1;
+    resetView();
     $("viewer-status").hidden = false;
     $("viewer-status").textContent = "جارٍ التحميل…";
     show("viewer");
@@ -2946,7 +3236,7 @@
         img.onload = function () {
           $("viewer-status").hidden = true;
           img.hidden = false;
-          zoomTo(1);
+          layoutStage(false);
         };
         img.onerror = function () { $("viewer-status").textContent = "تعذر عرض الصورة"; };
         img.src = view.url;
@@ -2954,10 +3244,12 @@
       .catch(function (e) { $("viewer-status").textContent = e.message; });
   }
 
-  $("zoom-in").addEventListener("click", function () { zoomTo(view.zoom * 1.4); });
-  $("zoom-out").addEventListener("click", function () { zoomTo(view.zoom / 1.4); });
-  $("btn-fit").addEventListener("click", function () { zoomTo(1); });
-  $("pg-prev").addEventListener("click", function () { view.page = Math.max(1, (view.page || 1) - 1); paintPdfPage(); });
+  $("zoom-in").addEventListener("click", function () { animateZoom(view.scale * 1.4); });
+  $("zoom-out").addEventListener("click", function () { animateZoom(view.scale / 1.4); });
+  $("btn-fit").addEventListener("click", function () { animateZoom(view.min); });
+  $("pg-prev").addEventListener("click", function () {
+    view.page = Math.max(1, (view.page || 1) - 1); paintPdfPage();
+  });
   $("pg-next").addEventListener("click", function () {
     view.page = Math.min(view.pdf ? view.pdf.numPages : 1, (view.page || 1) + 1); paintPdfPage();
   });
