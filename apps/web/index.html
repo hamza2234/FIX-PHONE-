@@ -21,12 +21,17 @@
   body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
     display:flex;flex-direction:column;overscroll-behavior:none}
   body.booting .screen{visibility:hidden}
-  .bstrip{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-  .bstrip::-webkit-scrollbar{display:none}
-  .bchip{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 10px;border-radius:16px;border:1px solid var(--line);background:var(--card);min-width:64px}
-  .bchip.on{border-color:var(--accent);background:rgba(255,196,84,.12)}
-  .bchip .bglyph{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:14px;background:var(--bg);color:var(--ink)}
-  .bchip span{font-size:11px;color:var(--muted)}
+  .bstrip{position:relative;overflow:hidden;padding:4px 0 10px;mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent)}
+  .btrack{display:flex;gap:8px;width:max-content;animation:bslide 26s linear infinite}
+  .bstrip:hover .btrack,.bstrip:active .btrack{animation-play-state:paused}
+  @keyframes bslide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+  @media (prefers-reduced-motion:reduce){.btrack{animation:none}.bstrip{overflow-x:auto}}
+  .bchip{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 10px;border-radius:16px;border:1px solid var(--line);background:var(--card);min-width:68px}
+  .bchip.on{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,196,84,.28)}
+  .bchip .bglyph{position:relative;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:13px;background:var(--bg);color:var(--ink);overflow:hidden}
+  .bchip .bglyph img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:7px;background:#fff;border-radius:11px}
+  .bchip .bglyph i{font-style:normal}
+  .bchip span{font-size:11px;color:var(--muted);white-space:nowrap}
   .screen{display:none;flex:1;min-height:0;flex-direction:column}
   .screen.active{display:flex}
   header,nav,.grid,.rows,.cards,.bar,.tiles{width:100%;max-width:860px;margin-inline:auto;box-sizing:border-box}
@@ -801,9 +806,11 @@
   function compatTypeTabs(active) {
     var box = $("cd-types");
     if (!box) return;
-    var defs = [["SCREEN", "شاشات"], ["BATTERY", "بطاريات"]];
-    box.innerHTML = defs.map(function (d) {
-      return '<button class="tab' + (d[0] === active ? " on" : "") + '" data-ctype="' + d[0] + '">' + d[1] + '</button>';
+    var order = ["SCREEN", "BATTERY", "IC", "FLEX", "COVER", "GLASS", "INCASSABLE"];
+    box.innerHTML = order.map(function (k) {
+      var meta = typeMeta(k);
+      return '<button class="tab" data-ctype="' + k + '" aria-selected="' + (k === active) + '">' +
+        '<span>' + meta.icon + " " + esc(meta.label) + '</span></button>';
     }).join("");
     Array.prototype.forEach.call(box.querySelectorAll("[data-ctype]"), function (b) {
       b.onclick = function () {
@@ -819,7 +826,8 @@
     state.compatType = type;
     state.compatTypePicked = true;
     state.compatQuery = "";
-    if ($("cd-brand")) $("cd-brand").textContent = type === "BATTERY" ? "البطاريات" : "الشاشات";
+    var meta2 = typeMeta(type);
+    if ($("cd-brand")) $("cd-brand").textContent = meta2.icon + " " + meta2.label;
     if ($("cd-sub")) $("cd-sub").textContent = "كل الشركات · مكتبة محفوظة";
     if ($("in-cd-search")) $("in-cd-search").value = "";
     compatTypeTabs(type);
@@ -827,29 +835,70 @@
     state.compatSearch = [];
     $("cd-list").innerHTML = "";
     $("cd-sub").textContent = "اكتب اسم الهاتف أو اختر شركة";
-    renderBrandStrip(type);
+    renderBrandStrip();
     if (!compatSnapshot()) prefetchCompat();
   }
 
   /** Brand icons in a scrolling strip; nothing else fills the screen until you type. */
-  function renderBrandStrip(type) {
+  /** Official logo slugs on the Simple Icons CDN; the letters stay as the fallback. */
+  var BRAND_DOMAIN = {
+    samsung: "samsung.com", xiaomi: "mi.com", huawei: "huawei.com", realme: "realme.com",
+    infinix: "infinixmobility.com", vivo: "vivo.com", itel: "itel-mobile.com",
+    motorola: "motorola.com", zte: "zte.com.cn", one_plus: "oneplus.com",
+    google: "google.com", nokia: "nokia.com", meizu: "meizu.com", sony: "sony.com",
+    reno: "oppo.com", test_brand: ""
+  };
+  var AVAILABLE_LOGO = ["samsung","xiaomi","vivo","huawei","motorola","nokia","sony","google","oneplus","oppo","meizu","honor","lg"];
+  var BRAND_TINT = { samsung:"#1428a0", xiaomi:"#ff6900", huawei:"#cf0a2c", realme:"#f4d000",
+    infinix:"#00954c", vivo:"#415fff", itel:"#e2231a", motorola:"#5c92fa", zte:"#0a4ea2",
+    one_plus:"#f5010c", google:"#4285f4", nokia:"#124191", meizu:"#00a9e0", sony:"#000000",
+    reno:"#1a9e4b", test_brand:"#6b7280" };
+  function brandTint(k) { return BRAND_TINT[k] || "#334155"; }
+  var BRAND_SLUG = {
+    one_plus: "oneplus", reno: "oppo", test_brand: "", nokia: "nokia",
+    samsung: "samsung", xiaomi: "xiaomi", huawei: "huawei", realme: "realme",
+    infinix: "infinix", vivo: "vivo", itel: "itel", motorola: "motorola",
+    zte: "zte", google: "google", meizu: "meizu", sony: "sony"
+  };
+
+  function brandChip(k, dup) {
+    var on = (state.compatBrand || "") === k ? " on" : "";
+    var glyph = String(k).replace("_", " ").slice(0, 2).toUpperCase();
+    var slug = BRAND_SLUG[k] === undefined ? k : BRAND_SLUG[k];
+    var dom = BRAND_DOMAIN[k] || "";
+    var logo = "";
+    if (slug && AVAILABLE_LOGO.indexOf(slug) >= 0) {
+      logo = '<img src="https://cdn.simpleicons.org/' + encodeURIComponent(slug) +
+        '/1f2430" alt="" loading="lazy" onerror="this.remove();this.parentNode.style.background=brandTint(\'' + esc(k) + '\')">';
+    } else {
+      // No official mark published for this brand: a tinted tile in its own colour.
+      return '<button class="bchip' + on + '" data-brand="' + esc(k) + '"' + (dup ? ' tabindex="-1" aria-hidden="true"' : '') + '>' +
+        '<span class="bglyph" style="background:' + brandTint(k) + ';color:#fff"><i>' + esc(glyph) + '</i></span>' +
+        '<span>' + esc(k.replace("_", " ")) + '</span></button>';
+    }
+    return '<button class="bchip' + on + '" data-brand="' + esc(k) + '"' + (dup ? ' tabindex="-1" aria-hidden="true"' : '') + '>' +
+      '<span class="bglyph"><i>' + esc(glyph) + '</i>' + logo + '</span>' +
+      '<span>' + esc(k.replace("_", " ")) + '</span></button>';
+  }
+
+  function renderBrandStrip() {
     var box = $("cd-brands");
     if (!box) return;
     var snap = compatSnapshot();
     var counts = (snap && snap.brands) || {};
     var keys = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
     if (!keys.length) { box.innerHTML = ""; return; }
-    box.innerHTML = keys.map(function (k) {
-      var on = (state.compatBrand || "") === k ? " on" : "";
-      var glyph = String(k).slice(0, 2).toUpperCase();
-      return '<button class="bchip' + on + '" data-brand="' + k + '">' +
-        '<span class="bglyph">' + glyph + '</span><span>' + k + '</span></button>';
-    }).join("");
+    var one = keys.map(function (k) { return brandChip(k, false); }).join("");
+    var two = keys.map(function (k) { return brandChip(k, true); }).join("");
+    box.innerHTML = '<div class="btrack">' + one + two + '</div>';
     Array.prototype.forEach.call(box.querySelectorAll("[data-brand]"), function (b) {
       b.onclick = function () {
         var k = b.getAttribute("data-brand");
         state.compatBrand = state.compatBrand === k ? "" : k;
-        renderBrandStrip(state.compatType);
+        renderBrandStrip();
+        $("cd-sub").textContent = state.compatBrand
+          ? "البحث داخل: " + state.compatBrand.replace("_", " ") + " (اضغط مرة أخرى لإلغاء)"
+          : "اكتب اسم الهاتف أو اختر شركة";
         var q = $("in-cd-search").value.trim();
         if (!q) { $("cd-list").innerHTML = ""; return; }
         loadCompatSearchRows(q);
@@ -968,7 +1017,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26m", APP_VERSION = "2.1.1";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26s", APP_VERSION = "2.1.1";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
