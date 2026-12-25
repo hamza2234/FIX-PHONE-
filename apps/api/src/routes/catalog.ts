@@ -286,74 +286,257 @@ catalogRoutes.get("/catalog/compat/rows", async (c) => {
   });
 });
 
-catalogRoutes.get("/catalog/compat/library/brands", async (c) => {
+/** Model search across the full per-model part catalog (1,634 models). */
+catalogRoutes.get("/catalog/compat/models", async (c) => {
+  const q = (c.req.query("q") ?? "").trim().toLowerCase();
+  const limit = clampLimit(c.req.query("limit") ?? "40");
+  if (q.length < 2) return c.json({ total: 0, models: [] });
+
   const { results } = await c.env.DB.prepare(
-    `SELECT b.key, b.label, b.members, b.brand_file,
-            (SELECT COUNT(*) FROM compat_rows r WHERE r.brand = b.key) AS rows
-       FROM compat_brands b
-      ORDER BY b.sort, b.label`,
-  ).all<{ key: string; label: string; members: string; brand_file: string; rows: number }>();
-  return c.json({
-    brands: (results ?? []).map((b) => ({
-      key: b.key,
-      label: b.label,
-      file: b.brand_file,
-      rows: b.rows,
-      members: safeJson<string[]>(b.members, []),
+    `SELECT id, brand, model,
+            (SELECT COUNT(*) FROM json_each(data, '$.lcd')) +
+            (SELECT COUNT(*) FROM json_each(data, '$.battery')) +
+            (SELECT COUNT(*) FROM json_each(data, '$.ic')) +
+            (SELECT COUNT(*) FROM json_each(data, '$.flex')) +
+            (SELECT COUNT(*) FROM json_each(data, '$.cover')) AS parts
+       FROM compat_model_docs
+      WHERE search_text LIKE '%' || ? || '%'
+      LIMIT 400`,
+  )
+    .bind(q)
+    .all<{ id: string; brand: string; model: string; parts: number }>();
+
+  // The mirror holds duplicates ("Redmi 9A" and "Xiaomi Redmi 9A"); keep the
+  // richest doc per normalised name so one phone shows up once.
+  const best = new Map<string, { id: string; brand: string; model: string; parts: number }>();
+  for (const row of results ?? []) {
+    const key = dedupeKey(row.brand, row.model);
+    const current = best.get(key);
+    if (!current || row.parts > current.parts || (row.parts === current.parts && row.model.length < current.model.length)) {
+      best.set(key, row);
+    }
+  }
+  const models = [...best.values()]
+    .sort((a, b) => b.parts - a.parts || a.model.length - b.model.length || a.model.localeCompare(b.model))
+    .slice(0, limit);
+  return c.json({ total: models.length, models });
+});
+
+/** "XIAOMI / Xiaomi Redmi 9A" → "redmi 9a", so brand-prefixed twins collapse. */
+function dedupeKey(brand: string, model: string): string {
+  let key = model.toLowerCase().replace(/\s+/g, " ").trim();
+  const b = brand.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (b && key.replace(/[^a-z0-9]/g, "").startsWith(b)) {
+    const stripped = key.replace(new RegExp("^" + b + "[\\s-]*", "i"), "").trim();
+    if (stripped) key = stripped;
+  }
+  return key.replace(/[^a-z0-9]/g, "");
+}
+
+interface RawPart {
+  title?: string;
+  panel?: string;
+  extra?: string;
+  compat?: { brand?: string; model?: string; image?: string }[];
+}
+
+const PART_KINDS = ["lcd", "battery", "ic", "flex", "cover"] as const;
+
+/** Every part of one model with the complete list of phones it also fits. */
+catalogRoutes.get("/catalog/compat/model", async (c) => {
+  const id = (c.req.query("id") ?? "").trim();
+  if (!id) return c.json({ error: "id_required" }, 400);
+
+  const row = await c.env.DB.prepare(
+    `SELECT id, brand, model, data FROM compat_model_docs WHERE id = ?`,
+  )
+    .bind(id)
+    .first<{ id: string; brand: string; model: string; data: string }>();
+  if (!row) return c.json({ error: "not_found" }, 404);
+
+  const doc = safeJson<Record<string, unknown>>(row.data, {});
+  const parts = PART_KINDS.flatMap((kind) =>
+    ((doc[kind] as RawPart[] | undefined) ?? []).map((part) => ({
+      kind: kind.toUpperCase(),
+      title: part.title ?? part.panel ?? "",
+      extra: part.extra ?? "",
+      models: (part.compat ?? [])
+        .map((m) => ({ brand: m.brand ?? "", model: m.model ?? "", image: m.image ?? "" }))
+        .filter((m) => m.model),
     })),
+  ).filter((p) => p.title || p.models.length);
+
+  return c.json({
+    id: row.id,
+    brand: row.brand,
+    model: row.model,
+    image: String((doc.selfImage as string) ?? ""),
+    parts,
   });
 });
 
-catalogRoutes.get("/catalog/compat/library/types", async (c) => {
-  const brand = (c.req.query("brand") ?? "").trim().toLowerCase();
+interface BrandRow {
+  key: string;
+  label: string;
+  brand_file: string;
+  kind: string;
+  keyword: string;
+  group_key: string;
+  group_label: string;
+  sort: number;
+}
+
+const SUB_BRAND_EXCLUDE: Record<string, string[]> = {
+  xiaomi: ["redmi", "poco"],
+  realme: ["oppo"],
+  huawei: ["honor"],
+  vivo: ["iqoo"],
+  infinix: ["tecno"],
+};
+
+async function brandRows(db: D1Database): Promise<BrandRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT key, label, brand_file, kind, keyword, group_key, group_label, sort
+         FROM compat_brands
+        ORDER BY sort, label`,
+    )
+    .all<BrandRow>();
+  return results ?? [];
+}
+
+/** Sub-brands live inside a shared file, so browsing them is a keyword filter. */
+async function resolveBrand(
+  db: D1Database,
+  key: string,
+): Promise<{ brand: BrandRow; baseKey: string; brands: BrandRow[] } | null> {
+  if (!key) return null;
+  const brands = await brandRows(db);
+  const brand = brands.find((b) => b.key === key);
+  if (!brand) return null;
+  const baseKey = brand.kind === "virtual" ? keyOfFile(brand.brand_file, brands) : brand.key;
+  return { brand, baseKey, brands };
+}
+
+catalogRoutes.get("/catalog/compat/library/brands", async (c) => {
+  const brands = await brandRows(c.env.DB);
   const { results } = await c.env.DB.prepare(
-    `SELECT type, COUNT(*) AS rows
-       FROM compat_rows
-      WHERE (? = '' OR brand = ?)
+    `SELECT brand, type, COUNT(*) AS n FROM compat_rows GROUP BY brand, type`,
+  ).all<{ brand: string; type: string; n: number }>();
+
+  const counts = new Map<string, { total: number; types: Record<string, number> }>();
+  for (const row of results ?? []) {
+    const entry = counts.get(row.brand) ?? { total: 0, types: {} };
+    entry.total += row.n;
+    entry.types[row.type] = row.n;
+    counts.set(row.brand, entry);
+  }
+
+  const described = brands.map((b) => {
+    const parent = b.kind === "virtual" ? counts.get(keyOfFile(b.brand_file, brands)) : undefined;
+    const own = counts.get(b.key);
+    // A sub-brand's rows are the parent's rows that mention its keyword.
+    const rows = b.kind === "virtual" ? (parent ? parent.total : own?.total ?? 0) : own?.total ?? 0;
+    return {
+      key: b.key,
+      label: b.label,
+      file: b.brand_file,
+      kind: b.kind,
+      keyword: b.keyword,
+      group: b.group_key,
+      groupLabel: b.group_label,
+      rows,
+    };
+  });
+
+  const groups = new Map<string, { key: string; label: string; refs: string[] }>();
+  for (const b of described) {
+    if (!b.group) continue;
+    const g = groups.get(b.group) ?? { key: b.group, label: b.groupLabel, refs: [] };
+    g.refs.push(b.key);
+    groups.set(b.group, g);
+  }
+
+  return c.json({ brands: described, groups: [...groups.values()] });
+});
+
+function keyOfFile(file: string, brands: BrandRow[]): string {
+  return brands.find((b) => b.kind === "base" && b.brand_file === file)?.key ?? "";
+}
+
+/** WHERE fragment for one brand: parent hides sub-brand rows, sub-brand keeps only its own. */
+function brandFilter(resolved: { brand: BrandRow; baseKey: string } | null): {
+  sql: string;
+  binds: string[];
+} {
+  if (!resolved) return { sql: "", binds: [] };
+  const { brand, baseKey } = resolved;
+  const clauses = ["brand = ?"];
+  const binds = [baseKey];
+  if (brand.kind === "virtual") {
+    clauses.push("LOWER(models) LIKE ?");
+    binds.push(`%${brand.keyword.toLowerCase()}%`);
+  } else {
+    for (const kw of SUB_BRAND_EXCLUDE[baseKey] ?? []) {
+      clauses.push("LOWER(models) NOT LIKE ?");
+      binds.push(`%${kw}%`);
+    }
+  }
+  return { sql: " WHERE " + clauses.join(" AND "), binds };
+}
+
+catalogRoutes.get("/catalog/compat/library/types", async (c) => {
+  const key = (c.req.query("brand") ?? "").trim().toLowerCase();
+  const brand = await resolveBrand(c.env.DB, key);
+  const filter = brandFilter(brand);
+  const { results } = await c.env.DB.prepare(
+    `SELECT type, COUNT(*) AS rows FROM compat_rows${filter.sql}
       GROUP BY type
       ORDER BY CASE type WHEN 'SCREEN' THEN 0 WHEN 'BATTERY' THEN 1 WHEN 'GLASS' THEN 2 ELSE 3 END, rows DESC`,
   )
-    .bind(brand, brand)
+    .bind(...filter.binds)
     .all<{ type: string; rows: number }>();
-  return c.json({ types: results ?? [] });
+  return c.json({ brand: key, types: results ?? [] });
 });
 
 /** Whole compat pool of one brand+type — the client searches it locally. */
 catalogRoutes.get("/catalog/compat/library/pool", async (c) => {
-  const brand = (c.req.query("brand") ?? "").trim().toLowerCase();
+  const key = (c.req.query("brand") ?? "").trim().toLowerCase();
   const type = (c.req.query("type") ?? "").trim().toUpperCase();
-  if (!brand) return c.json({ error: "brand_required" }, 400);
+  if (!key) return c.json({ error: "brand_required" }, 400);
+  const brand = await resolveBrand(c.env.DB, key);
+  if (!brand) return c.json({ error: "brand_unknown" }, 404);
 
+  const filter = brandFilter(brand);
   const { results } = await c.env.DB.prepare(
-    `SELECT id, brand, type, sub, models
-       FROM compat_rows
-      WHERE brand = ? AND (? = '' OR type = ?)
+    `SELECT id, brand, type, sub, models FROM compat_rows${filter.sql}
+        AND (? = '' OR type = ?)
       ORDER BY sort, id
       LIMIT 2000`,
   )
-    .bind(brand, type, type)
+    .bind(...filter.binds, type, type)
     .all<{ id: string; brand: string; type: string; sub: string; models: string }>();
 
   const rows = (results ?? []).map(toCompatRow);
-  return c.json({ brand, type, total: rows.length, rows });
+  return c.json({ brand: key, type, total: rows.length, rows });
 });
 
 catalogRoutes.get("/catalog/compat/library/search", async (c) => {
-  const brand = (c.req.query("brand") ?? "").trim().toLowerCase();
+  const key = (c.req.query("brand") ?? "").trim().toLowerCase();
   const type = (c.req.query("type") ?? "").trim().toUpperCase();
   const q = (c.req.query("q") ?? "").trim();
   const limit = clampLimit(c.req.query("limit"));
   if (q.length < MIN_QUERY) return c.json({ total: 0, rows: [] });
 
+  const brand = await resolveBrand(c.env.DB, key);
+  const filter = brandFilter(brand);
   const { results } = await c.env.DB.prepare(
-    `SELECT id, brand, type, sub, models
-       FROM compat_rows
-      WHERE (? = '' OR brand = ?)
+    `SELECT id, brand, type, sub, models FROM compat_rows${filter.sql}
         AND (? = '' OR type = ?)
       ORDER BY sort, id
       LIMIT 4000`,
   )
-    .bind(brand, brand, type, type)
+    .bind(...filter.binds, type, type)
     .all<{ id: string; brand: string; type: string; sub: string; models: string }>();
 
   const matches = searchCompatRows((results ?? []).map(toCompatRow), q, limit);

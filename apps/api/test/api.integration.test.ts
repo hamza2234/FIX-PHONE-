@@ -17,6 +17,53 @@ const KEK = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
 const R2_KEY = "items/integration";
 const PLAINTEXT = new TextEncoder().encode("Fix Phone schematic bytes for the integration test.");
 
+const MODEL_FIXTURES = [
+  {
+    id: "INFINIX_Infinix_Hot_10_Lite",
+    model: "Infinix Hot 10 Lite",
+    searchText: "infinix infinix hot 10 lite hot 10 infinix lite",
+    data: {
+      id: "INFINIX_Infinix_Hot_10_Lite",
+      brand: "INFINIX",
+      model: "Infinix Hot 10 Lite",
+      battery: [
+        {
+          title: "BL-49FX",
+          extra: "5000 mAh - BL (Infinix)",
+          compat: [
+            { brand: "INFINIX", model: "Infinix Hot 9" },
+            { brand: "INFINIX", model: "Infinix Smart 5" },
+          ],
+        },
+      ],
+      lcd: [
+        {
+          panel: "Tecno Spark 6 Go",
+          compat: [{ brand: "INFINIX", model: "Infinix Smart 5" }],
+        },
+      ],
+      ic: [],
+      flex: [],
+      cover: [],
+    },
+  },
+  {
+    id: "XIAOMI_Xiaomi_Redmi_9A",
+    model: "Xiaomi Redmi 9A",
+    searchText: "xiaomi xiaomi redmi 9a redmi 9a",
+    data: {
+      id: "XIAOMI_Xiaomi_Redmi_9A",
+      brand: "XIAOMI",
+      model: "Xiaomi Redmi 9A",
+      battery: [],
+      lcd: [{ panel: "Poco C3", compat: [{ brand: "XIAOMI", model: "Redmi 9C" }] }],
+      ic: [],
+      flex: [],
+      cover: [],
+    },
+  },
+];
+
 let ownerToken = "";
 let ownerId = "";
 let userId = "";
@@ -61,6 +108,16 @@ beforeAll(async () => {
   await applySql(testEnv.SQL_STORAGE!);
   await applySql(testEnv.SQL_BRANDS!);
   await applySql(testEnv.SQL_COMPAT_LIBRARY!);
+  await applySql(testEnv.SQL_COMPAT_EDITS!);
+  await applySql(testEnv.SQL_COMPAT_SUBS!);
+  await applySql(`CREATE TABLE compat_model_docs (id TEXT PRIMARY KEY, brand TEXT NOT NULL, model TEXT NOT NULL,
+    search_text TEXT NOT NULL, data TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0)`);
+  for (const doc of MODEL_FIXTURES) {
+    await applySql(
+      `INSERT INTO compat_model_docs (id, brand, model, search_text, data, sort) VALUES ('${doc.id}',
+       'INFINIX', '${doc.model}', '${doc.searchText}', '${JSON.stringify(doc.data).replace(/'/g, "''")}', 0)`,
+    );
+  }
 
   const owner = await signUp("owner@fixphone.test", "owner-device");
   ownerToken = owner.token;
@@ -307,16 +364,18 @@ describe("compat library", () => {
     expect(body.rows.length).toBe(0);
   });
 
-  it("serves the compat library brands with their member brands", async () => {
+  it("serves the compat library brands with their row counts", async () => {
     const res = await call("/v1/catalog/compat/library/brands");
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      brands: { key: string; label: string; rows: number; members: string[] }[];
+      brands: { key: string; label: string; rows: number; kind: string }[];
     };
     const xiaomi = body.brands.find((b) => b.key === "xiaomi");
     expect(xiaomi?.label).toBe("Xiaomi");
-    expect(xiaomi?.members).toEqual(["Redmi", "Poco"]);
+    expect(xiaomi?.kind).toBe("base");
     expect(Number(xiaomi?.rows)).toBeGreaterThan(0);
+    const redmi = body.brands.find((b) => b.key === "redmi");
+    expect(redmi?.kind).toBe("virtual");
   });
 
   it("lists the component types a brand carries", async () => {
@@ -349,6 +408,74 @@ describe("compat library", () => {
     }
     const tooShort = await call("/v1/catalog/compat/library/search?brand=infinix&type=SCREEN&q=s");
     expect(((await tooShort.json()) as { rows: unknown[] }).rows).toEqual([]);
+  });
+
+  it("lists one entry per model with its part breakdown", async () => {
+    const res = await call("/v1/catalog/compat/models?q=redmi%209a");
+    const body = (await res.json()) as { models: { id: string; model: string; parts: number }[] };
+    expect(body.models.length).toBeGreaterThan(0);
+    const keys = body.models.map((m) => m.model.toLowerCase().replace(/[^a-z0-9]/g, ""));
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(body.models[0].parts).toBeGreaterThan(0);
+  });
+
+  it("returns every part of a model with all phones it fits", async () => {
+    const list = (await (await call("/v1/catalog/compat/models?q=infinix%20hot%2010")).json()) as {
+      models: { id: string; model: string }[];
+    };
+    const target = list.models[0];
+    const res = await call("/v1/catalog/compat/model?id=" + encodeURIComponent(target.id));
+    const body = (await res.json()) as {
+      model: string;
+      parts: { kind: string; title: string; models: { model: string }[] }[];
+    };
+    expect(body.parts.length).toBeGreaterThan(0);
+    const kinds = body.parts.map((p) => p.kind);
+    expect(kinds.every((k) => ["LCD", "BATTERY", "IC", "FLEX", "COVER"].includes(k))).toBe(true);
+    const first = body.parts[0];
+    expect(first.models.length).toBeGreaterThan(0);
+    expect(first.models.every((m) => m.model.length > 0)).toBe(true);
+  });
+
+  it("keeps scraped aliases out of the compat rows", async () => {
+    const row = await env.DB.prepare(
+      `SELECT COUNT(*) n FROM compat_rows WHERE models LIKE '%"model:%'`,
+    ).first<{ n: number }>();
+    expect(Number(row?.n ?? 0)).toBe(0);
+  });
+
+  it("applies the owner's corrections on top of the imported rows", async () => {
+    const row = await env.DB.prepare("SELECT models FROM compat_rows WHERE id = 'b_01xiaomi_806'")
+      .first<{ models: string }>();
+    expect(JSON.parse(row!.models)).toEqual(["note 10 4g", "note 10s", "poco m5s", "poco m4 pro"]);
+    const gone = await env.DB.prepare("SELECT COUNT(*) n FROM compat_rows WHERE id = 'b_01xiaomi_722'")
+      .first<{ n: number }>();
+    expect(Number(gone?.n ?? 0)).toBe(0);
+  });
+
+  it("keeps sub-brand rows out of the parent brand and inside the sub-brand", async () => {
+    const all = (await (await call("/v1/catalog/compat/library/pool?brand=xiaomi")).json()) as {
+      rows: { models: string[] }[];
+    };
+    expect(all.rows.length).toBeGreaterThan(0);
+    expect(all.rows.some((r) => r.models.some((m) => /redmi|poco/i.test(m)))).toBe(false);
+
+    const redmi = (await (await call("/v1/catalog/compat/library/pool?brand=redmi")).json()) as {
+      rows: { models: string[] }[];
+    };
+    expect(redmi.rows.length).toBeGreaterThan(0);
+    expect(redmi.rows.every((r) => r.models.some((m) => /redmi/i.test(m)))).toBe(true);
+  });
+
+  it("lists the grouped brands the app shows", async () => {
+    const body = (await (await call("/v1/catalog/compat/library/brands")).json()) as {
+      brands: { key: string; kind: string }[];
+      groups: { key: string; refs: string[] }[];
+    };
+    const keys = body.brands.map((b) => b.key);
+    for (const key of ["redmi", "poco", "oppo", "honor", "iqoo", "tecno"]) expect(keys).toContain(key);
+    expect(body.groups.find((g) => g.key === "xiaomi")?.refs).toEqual(["xiaomi", "redmi", "poco"]);
+    expect(body.groups.find((g) => g.key === "infinix")?.refs).toEqual(["infinix", "tecno"]);
   });
 
   it("rejects an unknown device id", async () => {

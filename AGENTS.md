@@ -24,40 +24,66 @@
 ## Do not touch
 - `hamza2234/Bluesky` and branch `fixphone-isolated` (must stay at `6411dd1`). Work only on `fix-phone`.
 
+## Where the app's data actually comes from (verified)
+
+PhoneX 1.0.13 (`xapp-releases/public/PhoneX-1.0.13-release.apk`) talks to
+`https://x-app-api.hmzzhproxy29127.workers.dev` and uses:
+
+- `/v1/data/compat/full` → `compatFullCatalog` + `compatBrandList`; the worker reads
+  `env.MIRROR` = D1 **`phonex-mirror`**, `docs` table, `collection='compatibility'`
+  (1,256 docs) and `collection='brands'` (15), then layers `x-app-db.x_compat_edits`
+  (28 owner corrections; 8 deletions, 14 replacements, 6 additions).
+- `/v1/data/compat/open`, `/search`, `/version`, `/v1/data/brands` for the smaller reads.
+- `assets/flutter_assets/assets/compat/catalog.json` ships inside the APK as the offline
+  copy: version `28:2026-10-24T14:31:52.200Z`, 1,254 records — the same rows, and the
+  brands/brand-logo assets live next to it.
+
+`story-db.story_compat` is a legacy copy of those same rows (the desktop "story" product);
+it is NOT the source of truth. Import from the mirror + edits, then diff against the APK
+bundle (`apk → assets/compat/catalog.json`) as an independent check.
+
+The mirror also holds `collection='compatibility_search'` — 1,634 per-model docs with
+LCD panel / battery code / IC / flex / cover and the phones each part fits (8,698 links).
+That is the data behind the model pages, and it is not part of the type rows.
+
 ## Compat library (mirrors the PhoneX app 1:1)
 
-The shipped screen is a straight port of the app's `CompatScreen`, backed by the
-canonical rows in `compat_rows` / `compat_brands` (`migrations/0006_compat_library.sql`,
-1,255 rows / 15 brands: SCREEN 886, BATTERY 196, GLASS 155, INCASSABLE 19).
+1. `compat_rows` + `compat_brands` (`migrations/0006_compat_library.sql`, cleaned by
+   `0009_compat_owner_edits.sql`) — 1,253 rows after the owner's edits, 13 component types
+   in display order (SCREEN, BATTERY, GLASS, INCASSABLE). One row = one component plus every
+   phone that fits it (`models` is a JSON array).
+2. `compat_model_docs` (`migrations/0007_compat_models.sql`) — the per-model breakdown,
+   stored as the original doc JSON with `search_text` as the haystack.
+3. `migrations/0010_compat_sub_brands.sql` — the six virtual sub-brands the app derives
+   (Redmi, Poco, Oppo, Honor, iQOO, Tecno) plus the Xiaomi/Infinix groups. Browsing a
+   **parent** brand hides its sub-brand rows (`SUB_BRAND_EXCLUDE`); browsing a sub-brand
+   keeps only rows whose models mention its keyword. Xiaomi 349 = 87 parent + 175 Redmi +
+   87 Poco.
 
-- One row = one component + every phone model that fits it (`models` is a JSON array).
-  Never split a row into per-model cards; the chips are the compatible models.
-- `GET /v1/catalog/compat/library/brands` → `{key,label,members,rows}`. `members` holds
-  brands folded into another one (Xiaomi → Redmi/Poco, Infinix → Tecno) so they are not
-  separate cards.
-- `GET /v1/catalog/compat/library/types?brand=` → what the brand carries, in display order.
-- `GET /v1/catalog/compat/library/pool?brand=&type=` → the whole pool (client searches it).
-- `GET /v1/catalog/compat/library/search?q=&brand=&type=` → server-side scoring fallback.
-- Ranking is `src/lib/compat-search.ts`, a port of the app's `compat-search.ts`
-  (`normAr`, `words`, `wordQuality`, `compatScore`, `compatRowScore`): word-prefix score,
-  digits only start a word (`5` matches `5a` but never `50`), strict rows (≤3) win outright,
-  otherwise loose matches fill in, then dedupe by brand+type+sub+models.
-- UI rules kept from the app: type tabs preselect the first available type, no results
-  before 2 characters, cards capped at 80 with "تُعرض الأولى N من M", only the matched
-  models are shown plus an "N أخرى" expander, and the first row carries ★ الأقرب.
+Endpoints: `/v1/catalog/compat/library/{brands,types,pool,search}` (type rows, brand may be
+a sub-brand key), `/v1/catalog/compat/models?q=` (model search, dedupes `Redmi 9A` vs
+`Xiaomi Redmi 9A`), `/v1/catalog/compat/model?id=` (all parts of one model).
+
+UI: brand grid with group cards (Xiaomi → Xiaomi|Redmi|Poco tabs, Infinix → Infinix|Tecno),
+type tabs starting with "الكل", 2-character minimum, every model of every matched row shown
+(no "N أخرى", no cap), model chips open the per-model part page.
 
 Gotchas learned the hard way:
-- Every element referenced as `$("id").addEventListener(...)` must still exist in the
-  markup; a single stale id throws during boot and silently kills every listener
-  registered after it (the lists then stay on skeletons forever). `SCREENS` must match the
-  `<section class="screen">` ids exactly — a stale entry kills `show()`.
-- Search boxes need request-sequence guards (`poolSeq`/`devSeq`) and mode guards in
-  `.then` handlers, otherwise a slow earlier response overwrites a newer one.
-- Brand logos are plain `<img>` without `loading="lazy"`: lazy images inside a screen that
-  is still `display:none` never load and fall back to the letter monogram.
-- `migrations/0005_brand_normalisation.sql` still reassigns schematic devices that an older
-  compat import filed under a sibling brand (Oppo under Realme, Tecno under Infinix, Honor
-  under Huawei, Redmi/POCO under Xiaomi); the `compat_rows` library is unaffected.
+- Every element referenced as `$("id").addEventListener(...)` must exist in the markup; one
+  stale id throws during boot and kills every listener after it. `SCREENS` must match the
+  `<section class="screen">` ids exactly.
+- Search boxes need request-sequence guards (`poolSeq`/`modelSeq`/`devSeq`) and mode guards
+  in `.then` handlers, otherwise a slow earlier response overwrites a newer one.
+- Brand logos are plain `<img>` without `loading="lazy"`: lazy images inside a hidden screen
+  never load and fall back to the letter monogram.
+- `button.chip` must not use `font: inherit`; it resets the 11px size and blows the chips up.
+- The catalog repeats a part as a shorter row of the same type ("bn56" alone next to a row
+  listing bn56 + 4 phones). `src/lib/compat-search.ts` dedupes case-insensitively and drops
+  rows whose model set is a strict subset of another row of the same type.
+- Scraped noise must be stripped on import: 11+ char mixed-case video ids, and
+  `(bn56)`/`model:bn56` aliases that only repeat the part code.
+- The 1.1 MB model migration cannot be injected as a vitest binding (workerd crashes with a
+  hash-index error); tests create `compat_model_docs` and insert two fixtures instead.
 
 ## Original app map (read-only reference)
 `https://story-api.hmzzhproxy29127.workers.dev` serves the app from D1 `story-db`:

@@ -1,0 +1,22 @@
+-- Owner corrections from the app's edit layer (x_compat_edits): deleted rows,-- replaced model lists and rows the owner added. The raw mirror does not carry them.
+DELETE FROM compat_rows WHERE id IN ('b_01xiaomi_722','b_01xiaomi_563','b_01xiaomi_587','b_01xiaomi_667','b_01xiaomi_565','b_01xiaomi_645','b_01xiaomi_666','b_01xiaomi_474');
+UPDATE compat_rows SET models='["smart 8 hd", "hot 40 i", "tecno spark go 2024", "spark 20", "spark 20 c", "infinix smart 8"]' WHERE id='b_05infinix_1288440030';
+UPDATE compat_rows SET models='["infinix smart 20", "tecno spark go 3", "tecno pop 20", "itel a200", "itel a200 plus", "tecno pop x 4g", "tecno pop x 5g", "tecno spark 50 5g nfc", "infinix hot 70 4g", "yyyyyyyyy"]' WHERE id='b_05infinix_1521219034';
+UPDATE compat_rows SET models='["infinix smart 7+", "infinix smart 7 plus"]' WHERE id='b_05infinix_1291725644';
+UPDATE compat_rows SET models='["s4", "smart 3+"]' WHERE id='b_05infinix_225';
+UPDATE compat_rows SET models='["tecno pop 9", "tecno kl4", "tecno kl4h", "tecno spark go 15", "tecno spark go 1", "tecno kl4s", "tecno spark 30c", "tecno kl5", "tecno kl5s", "tecno spark 30c (nfc)", "tecno kl5n", "itel p65", "itel p671l", "itel p65 (nfc)", "itel p67ln", "tecno pova 6 neo 5g", "tecno kl8", "tecno spark 30 5g", "tecno spark30c 5g", "tecno kl8h", "tecno kl8s", "tecno pop 9 5g", "itel a80", "infinix hot 50 5g", "infinix x6720", "infinix x6720b", "infinix hot 50i", "infinix x6531", "infinix x6531b", "infinix smart9", "infinix x6532", "infinix smart9 hd", "infinix x6532c", "itel power 70", "itel p673l", "zte blade v70 vita", "v70 design", "zte blade v70", "zte axon 70 lite", "zte nubia music2", "hh"]' WHERE id='b_05infinix_1337092367';
+UPDATE compat_rows SET models='["motorola moto g10", "motorola moto g20"]' WHERE id='b_09motorola_301';
+UPDATE compat_rows SET models='["smart 8 hd", "hot 40 i", "tecno spark go 2024", "spark 20", "spark 20 c", "pop 8", "infinix smart 8"]' WHERE id='b_05infinix_1288440030';
+UPDATE compat_rows SET models='["hot 10 lite", "smart 5", "smart 5a", "smart 6", "spark go 2020", "spark 6 go", "spark go 2021"]' WHERE id='b_05infinix_199';
+UPDATE compat_rows SET models='["note 10 4g", "note 10s", "poco m5s", "poco m4 pro"]' WHERE id='b_01xiaomi_806';
+UPDATE compat_rows SET models='["honor x6 2022", "honor x7 2022", "honor x8 5g", "honor play 20"]' WHERE id='b_03huawei_52';
+UPDATE compat_rows SET models='["huawie p10 plus", "mate 20 lite", "maimang 7", "honor view 10", "honor v10", "honor 8x", "honor view 10 lite", "honor play", "honor 20 play", "honor 20", "honor 9x lite", "nova 5t"]' WHERE id='b_03huawei_42';
+UPDATE compat_rows SET models='["honor x7a 2023", "honor play 40 plus", "honor play 7t"]' WHERE id='b_03huawei_55';
+UPDATE compat_rows SET models='["redmi note 10 pro", "redmi note 10 pro max", "redmi note 11 pro 4g", "redmi note 11 pro 5g", "poco x4 pro 5g", "mi 11i 5g", "redmi note 11 pro plus", "poco x3 pro"]' WHERE id='b_01xiaomi_1336749651';
+UPDATE compat_rows SET models='["hot 20", "infinkx note 12 i", "infinkx hot 12 play", "infinix hot 20 i", "smart 6 hd", "pova 4"]' WHERE id='b_05infinix_175';
+INSERT OR REPLACE INTO compat_rows (id, brand, type, sub, models, sort) VALUES ('new_ernhei1wizjr','itel','SCREEN','','["infinix smart 20", "infinix city 200", "infinix hot 70 4g", "tecno spark 50 4g nfc", "tecno spark 50 5g"]',9000);
+INSERT OR REPLACE INTO compat_rows (id, brand, type, sub, models, sort) VALUES ('new_3mclcays3d95','huawei','SCREEN','','["play20a", "play20", "horoplay5t"]',9001);
+INSERT OR REPLACE INTO compat_rows (id, brand, type, sub, models, sort) VALUES ('new_u8174roc2oe0','huawei','SCREEN','','["play 20a", "play 20", "horoplay 5t"]',9002);
+INSERT OR REPLACE INTO compat_rows (id, brand, type, sub, models, sort) VALUES ('new_u3qfe9rj4w8o','huawei','SCREEN','','["honor play20a", "honor play20", "honor horoplay5t"]',9003);
+INSERT OR REPLACE INTO compat_rows (id, brand, type, sub, models, sort) VALUES ('new_9ic9x69izxy7','infinix','SCREEN','','["infinix hot 12", "infinix hot 12 play", "infinix hot 12 play nfc", "tecno pova neo 2", "tecno pova neo 3", "tecno pova 4", "infinix note 12i", "infinix hot 20", "infinix hot 20 play", "itel p40 plus", "infinx hot 30 play"]',9004);
+INSERT OR REPLACE INTO compat_rows (id, brand, type, sub, models, sort) VALUES ('new_85asrvrs92ir','xiaomi','SCREEN','','["redmi note 14 5g", "redmi note 14 4g", "redmi poco m7 pro", "redmi note 13 4g"]',9005);

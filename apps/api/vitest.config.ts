@@ -23,6 +23,8 @@ export default defineWorkersConfig({
             SQL_STORAGE: sql("migrations/0004_legacy_storage.sql"),
             SQL_BRANDS: sql("migrations/0005_brand_normalisation.sql"),
             SQL_COMPAT_LIBRARY: sql("migrations/0006_compat_library.sql"),
+            SQL_COMPAT_EDITS: sql("migrations/0009_compat_owner_edits.sql"),
+            SQL_COMPAT_SUBS: sql("migrations/0010_compat_sub_brands.sql"),
           },
         },
       },
