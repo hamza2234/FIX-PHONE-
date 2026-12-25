@@ -17,7 +17,7 @@
     display:flex;flex-direction:column;overscroll-behavior:none}
   .screen{display:none;flex:1;min-height:0;flex-direction:column}
   .screen.active{display:flex}
-  header,nav,.search,.grid,.rows,.cards,.bar{width:100%;max-width:860px;margin-inline:auto}
+  header,nav,.grid,.rows,.cards,.bar,.tiles{width:100%;max-width:860px;margin-inline:auto;box-sizing:border-box}
   header{display:flex;align-items:center;gap:10px;padding:14px 14px 8px}
   header h1{font-size:17px;font-weight:900;margin:0}
   header .mark,.login .mark{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;
@@ -25,7 +25,7 @@
   header .spacer{flex:1}
   .iconbtn{width:36px;height:36px;border-radius:12px;border:1px solid var(--surface2);background:var(--surface);
     color:var(--text);font-size:15px;display:grid;place-items:center;cursor:pointer}
-  .search{margin:6px 14px 0;display:flex;align-items:center;gap:8px;background:var(--surface);
+  .search{margin:6px auto 0;width:calc(100% - 28px);max-width:832px;box-sizing:border-box;display:flex;align-items:center;gap:8px;background:var(--surface);
     border:1px solid var(--surface2);border-radius:var(--r-md);padding:0 12px}
   .search input{flex:1;background:none;border:0;outline:0;color:var(--text);font-size:14px;padding:12px 0}
   .search input::placeholder{color:var(--dim)}
@@ -44,7 +44,7 @@
   .tile small{color:var(--muted);font-size:13px}
   .tile.compat{background:linear-gradient(160deg,rgba(34,211,238,.13),rgba(255,255,255,.02))}
   .tile.compat .tico{background:rgba(34,211,238,.14);color:#22D3EE;border-color:rgba(34,211,238,.3)}
-  .browse{margin:6px 18px 18px}
+  .browse{display:block;margin:6px auto 20px;width:calc(100% - 28px);max-width:832px;box-sizing:border-box}
   .mcard{border:1px solid var(--line);border-radius:18px;padding:14px;background:rgba(255,255,255,.02)}
   .mcard .mh{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
   .mcard .mb{color:var(--accent);font-size:12px;font-weight:700}
@@ -53,9 +53,9 @@
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px;padding:12px 14px 28px;overflow:auto}
   .brand{border-radius:var(--r-lg);border:1px solid var(--surface2);background:var(--surface);
     padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer}
-  .brand .logo{display:grid;place-items:center;overflow:hidden;border:1px solid;position:relative}
-  .brand .logo img{width:100%;height:100%;object-fit:contain}
-  .brand .logo span{position:absolute;font-weight:900}
+  .logo{display:grid;place-items:center;overflow:hidden;border:1px solid;position:relative;flex:none}
+  .logo img{width:100%;height:100%;object-fit:contain}
+  .logo span{position:absolute;font-weight:900}
   .brand .name{font-size:12px;font-weight:800;text-align:center}
   .brand .meta{font-size:10px;color:var(--dim);font-weight:700}
   .rows{display:flex;flex-direction:column;gap:10px;padding:12px 14px 28px;overflow:auto}
@@ -105,6 +105,9 @@
   .bar .h{flex:1;min-width:0}
   .bar .h b{font-size:15px;font-weight:900;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .bar .h span{font-size:11px;color:var(--dim)}
+  .brand .logo.sm{border-radius:10px}
+  .cathead{display:flex;align-items:center;gap:8px;padding:8px 4px 0}
+  .cathead .catnum{font-size:11px;color:var(--dim);font-weight:700}
   .skeleton{height:64px;border-radius:var(--r-md);
     background:linear-gradient(90deg,var(--surface),var(--surface2),var(--surface));background-size:200% 100%;
     animation:sh 1.2s infinite}
@@ -142,7 +145,7 @@
     <button class="tile compat" id="go-compat">
       <span class="tico">⌘</span>
       <b>التوافقات</b>
-      <small>اكتب موديل الهاتف لتعرف القطع المتوافقة</small>
+      <small>اختر الشركة ثم اكتب موديل الهاتف</small>
     </button>
   </div>
   <div class="hint" id="home-hint"></div>
@@ -159,6 +162,7 @@
     <input id="in-brand-search" placeholder="ابحث عن شركة…" />
   </div>
   <div class="grid" id="brand-grid"></div>
+  <div class="rows" id="brand-hits" hidden></div>
 </section>
 
 <section class="screen" id="s-devices">
@@ -181,37 +185,25 @@
   <div class="rows" id="file-list"></div>
 </section>
 
-<section class="screen" id="s-compat">
+<section class="screen" id="s-cdevs">
   <div class="bar">
     <button class="back" data-back>‹</button>
-    <div class="h"><b>التوافقات</b><span id="compat-sub">ابحث بموديل الهاتف</span></div>
+    <div class="h"><b id="cd-brand">—</b><span id="cd-sub">اختر الجهاز</span></div>
+    <div id="cd-logo"></div>
   </div>
   <div class="search">
     <span>🔍</span>
-    <input id="in-model-search" placeholder="اكتب موديل الهاتف، مثل: Hot 10" autocomplete="off" />
+    <input id="in-cd-search" placeholder="اكتب موديل الهاتف، مثل: Smart 7" autocomplete="off" />
   </div>
-  <div class="cards" id="model-results"></div>
-  <button class="btn ghost browse" id="go-browse">تصفح حسب الشركة ونوع القطعة</button>
+  <div class="rows" id="cd-list"></div>
 </section>
 
-<section class="screen" id="s-types">
+<section class="screen" id="s-cparts">
   <div class="bar">
     <button class="back" data-back>‹</button>
-    <div class="h"><b id="types-title">التوافقات</b><span id="types-sub">اختر نوع القطعة</span></div>
+    <div class="h"><b id="cp-title">—</b><span id="cp-sub">القطع المتوافقة</span></div>
   </div>
-  <div class="rows" id="type-list"></div>
-</section>
-
-<section class="screen" id="s-results">
-  <div class="bar">
-    <button class="back" data-back>‹</button>
-    <div class="h"><b id="results-title">النتائج</b><span id="results-sub"></span></div>
-  </div>
-  <div class="search">
-    <span>🔍</span>
-    <input id="in-compat-search" placeholder="ابحث عن قطعة أو رمز…" />
-  </div>
-  <div class="cards" id="results"></div>
+  <div class="cards" id="cp-list"></div>
 </section>
 
 <section class="screen" id="s-viewer">
@@ -244,12 +236,15 @@
     {key:"BATTERY",label:"بطاريات",icon:"▮",color:"#2EE6A8"},
     {key:"FLEX",label:"فلكس",icon:"⌁",color:"#FFB020"},
     {key:"IC",label:"آي سي",icon:"◈",color:"#8B5CF6"},
-    {key:"COVER",label:"أغطية",icon:"◧",color:"#22D3EE"}
+    {key:"COVER",label:"أغطية",icon:"◧",color:"#22D3EE"},
+    {key:"ADHESIVE",label:"لاصقات",icon:"▤",color:"#F472B6"},
+    {key:"STICKER",label:"لاصقات",icon:"▤",color:"#F472B6"}
   ];
   var state = {
     token: localStorage.getItem(TOKEN_KEY) || "",
     deviceId: localStorage.getItem(DEVICE_KEY) || newDeviceId(),
-    mode: "schem", sections: [], section: null, device: null, compatType: null, stack: []
+    mode: "schem", sections: [], section: null, device: null, compatBrand: "", compatBrands: [],
+    stack: []
   };
   function newDeviceId() {
     var id = "dev-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -277,6 +272,17 @@
     return k;
   }
   function color(key) { return COLORS[key] || "#22D3EE"; }
+  var BRAND_NAMES = {onepLus:"OnePlus", oneplus:"OnePlus", lg:"LG", itel:"Itel", iphone:"iPhone",
+    apple:"Apple", htc:"HTC", zte:"ZTE", tcl:"TCL", asus:"Asus", poco:"POCO", redmi:"Redmi",
+    realme:"Realme", infinix:"Infinix", tecno:"Tecno", vivo:"Vivo", oppo:"Oppo", xiaomi:"Xiaomi",
+    huawei:"Huawei", samsung:"Samsung", nokia:"Nokia", motorola:"Motorola", sony:"Sony", honor:"Honor",
+    lenovo:"Lenovo", google:"Google", blackshark:"Black Shark", meizu:"Meizu", nothing:"Nothing"};
+  function titleBrand(brand) {
+    var raw = String(brand || "").trim();
+    var key = raw.toLowerCase().replace(/[\s_-]/g, "");
+    if (BRAND_NAMES[key]) return BRAND_NAMES[key];
+    return raw.toLowerCase().replace(/(^|\s)\S/g, function (m) { return m.toUpperCase(); });
+  }
   function rgba(hex, a) {
     var h = hex.replace("#", "");
     return "rgba(" + parseInt(h.slice(0,2),16) + "," + parseInt(h.slice(2,4),16) + "," + parseInt(h.slice(4,6),16) + "," + a + ")";
@@ -286,7 +292,8 @@
     var initial = esc((String(name || "?").replace(/^\d+/, "").trim()[0] || "?").toUpperCase());
     return '<div class="logo" style="width:' + size + 'px;height:' + size + 'px;border-radius:' + (size/2) + 'px;' +
       'background:' + rgba(c,.12) + ';border-color:' + rgba(c,.28) + '">' +
-      '<img src="/assets/brands/' + esc(key) + '.jpg" alt="" loading="lazy" onerror="this.remove()" />' +
+      '<img src="/assets/brands/' + esc(key) + '.jpg" alt="" loading="lazy"' +
+      ' onerror="if(!this.dataset.f){this.dataset.f=1;this.src=\'/assets/brands/' + esc(key) + '.svg\'}else{this.remove()}" />' +
       '<span style="color:' + c + ';font-size:' + Math.round(size*0.45) + 'px">' + initial + '</span></div>';
   }
   function size(bytes) {
@@ -294,7 +301,7 @@
     return bytes > 1048576 ? (bytes/1048576).toFixed(1) + " م.ب" : Math.max(1, Math.round(bytes/1024)) + " ك.ب";
   }
 
-  var SCREENS = ["login","home","brands","devices","files","compat","types","results","viewer"];
+  var SCREENS = ["login","home","brands","devices","files","cdevs","cparts","viewer"];
   function show(name, push) {
     SCREENS.forEach(function (n) { $("s-" + n).classList.toggle("active", n === name); });
     if (push !== false) state.stack.push(name);
@@ -370,15 +377,18 @@
   $("go-schem").addEventListener("click", function () {
     state.mode = "schem";
     $("brands-title").textContent = "المخططات";
+    $("in-brand-search").value = "";
+    $("in-brand-search").placeholder = "ابحث عن شركة…";
     show("brands");
     loadSections();
   });
   $("go-compat").addEventListener("click", function () {
     state.mode = "compat";
-    $("in-model-search").value = "";
-    $("model-results").innerHTML = '<div class="center">اكتب موديل الهاتف لعرض قطع التوافق</div>';
-    $("compat-sub").textContent = "ابحث بموديل الهاتف";
-    show("compat");
+    $("brands-title").textContent = "التوافقات";
+    $("in-brand-search").value = "";
+    $("in-brand-search").placeholder = "ابحث عن شركة أو اكتب موديل الهاتف…";
+    show("brands");
+    loadCompatBrands();
   });
 
   function loadSections() {
@@ -387,14 +397,15 @@
     api("/v1/catalog/sections")
       .then(function (data) {
         state.sections = data.sections || [];
-        renderBrands("");
+        if (state.mode !== "schem") return;
+        renderSections("");
       })
       .catch(function (e) {
         if (e.status === 401) return show("login", false);
         grid.innerHTML = '<div class="center">تعذر تحميل الشركات</div>';
       });
   }
-  function renderBrands(query) {
+  function renderSections(query) {
     var q = (query || "").trim().toLowerCase(), grid = $("brand-grid");
     var list = state.sections.filter(function (s) {
       return !q || String(s.title).toLowerCase().indexOf(q) >= 0;
@@ -414,13 +425,10 @@
       });
     });
   }
-  $("in-brand-search").addEventListener("input", function (e) { renderBrands(e.target.value); });
-
-  $("go-browse").addEventListener("click", function () {
-    state.mode = "compat";
-    $("brands-title").textContent = "التوافقات";
-    show("brands");
-    loadSections();
+  $("in-brand-search").addEventListener("input", function (e) {
+    var value = e.target.value;
+    if (state.mode === "compat") renderCompatBrands(value);
+    else renderSections(value);
   });
 
   function openDevices(section) {
@@ -431,12 +439,14 @@
     show("devices");
     loadDevices("");
   }
+  var devSeq = 0;
   function loadDevices(query) {
-    var list = $("dev-list"), c = color(brandKey(state.section.id));
+    var seq = ++devSeq, list = $("dev-list"), c = color(brandKey(state.section.id));
     list.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
     api("/v1/library/devices?sectionId=" + encodeURIComponent(state.section.id) +
         "&q=" + encodeURIComponent(query || ""))
       .then(function (data) {
+        if (seq !== devSeq) return;
         var devices = data.devices || [];
         $("dev-sub").textContent = devices.length + " جهاز";
         if (!devices.length) { list.innerHTML = '<div class="center">لا توجد أجهزة مطابقة</div>'; return; }
@@ -450,7 +460,9 @@
           node.addEventListener("click", function () { openFiles(node.dataset.device); });
         });
       })
-      .catch(function () { list.innerHTML = '<div class="center">تعذر تحميل الأجهزة</div>'; });
+      .catch(function () {
+        if (seq === cdSeq) list.innerHTML = '<div class="center">تعذر تحميل الأجهزة</div>';
+      });
   }
   var devTimer = null;
   $("in-dev-search").addEventListener("input", function (e) {
@@ -490,112 +502,164 @@
       });
   }
 
-  function openCompat(section) {
-    state.section = section;
-    $("types-title").textContent = section.title;
-    $("types-sub").textContent = "اختر نوع القطعة";
-    show("types");
-    var rows = TYPES.map(function (t) {
-      return '<div class="row" data-type="' + t.key + '">' +
-        '<div class="ico" style="background:' + t.color + '18;color:' + t.color + ';border:1px solid ' + t.color + '3A">' + t.icon + '</div>' +
-        '<div class="txt"><div class="t">' + t.label + '</div><div class="s">توافقات ' + t.label + '</div></div>' +
-        '<div class="go">‹</div></div>';
-    }).join("");
-    $("type-list").innerHTML = rows +
-      '<div class="row" data-type=""><div class="ico" style="background:rgba(34,211,238,.12);color:#22D3EE">⌘</div>' +
-      '<div class="txt"><div class="t">كل الأنواع</div><div class="s">بحث شامل</div></div><div class="go">‹</div></div>';
-    Array.prototype.forEach.call($("type-list").querySelectorAll(".row"), function (node) {
-      node.addEventListener("click", function () {
-        state.compatType = node.dataset.type;
-        $("results-title").textContent = node.querySelector(".t").textContent;
-        $("in-compat-search").value = "";
-        show("results");
-        runCompat("");
-      });
-    });
-  }
-
-  function runCompat(query) {
-    var box = $("results");
-    box.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
-    api("/v1/catalog/compat?q=" + encodeURIComponent(query || "") +
-        "&category=" + encodeURIComponent(state.compatType || "") + "&limit=60")
-      .then(function (data) {
-        var parts = data.parts || [];
-        $("results-sub").textContent = parts.length + " نتيجة";
-        if (!parts.length) { box.innerHTML = '<div class="center">لا توجد نتائج</div>'; return; }
-        box.innerHTML = parts.map(function (p) {
-          var meta = TYPES.filter(function (t) { return t.key === String(p.category).toUpperCase(); })[0] ||
-            {label: p.category, icon: "•", color: "#22D3EE"};
-          var models = [];
-          try { models = JSON.parse(p.models || "[]"); } catch (err) { models = []; }
-          var chips = models.slice(0, 6).map(function (m) {
-            return '<span class="chip">' + mark(m.model, query) + '</span>';
-          }).join("");
-          if (p.model_count > models.length) chips += '<span class="chip more">+' + (p.model_count - models.length) + '</span>';
-          return '<div class="card" style="border-inline-start-color:' + meta.color + '">' +
-            '<div class="top"><span class="tag" style="color:' + meta.color + ';background:' + meta.color + '18;border-color:' + meta.color + '3A">' +
-            meta.icon + " " + esc(meta.label) + '</span><span class="title">' + mark(p.name, query) + '</span></div>' +
-            (p.sku ? '<div class="sub">' + mark(p.sku, query) + '</div>' : "") +
-            '<div class="chips">' + chips + '</div></div>';
-        }).join("");
-      })
-      .catch(function () { box.innerHTML = '<div class="center">تعذر تحميل النتائج</div>'; });
-  }
-  var compatTimer = null;
-  $("in-compat-search").addEventListener("input", function (e) {
-    clearTimeout(compatTimer);
-    var value = e.target.value;
-    compatTimer = setTimeout(function () { runCompat(value); }, 220);
-  });
-
   function typeMeta(category) {
     return TYPES.filter(function (t) { return t.key === String(category).toUpperCase(); })[0] ||
       {label: category, icon: "•", color: "#22D3EE"};
   }
 
-  function renderModels(query) {
-    var box = $("model-results"), q = (query || "").trim();
-    if (q.length < 2) {
-      box.innerHTML = '<div class="center">اكتب حرفين على الأقل من موديل الهاتف</div>';
-      $("compat-sub").textContent = "ابحث بموديل الهاتف";
-      return;
-    }
-    box.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
-    api("/v1/catalog/compat/by-model?q=" + encodeURIComponent(q) + "&limit=30")
+  function loadCompatBrands() {
+    var grid = $("brand-grid"), hits = $("brand-hits");
+    grid.hidden = false;
+    hits.hidden = true;
+    grid.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+    api("/v1/catalog/compat/brands")
       .then(function (data) {
-        var models = data.models || [];
-        $("compat-sub").textContent = models.length + " هاتف";
-        if (!models.length) {
-          box.innerHTML = '<div class="center">لا يوجد هاتف بهذا الاسم</div>';
-          return;
-        }
-        box.innerHTML = models.map(function (m) {
-          var parts = [];
-          try { parts = JSON.parse(m.parts || "[]") || []; } catch (err) { parts = []; }
-          var chips = parts.map(function (p) {
-            var t = typeMeta(p.category);
-            return '<span class="chip" style="border-color:' + t.color + '55">' +
-              esc(t.label) + ' · ' + esc(p.sku || p.name) + '</span>';
-          }).join("");
-          return '<div class="mcard"><div class="mh"><span class="mb">' + esc(m.brand) + '</span>' +
-            '<span class="mm">' + mark(m.model, q) + '</span></div>' +
-            (chips ? '<div class="chips">' + chips + '</div>'
-                   : '<div class="none">لا توجد قطع مسجلة لهذا الهاتف</div>') + '</div>';
-        }).join("");
+        state.compatBrands = data.brands || [];
+        if (state.mode !== "compat") return;
+        renderCompatBrands($("in-brand-search").value);
       })
       .catch(function (e) {
-        box.innerHTML = '<div class="center">' +
-          (e.status === 401 ? "انتهت الجلسة" : "تعذر تحميل التوافقات") + '</div>';
+        if (e.status === 401) return show("login", false);
+        grid.innerHTML = '<div class="center">تعذر تحميل الشركات</div>';
       });
   }
 
-  var modelTimer = null;
-  $("in-model-search").addEventListener("input", function (e) {
-    clearTimeout(modelTimer);
+  var hitSeq = 0;
+  function renderCompatBrands(query) {
+    var q = (query || "").trim(), grid = $("brand-grid"), hits = $("brand-hits");
+    if (q.length >= 2) {
+      var seq = ++hitSeq;
+      grid.hidden = true;
+      hits.hidden = false;
+      hits.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+      api("/v1/catalog/compat/devices?q=" + encodeURIComponent(q) + "&limit=60")
+        .then(function (data) {
+          if (seq !== hitSeq) return;
+          var list = data.devices || [];
+          $("brands-title").textContent = "التوافقات · " + list.length;
+          if (!list.length) { hits.innerHTML = '<div class="center">لا يوجد جهاز بهذا الاسم</div>'; return; }
+          hits.innerHTML = list.map(function (d) { return deviceRow(d, q); }).join("");
+          bindDeviceRows(hits);
+        })
+        .catch(function () { hits.innerHTML = '<div class="center">تعذر البحث</div>'; });
+      return;
+    }
+    grid.hidden = false;
+    hits.hidden = true;
+    $("brands-title").textContent = "التوافقات";
+    var list = (state.compatBrands || []).filter(function (b) {
+      return !q || String(b.brand).toLowerCase().indexOf(q.toLowerCase()) >= 0;
+    });
+    if (!list.length) { grid.innerHTML = '<div class="center">لا توجد شركات مطابقة</div>'; return; }
+    grid.innerHTML = list.map(function (b) {
+      var key = brandKey(b.brand);
+      return '<div class="brand" data-brand="' + esc(b.brand) + '">' + logo(key, b.brand, 56) +
+        '<div class="name">' + esc(titleBrand(b.brand)) + '</div>' +
+        '<div class="meta">' + b.models + ' جهاز</div></div>';
+    }).join("");
+    Array.prototype.forEach.call(grid.querySelectorAll(".brand"), function (node) {
+      node.addEventListener("click", function () { openCompatBrand(node.dataset.brand); });
+    });
+  }
+
+  function deviceRow(d, query) {
+    var key = brandKey(d.brand), c = color(key);
+    return '<div class="row" data-model="' + esc(d.id) + '">' +
+      '<div class="ico" style="background:' + rgba(c, .12) + ';color:' + c + '">▤</div>' +
+      '<div class="txt"><div class="t">' + mark(d.model, query) + '</div>' +
+      '<div class="s">' + esc(titleBrand(d.brand)) + ' · ' + (d.parts || 0) + ' قطعة متوافقة</div></div>' +
+      '<div class="go">‹</div></div>';
+  }
+
+  function bindDeviceRows(root) {
+    Array.prototype.forEach.call(root.querySelectorAll(".row"), function (node) {
+      node.addEventListener("click", function () { openCompatDevice(node.dataset.model); });
+    });
+  }
+
+  function openCompatBrand(brand) {
+    state.compatBrand = brand;
+    state.stack = ["home", "brands"];
+    $("cd-brand").textContent = titleBrand(brand);
+    $("cd-logo").innerHTML = logo(brandKey(brand), brand, 34);
+    $("in-cd-search").value = "";
+    show("cdevs");
+    loadCompatDevices("");
+  }
+
+  var cdSeq = 0;
+  function loadCompatDevices(query) {
+    var seq = ++cdSeq, list = $("cd-list");
+    list.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+    api("/v1/catalog/compat/devices?brand=" + encodeURIComponent(state.compatBrand || "") +
+        "&q=" + encodeURIComponent(query || "") + "&limit=200")
+      .then(function (data) {
+        if (seq !== cdSeq) return;
+        var devices = data.devices || [];
+        $("cd-sub").textContent = devices.length + " جهاز";
+        if (!devices.length) { list.innerHTML = '<div class="center">لا يوجد جهاز بهذا الاسم</div>'; return; }
+        list.innerHTML = devices.map(function (d) { return deviceRow(d, query); }).join("");
+        bindDeviceRows(list);
+      })
+      .catch(function () {
+        if (seq === cdSeq) list.innerHTML = '<div class="center">تعذر تحميل الأجهزة</div>';
+      });
+  }
+
+  var cdTimer = null;
+  $("in-cd-search").addEventListener("input", function (e) {
+    clearTimeout(cdTimer);
     var value = e.target.value;
-    modelTimer = setTimeout(function () { renderModels(value); }, 220);
+    cdTimer = setTimeout(function () { loadCompatDevices(value); }, 200);
   });
+
+  function openCompatDevice(id) {
+    $("cp-title").textContent = "…";
+    $("cp-sub").textContent = "جارٍ التحميل";
+    $("cp-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+    show("cparts");
+    api("/v1/catalog/compat/device?id=" + encodeURIComponent(id))
+      .then(function (data) {
+        var model = data.model || {}, parts = data.parts || [];
+        $("cp-title").textContent = model.model || "الجهاز";
+        $("cp-sub").textContent = (model.brand ? titleBrand(model.brand) + " · " : "") +
+          parts.length + " قطعة متوافقة";
+        if (!parts.length) {
+          $("cp-list").innerHTML = '<div class="center">لا توجد قطع مسجلة لهذا الجهاز</div>';
+          return;
+        }
+        var groups = {}, order = [];
+        parts.forEach(function (p) {
+          var key = String(p.category || "OTHER").toUpperCase();
+          if (!groups[key]) { groups[key] = []; order.push(key); }
+          groups[key].push(p);
+        });
+        $("cp-list").innerHTML = order.map(function (key) {
+          var t = typeMeta(key);
+          var head = '<div class="cathead"><span class="tag" style="color:' + t.color + ';background:' +
+            t.color + '18;border-color:' + t.color + '3A">' + t.icon + " " + esc(t.label) +
+            '</span><span class="catnum">' + groups[key].length + '</span></div>';
+          var cards = groups[key].map(function (p) {
+            var others = [];
+            try { others = JSON.parse(p.others || "[]") || []; } catch (err) { others = []; }
+            var chips = others.slice(0, 14).map(function (m) {
+              return '<span class="chip">' + esc(m.model) + '</span>';
+            }).join("");
+            if (others.length > 14) chips += '<span class="chip more">+' + (others.length - 14) + ' جهاز</span>';
+            return '<div class="card" style="border-inline-start-color:' + t.color + '">' +
+              '<div class="top"><span class="title">' + esc(p.name) + '</span></div>' +
+              (p.sku ? '<div class="sub">' + esc(p.sku) + '</div>' : "") +
+              (chips ? '<div class="chips">' + chips + '</div>'
+                     : '<div class="sub">لا توجد أجهزة أخرى متوافقة</div>') + '</div>';
+          }).join("");
+          return head + cards;
+        }).join("");
+      })
+      .catch(function (e) {
+        $("cp-list").innerHTML = '<div class="center">' +
+          (e.status === 401 ? "انتهت الجلسة" : "تعذر تحميل التوافقات") + '</div>';
+      });
+  }
 
   var view = { url: "", zoom: 1 };
 

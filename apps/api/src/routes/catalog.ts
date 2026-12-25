@@ -138,6 +138,66 @@ catalogRoutes.get("/catalog/compat", async (c) => {
   return c.json({ parts: results ?? [] });
 });
 
+catalogRoutes.get("/catalog/compat/brands", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT m.brand AS brand,
+            COUNT(DISTINCT m.id) AS models,
+            COUNT(DISTINCT c.part_id) AS parts
+       FROM device_models m
+       LEFT JOIN compatibilities c ON c.model_id = m.id
+      GROUP BY m.brand
+      ORDER BY models DESC, m.brand`,
+  ).all();
+  return c.json({ brands: results ?? [] });
+});
+
+catalogRoutes.get("/catalog/compat/devices", async (c) => {
+  const brand = (c.req.query("brand") ?? "").trim().toLowerCase();
+  const q = (c.req.query("q") ?? "").trim().toLowerCase();
+  const limit = clampLimit(c.req.query("limit"));
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT m.id, m.brand, m.model, COUNT(c.part_id) AS parts
+       FROM device_models m
+       LEFT JOIN compatibilities c ON c.model_id = m.id
+      WHERE (? = '' OR lower(m.brand) = ?)
+        AND (? = '' OR lower(m.model) LIKE '%' || ? || '%')
+      GROUP BY m.id, m.brand, m.model
+      ORDER BY (lower(m.model) = ?) DESC, length(m.model), m.model
+      LIMIT ?`,
+  )
+    .bind(brand, brand, q, q, q, limit)
+    .all();
+  return c.json({ devices: results ?? [] });
+});
+
+catalogRoutes.get("/catalog/compat/device", async (c) => {
+  const id = (c.req.query("id") ?? "").trim();
+  if (!id) return c.json({ error: "id_required" }, 400);
+
+  const model = await c.env.DB.prepare(
+    `SELECT id, brand, model FROM device_models WHERE id = ?`,
+  )
+    .bind(id)
+    .first<{ id: string; brand: string; model: string }>();
+  if (!model) return c.json({ error: "not_found" }, 404);
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT p.id, p.category, p.name, p.sku,
+            (SELECT json_group_array(json_object('brand', y.brand, 'model', y.model, 'fit', y.fit))
+               FROM (SELECT m2.brand, m2.model, c2.fit
+                       FROM compatibilities c2 JOIN device_models m2 ON m2.id = c2.model_id
+                      WHERE c2.part_id = p.id AND m2.id <> ?
+                      ORDER BY m2.brand, m2.model) y) AS others
+       FROM compatibilities c JOIN parts p ON p.id = c.part_id
+      WHERE c.model_id = ?
+      ORDER BY p.category, p.name`,
+  )
+    .bind(id, id)
+    .all();
+  return c.json({ model, parts: results ?? [] });
+});
+
 catalogRoutes.get("/catalog/compat/by-model", async (c) => {
   const q = (c.req.query("q") ?? "").trim().toLowerCase();
   const limit = clampLimit(c.req.query("limit"));
@@ -151,11 +211,11 @@ catalogRoutes.get("/catalog/compat/by-model", async (c) => {
                       WHERE c.model_id = m.id
                       ORDER BY p.category, p.name) x) AS parts
        FROM device_models m
-      WHERE lower(m.model) LIKE '%' || ? || '%' OR lower(m.brand) LIKE '%' || ? || '%'
+      WHERE lower(m.brand || ' ' || m.model) LIKE '%' || ? || '%'
       ORDER BY (lower(m.model) = ?) DESC, length(m.model), m.brand, m.model
       LIMIT ?`,
   )
-    .bind(q, q, q, limit)
+    .bind(q, q, limit)
     .all();
   return c.json({ models: results ?? [] });
 });

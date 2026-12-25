@@ -59,6 +59,7 @@ beforeAll(async () => {
   await applySql(testEnv.SQL_CATALOG!);
   await applySql(testEnv.SQL_AUTH!);
   await applySql(testEnv.SQL_STORAGE!);
+  await applySql(testEnv.SQL_BRANDS!);
 
   const owner = await signUp("owner@fixphone.test", "owner-device");
   ownerToken = owner.token;
@@ -218,5 +219,65 @@ describe("worker end to end", () => {
     });
     expect(res.status).toBe(206);
     expect(new TextDecoder().decode(await res.arrayBuffer())).toBe("Fix Phone ");
+  });
+});
+
+describe("compat library", () => {
+  const call = (path: string) =>
+    SELF.fetch(ORIGIN + path, { headers: { authorization: `Bearer ${ownerToken}` } });
+
+  beforeAll(async () => {
+    await env.DB.prepare(
+      `INSERT INTO device_models (id, brand, model, created_at) VALUES
+         ('cbt-a52', 'Samsung', 'Galaxy A52C', 0),
+         ('cbt-a53', 'Samsung', 'Galaxy A53C', 0),
+         ('cbt-hot', 'Infinix', 'Hot 30i', 0)`,
+    ).run();
+    await env.DB.prepare(
+      `INSERT INTO parts (id, category, name, sku, created_at)
+       VALUES ('cbt-lcd', 'LCD', 'شاشة مشتركة', 'SM-LCD-1', 0)`,
+    ).run();
+    await env.DB.prepare(
+      `INSERT INTO compatibilities (part_id, model_id, fit) VALUES
+         ('cbt-lcd', 'cbt-a52', 'exact'),
+         ('cbt-lcd', 'cbt-a53', 'compatible')`,
+    ).run();
+  });
+
+  it("lists brands that own device models", async () => {
+    const res = await call("/v1/catalog/compat/brands");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { brands: { brand: string; models: number }[] };
+    const samsung = body.brands.find((b) => b.brand === "Samsung");
+    expect(samsung).toBeTruthy();
+    expect(Number(samsung!.models)).toBeGreaterThan(1);
+  });
+
+  it("lists the devices of one brand with their compat counts", async () => {
+    const res = await call("/v1/catalog/compat/devices?brand=Samsung");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { devices: { id: string; parts: number }[] };
+    const a52 = body.devices.find((d) => d.id === "cbt-a52");
+    expect(a52).toBeTruthy();
+    expect(Number(a52!.parts)).toBe(1);
+  });
+
+  it("returns the overlapping devices for every compatible part of a phone", async () => {
+    const res = await call("/v1/catalog/compat/device?id=cbt-a52");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      model: { model: string };
+      parts: { category: string; name: string; others: string }[];
+    };
+    expect(body.model.model).toBe("Galaxy A52C");
+    expect(body.parts.length).toBe(1);
+    expect(body.parts[0].category).toBe("LCD");
+    const others = JSON.parse(body.parts[0].others) as { model: string }[];
+    expect(others.map((m) => m.model)).toContain("Galaxy A53C");
+  });
+
+  it("rejects an unknown device id", async () => {
+    const res = await call("/v1/catalog/compat/device?id=nope");
+    expect(res.status).toBe(404);
   });
 });

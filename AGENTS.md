@@ -23,3 +23,22 @@
 
 ## Do not touch
 - `hamza2234/Bluesky` and branch `fixphone-isolated` (must stay at `6411dd1`). Work only on `fix-phone`.
+
+## Compat library (شاشات / بطاريات / آيسيات / لاصقات)
+
+Flow in `apps/web/index.html`: `home → التوافقات` shows a **brand grid with logos**
+(`/v1/catalog/compat/brands`), tapping a brand opens its device list
+(`/v1/catalog/compat/devices?brand=`), and tapping a device renders one section per
+part category with the **overlapping devices** of each part
+(`/v1/catalog/compat/device?id=`). The brand grid search box also searches devices
+across all brands once the query reaches 2 characters.
+
+Gotchas learned the hard way:
+- Every element referenced as `$("id").addEventListener(...)` must still exist in the
+  markup; a single stale id throws during boot and silently kills every listener
+  registered after it (the lists then stay on skeletons forever).
+- Search boxes need request-sequence guards (`cdSeq`/`devSeq`/`hitSeq`) and mode
+  guards in `.then` handlers, otherwise a slow earlier response overwrites a newer one.
+- `migrations/0005_brand_normalisation.sql` reassigns devices that the compat import
+  filed under a sibling brand (Oppo under Realme, Tecno under Infinix, Honor under
+  Huawei, Redmi/POCO under Xiaomi).
