@@ -27,13 +27,17 @@
   body.booting .screen{visibility:hidden}
   .claimbox{margin-top:12px;padding:12px 14px;border-radius:16px;border:1px solid rgba(226,84,60,.35);background:rgba(226,84,60,.07)}
   .claimbox p{margin:8px 0 10px;font-size:12.5px;line-height:1.7;color:var(--text)}
-  .bstrip{position:relative;overflow-x:auto;overflow-y:hidden;padding:4px 0 10px;
+  .bstrip{position:relative;overflow-x:auto;overflow-y:hidden;padding:6px 14px 10px;
+    width:100%;max-width:860px;margin-inline:auto;box-sizing:border-box;
     scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x;
     mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent)}
   .bstrip::-webkit-scrollbar{display:none}
   .btrack{display:flex;gap:8px;width:max-content}
-  .bchip{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 10px;border-radius:16px;border:1px solid var(--line);background:var(--card);min-width:68px}
-  .bchip.on{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,196,84,.28)}
+  .bchip{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:7px;padding:9px 10px 8px;
+    border-radius:18px;border:1px solid var(--line);background:var(--card);min-width:72px;
+    box-shadow:0 1px 2px rgba(15,23,42,.04);transition:transform .16s,border-color .16s,box-shadow .16s}
+  .bchip:active{transform:scale(.96)}
+  .bchip.on{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,196,84,.28),0 8px 18px rgba(255,122,26,.12)}
   .bchip .bglyph{position:relative;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:13px;background:var(--bg);color:var(--ink);overflow:hidden}
   .bchip .bglyph img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:7px;background:#fff;border-radius:11px}
   .bchip .bglyph i{font-style:normal}
@@ -42,7 +46,7 @@
   .screen.active{display:flex}
   header,nav,.grid,.rows,.cards,.bar,.tiles{width:100%;max-width:860px;margin-inline:auto;box-sizing:border-box}
   header{display:flex;align-items:center;gap:10px;padding:14px 14px 8px}
-  header h1{font-size:17px;font-weight:900;margin:0}
+  header h1{font-size:18px;font-weight:900;margin:0;letter-spacing:-.01em}
   header .mark,.login .mark{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;
     background:linear-gradient(145deg,var(--accent),var(--accent2))}
   .mark .mk{width:70%;height:70%;display:block}
@@ -107,8 +111,10 @@
 
   .iconbtn{width:36px;height:36px;border-radius:12px;border:1px solid var(--surface2);background:var(--surface);
     color:var(--text);font-size:15px;display:grid;place-items:center;cursor:pointer}
-  .search{flex:0 0 auto;margin:6px auto 0;width:calc(100% - 28px);max-width:832px;box-sizing:border-box;display:flex;align-items:center;gap:8px;background:var(--surface);
-    border:1px solid var(--surface2);border-radius:var(--r-md);padding:0 12px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+  .search{flex:0 0 auto;margin:8px auto 0;width:calc(100% - 28px);max-width:832px;box-sizing:border-box;display:flex;align-items:center;gap:8px;background:var(--surface);
+    border:1px solid var(--surface2);border-radius:16px;padding:0 13px;box-shadow:0 1px 2px rgba(15,23,42,.04);
+    transition:box-shadow .16s,border-color .16s}
+  .search:focus-within{box-shadow:0 8px 22px rgba(15,23,42,.09);border-color:#D7E0EE}
   .search input{flex:1;background:none;border:0;outline:0;color:var(--text);font-size:14px;padding:12px 0}
   .search input::placeholder{color:var(--dim)}
   nav{display:flex;gap:8px;padding:10px 14px 4px}
@@ -128,10 +134,14 @@
   .announce b{display:block;font-size:15.5px;font-weight:900;margin-bottom:4px}
   .announce p{margin:0;font-size:13.5px;line-height:1.75;color:var(--dim);
     white-space:pre-line;overflow-wrap:anywhere}
-  .searchcard{display:flex;align-items:center;gap:9px;width:100%;background:var(--surface);
-    border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:14px;
-    color:var(--muted);cursor:pointer;font:inherit;font-size:14px;text-align:start}
-  .searchcard svg{flex:0 0 auto;opacity:.7}
+  .searchcard{display:flex;align-items:center;gap:11px;width:100%;background:var(--surface);
+    border:1px solid var(--line);border-radius:18px;padding:11px 12px 11px 14px;margin-bottom:14px;
+    color:var(--text);cursor:pointer;font:inherit;font-size:14px;text-align:start}
+  .searchcard .sic{width:34px;height:34px;border-radius:12px;flex:0 0 auto;display:grid;place-items:center;
+    background:linear-gradient(145deg,rgba(14,147,172,.14),rgba(34,211,238,.10));color:#0B7488}
+  .searchcard .stxt{flex:1;min-width:0;color:var(--muted);font-weight:600}
+  .searchcard .schev{flex:0 0 auto;color:#AEBACD}
+  .searchcard:active{background:#FCFDFF}
   .orow{display:flex;gap:7px;justify-content:flex-end;margin-top:9px;border-top:1px dashed var(--line);padding-top:8px}
   .orow button{border:1px solid var(--line);background:var(--surface);color:var(--dim);border-radius:10px;
     padding:6px 11px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
@@ -151,51 +161,52 @@
   .esheet .acts .del{background:rgba(180,35,24,.12);color:#B42318}
   .esheet .acts .cancel{background:var(--bg);color:var(--dim)}
 
-  .tiles{display:grid;grid-template-columns:1fr;gap:11px;padding:16px 0 0;align-content:start}
-  @media (min-width:560px){.tiles{grid-template-columns:1fr 1fr}}
-  .tile{position:relative;display:flex;align-items:center;gap:13px;text-align:start;
-    padding:16px 15px;border-radius:20px;border:1px solid var(--line);background:var(--surface);
-    box-shadow:var(--shadow);color:var(--fg);font:inherit;cursor:pointer;
+  /* Home actions read as a two-up menu: icon, then words. Owner-only and
+     announcement blocks stay full width because they carry a sentence. */
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px 0 0;align-content:start}
+  .tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:11px;
+    text-align:start;padding:15px 14px 14px;border-radius:20px;border:1px solid var(--line);
+    background:linear-gradient(180deg,#FFFFFF,#FBFCFE);box-shadow:var(--shadow);color:var(--fg);
+    font:inherit;cursor:pointer;overflow:hidden;
     transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease}
-  .tile:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(15,23,42,.10);border-color:#D7E0EE}
-  .tile:active{transform:scale(.985)}
-  .tile .tico{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;
+  .tile::after{content:"";position:absolute;inset-block-start:-46px;inset-inline-start:-34px;width:110px;height:110px;
+    border-radius:50%;background:rgba(255,122,26,.07);pointer-events:none}
+  .tile.compat::after{background:rgba(14,147,172,.08)}
+  .tile.owner::after{background:rgba(99,102,241,.08)}
+  .tile:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(15,23,42,.10);border-color:#D7E0EE}
+  .tile:active{transform:scale(.975)}
+  .tile .tico{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;
     background:linear-gradient(145deg,rgba(255,122,26,.18),rgba(255,176,32,.12));
     color:#B4520A;border:1px solid rgba(255,122,26,.22)}
   .tile.compat .tico{background:linear-gradient(145deg,rgba(14,147,172,.16),rgba(34,211,238,.12));
     color:#0B7488;border-color:rgba(14,147,172,.22)}
   .tile.owner .tico{background:linear-gradient(145deg,rgba(99,102,241,.16),rgba(139,92,246,.12));
     color:#4C46C8;border-color:rgba(99,102,241,.22)}
-  .tile .txt{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
-  .tile b{font-size:16px;font-weight:900}
-  .tile small{color:var(--muted);font-size:12.5px;line-height:1.5}
-  @media (min-width:560px){.tile small{font-size:12px}}
-  .tile .chev{position:static;flex:0 0 auto;color:#C3CCDB;transition:transform .16s ease}
-  .tile:hover .chev{transform:translateX(-3px)}
-  /* One soft entrance, skipped for users who asked the system to reduce motion. */
-  @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-  .home > .announce,.home > .searchcard,.home > .tiles{animation:rise .28s ease both}
-  .home > .tiles:nth-of-type(2){animation-delay:.05s}
-  @media (prefers-reduced-motion:reduce){
-    .home > .announce,.home > .searchcard,.home > .tiles{animation:none}
-    .tile:hover{transform:none}
-  }
-  .tile.owner{grid-column:1/-1}
+  .tile .txt{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .tile b{font-size:15.5px;font-weight:900;letter-spacing:-.01em}
+  .tile small{color:var(--muted);font-size:12px;line-height:1.55}
+  .tile.owner{grid-column:1/-1;flex-direction:row;align-items:center;gap:13px}
+  .tile.owner .tico{width:44px;height:44px;border-radius:14px}
+  .tile.owner small{font-size:12.5px}
   .browse{display:block;margin:6px auto 20px;width:calc(100% - 28px);max-width:832px;box-sizing:border-box}
   .mcard{border:1px solid var(--line);border-radius:18px;padding:14px;background:var(--surface);box-shadow:var(--shadow)}
   .mcard .mh{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
   .mcard .mb{color:var(--accent);font-size:12px;font-weight:700}
   .mcard .mm{font-weight:800;font-size:16px}
   .mcard .none{color:var(--muted);font-size:13px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px;padding:12px 14px 28px;overflow:auto}
-  .brand{border-radius:var(--r-lg);border:1px solid var(--surface2);background:var(--surface);
-    padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;
-    box-shadow:0 2px 10px rgba(15,23,42,.05)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px;padding:14px 14px 30px;overflow:auto}
+  .brand{border-radius:20px;border:1px solid var(--surface2);background:linear-gradient(180deg,#FFFFFF,#FAFCFF);
+    padding:15px 9px 13px;display:flex;flex-direction:column;align-items:center;gap:9px;cursor:pointer;
+    box-shadow:0 2px 10px rgba(15,23,42,.05);
+    transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+  .brand:hover{transform:translateY(-2px);border-color:#D7E0EE;box-shadow:0 12px 24px rgba(15,23,42,.09)}
+  .brand:active{transform:scale(.96)}
   .logo{display:grid;place-items:center;overflow:hidden;border:1px solid;position:relative;flex:none}
   .logo img{width:100%;height:100%;object-fit:contain}
   .logo span{position:absolute;font-weight:900}
-  .brand .name{font-size:12px;font-weight:800;text-align:center}
-  .brand .meta{font-size:10px;color:var(--dim);font-weight:700}
+  .brand .name{font-size:12.5px;font-weight:800;text-align:center;line-height:1.35}
+  .brand .meta{font-size:10px;color:var(--dim);font-weight:800;background:var(--surface2);
+    border-radius:999px;padding:2px 8px}
   .rows{display:flex;flex-direction:column;gap:10px;padding:12px 14px 28px;overflow:auto}
   .row{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--surface2);
     border-radius:var(--r-md);padding:12px;cursor:pointer;box-shadow:0 1px 2px rgba(15,23,42,.04)}
@@ -213,6 +224,11 @@
   .card.file{width:100%;text-align:start;cursor:pointer;font:inherit;color:inherit}
   .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
     padding:40px 24px;text-align:center;color:var(--dim)}
+  .empty.panel{flex:0 0 auto;max-width:430px;margin:16px auto 0;padding:26px 22px;gap:10px;
+    background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow)}
+  .empty.panel b{font-size:16px}
+  .empty.panel span{font-size:12.5px;max-width:300px}
+  .empty.panel .ebig{width:52px;height:52px;border-radius:18px;font-size:24px;margin-bottom:2px}
   .empty .ebig{width:58px;height:58px;border-radius:20px;display:grid;place-items:center;font-size:26px;
     background:rgba(34,211,238,.12);color:var(--cyan);border:1px solid rgba(34,211,238,.28)}
   .empty b{font-size:15px;color:var(--text)}
@@ -248,13 +264,18 @@
   .chip.hit{background:var(--accent);color:#001016;font-weight:800}
   button.chip{font-family:inherit;border:0;cursor:pointer;line-height:1.2}
   button.chip:active{transform:scale(.97)}
-  .tabs{display:flex;flex:0 0 auto;gap:8px;overflow-x:auto;padding:8px 12px 2px;scrollbar-width:none}
+  .tabs{display:flex;flex:0 0 auto;gap:8px;overflow-x:auto;padding:10px 14px 4px;scrollbar-width:none;
+    width:100%;max-width:860px;margin-inline:auto;box-sizing:border-box}
   .tabs::-webkit-scrollbar{display:none}
   .tabs[hidden]{display:none}
   .tab{flex:none;display:flex;align-items:center;gap:6px;padding:9px 13px;border-radius:999px;
     background:var(--surface);border:1px solid var(--surface2);color:var(--text);font-size:12.5px;
     font-weight:800;font-family:inherit;cursor:pointer}
-  .tab[aria-selected="true"]{background:var(--surface2)}
+  .tab{transition:background .16s,color .16s,box-shadow .16s,transform .16s}
+  .tab:active{transform:scale(.97)}
+  .tab[aria-selected="true"]{background:linear-gradient(145deg,var(--accent),var(--accent2));
+    border-color:transparent;color:#1A1205;box-shadow:0 8px 18px rgba(255,122,26,.24)}
+  .tab[aria-selected="true"] .n{color:rgba(26,18,5,.65)}
   .tab .n{font-size:10.5px;color:var(--dim);font-weight:700}
   .tab[disabled]{opacity:.35;cursor:default}
   mark{background:rgba(255,122,24,.22);color:inherit;border-radius:4px;padding:0 2px}
@@ -324,23 +345,15 @@
   .trialchip{display:inline-flex;align-items:center;gap:6px;align-self:center;padding:6px 12px;border-radius:999px;
     font-size:12px;font-weight:800;background:rgba(16,185,129,.12);color:#047857;border:1px solid rgba(16,185,129,.25)}
   .trialchip[hidden]{display:none!important}
-  .planbar{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:18px;margin-bottom:12px;
-    background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);cursor:pointer;
-    text-align:start;width:100%;font:inherit;color:inherit}
-  .planbar .pico{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;flex:0 0 auto;
-    background:rgba(255,122,26,.12);color:#A64B06;font-size:15px}
-  .planbar .ptxt{flex:1;min-width:0}
-  .planbar b{display:block;font-size:13.5px;font-weight:900}
-  .planbar small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
-  .planbar .pchev{color:var(--muted);flex:0 0 auto}
-  .planbar.expired{border-color:rgba(198,40,40,.3);background:rgba(198,40,40,.05)}
-  .planbar.expired .pico{background:rgba(198,40,40,.12);color:#B3261E}
   .retry{border:1px solid var(--surface2);background:var(--surface);color:var(--text);border-radius:12px;
     padding:7px 13px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;margin-top:10px}
   .center .retry{display:inline-block}
   .bar{display:flex;flex:0 0 auto;align-items:center;gap:10px;padding:8px 14px 0}
-  .bar .back{width:34px;height:34px;border-radius:11px;border:1px solid var(--surface2);background:var(--surface);
-    color:var(--text);font-size:17px;display:grid;place-items:center;cursor:pointer;flex:none}
+  .back{width:36px;height:36px;border-radius:12px;border:1px solid var(--surface2);background:var(--surface);
+    color:var(--text);font-size:18px;line-height:1;display:grid;place-items:center;cursor:pointer;flex:none;
+    box-shadow:0 1px 2px rgba(15,23,42,.05);transition:background .15s,transform .15s}
+  .back:active{transform:scale(.94);background:var(--surface2)}
+  .bar .back{width:34px;height:34px;border-radius:11px;box-shadow:none}
   .bar .h{flex:1;min-width:0}
   .bar .h b{font-size:15px;font-weight:900;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .bar .h span{font-size:11px;color:var(--dim)}
@@ -366,7 +379,6 @@
   .searchcard:focus-within{box-shadow:0 6px 22px rgba(16,24,40,.10)}
   .tile{border-radius:20px;transition:transform .16s ease,box-shadow .16s ease}
   .tile:active{transform:scale(.985)}
-  .tile h3{letter-spacing:-.01em}
   .orow button{transition:background .15s,color .15s}
   .orow button:hover{background:var(--bg)}
   @media (prefers-reduced-motion:reduce){.tile,.searchcard,.orow button{transition:none}}
@@ -488,14 +500,6 @@
     </button>
   </header>
   <div class="home">
-    <button class="planbar" id="home-plan" type="button" hidden>
-      <span class="pico">⏳</span>
-      <span class="ptxt">
-        <b id="home-plan-name">—</b>
-        <small id="home-plan-sub">جارٍ قراءة حالة الاشتراك…</small>
-      </span>
-      <span class="pchev">›</span>
-    </button>
     <div class="announce" id="announce" hidden>
       <span class="abadge">إعلان</span>
       <img id="announce-img" alt="" hidden>
@@ -503,9 +507,13 @@
       <p id="announce-text"></p>
     </div>
     <button class="searchcard" id="go-quick-search">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-           stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <span>ابحث عن موديل هاتف…</span>
+      <span class="sic">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+             stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </span>
+      <span class="stxt">ابحث عن موديل هاتف…</span>
+      <svg class="schev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="2.2" stroke-linecap="round"><path d="m15 6-6 6 6 6"/></svg>
     </button>
     <div class="tiles">
       <button class="tile compat" id="go-compat">
@@ -518,9 +526,7 @@
           <b>التوافقات</b>
           <small>اعرف أي قطعة تناسب أي هاتف</small>
         </span>
-        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="2.2" stroke-linecap="round"><path d="m15 6-6 6 6 6"/></svg>
-      </button>
+              </button>
       <button class="tile" id="go-schem">
         <span class="tico">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -530,9 +536,7 @@
           <b>المخططات</b>
           <small id="home-schem-sub">خرائط وملفات الصيانة</small>
         </span>
-        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="2.2" stroke-linecap="round"><path d="m15 6-6 6 6 6"/></svg>
-      </button>
+              </button>
     </div>
     <div class="tiles">
       <button class="tile owner" id="go-owner" hidden>
@@ -544,9 +548,7 @@
           <b>لوحة التحكم</b>
           <small>المستخدمون والاشتراكات والملفات والحدود</small>
         </span>
-        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="2.2" stroke-linecap="round"><path d="m15 6-6 6 6 6"/></svg>
-      </button>
+              </button>
     </div>
     <div class="hint" id="home-hint"></div>
     <div class="hint dim" id="home-build"></div>
@@ -596,7 +598,7 @@
   <div class="tabs" id="cd-subbrands" hidden></div>
   <div class="tabs" id="cd-types"></div>
   <div class="bstrip" id="cd-brands"></div>
-  <div class="search">
+  <div class="search" id="cd-search-wrap" hidden>
     <span>🔍</span>
     <input id="in-cd-search" placeholder="اكتب موديل الهاتف، مثل: Smart 7" autocomplete="off" />
   </div>
@@ -1156,23 +1158,15 @@
 
   /** One request for the plan, the days left and the owner tile. */
   function loadSummary() {
-    var bar = $("home-plan");
     api("/v1/me/status")
       .then(function (d) {
         state.summary = d;
         state.support = d.support_phone || state.support;
         var tile = $("go-owner");
         if (tile) tile.hidden = d.role !== "owner";
-        if (bar) bar.hidden = false;
-        renderPlanBar(d);
       })
       .catch(function (e) {
-        if (isSessionBroken(e)) return sessionExpired();
-        if (!bar) return;
-        bar.hidden = false;
-        bar.className = "planbar";
-        $("home-plan-name").textContent = e.offline ? "لا يوجد اتصال" : "تعذر قراءة الاشتراك";
-        $("home-plan-sub").textContent = "اضغط للمحاولة مرة أخرى";
+        if (isSessionBroken(e)) sessionExpired();
       });
   }
 
@@ -1191,24 +1185,6 @@
     if (plan.id === "trial") return "تجربة";
     return plan.name || "";
   }
-  function renderPlanBar(d) {
-    var bar = $("home-plan");
-    if (!bar) return;
-    var left = d.unlimited
-      ? "بلا حد"
-      : d.days_left === null
-        ? "بلا تاريخ انتهاء"
-        : "متبقٍ " + daysWord(d.days_left);
-    var extra = planName(d.plan);
-    $("home-plan-name").textContent = PLAN_TEXT[d.state] || "حسابي";
-    $("home-plan-sub").textContent = d.state === "expired"
-      ? "انتهى الاشتراك — تواصل مع الدعم للتجديد"
-      : d.state === "free"
-        ? "لا يوجد اشتراك فعّال بعد — اضغط للتفاصيل"
-        : left + (extra && d.state !== "trial" ? " · " + extra : "");
-    bar.className = "planbar" + (d.state === "expired" ? " expired" : "");
-  }
-  if ($("home-plan")) $("home-plan").addEventListener("click", openAccount);
 
   /** The device lock is the one failure the user must act on, so it gets said plainly. */
   function loginError(e) {
@@ -1448,21 +1424,34 @@
     });
   }
 
-  /** Every brand at once, straight from the copy on the phone. */
+  /** A brand is what the search belongs to: without one there is no box and
+   *  no results, which is how the sections were asked to read. */
+  function applyCompatBrand(key, label) {
+    state.compatBrand = key || "";
+    state.compatBrandLabel = key ? (label || key.replace("_", " ")) : "";
+    var box = $("cd-search-wrap");
+    if (box) box.hidden = !key;
+    if (key) {
+      if ($("in-cd-search")) $("in-cd-search").value = "";
+      renderEmptyState();
+    } else {
+      if ($("in-cd-search")) $("in-cd-search").value = "";
+      if ($("cd-sub")) $("cd-sub").textContent = "اختر الشركة أولاً";
+      renderCompatLanding();
+    }
+  }
+
+  /** Choosing a type keeps the brand: switching screens must not lose the pick. */
   function openCompatAll(type) {
-    state.compatBrand = "";
     state.compatType = type;
     state.compatTypePicked = true;
     state.compatQuery = "";
     var meta2 = typeMeta(type);
     if ($("cd-brand")) $("cd-brand").textContent = meta2.icon + " " + meta2.label;
-    if ($("cd-sub")) $("cd-sub").textContent = "كل الشركات · مكتبة محفوظة";
-    if ($("in-cd-search")) $("in-cd-search").value = "";
     compatTypeTabs(type);
     show("cdevs");
     state.compatSearch = [];
-    $("cd-list").innerHTML = "";
-    $("cd-sub").textContent = "اكتب اسم الهاتف أو اختر شركة";
+    applyCompatBrand(state.compatBrand || "");
     if (compatSnapshot()) {
       renderBrandStrip();
     } else {
@@ -1540,14 +1529,9 @@
     Array.prototype.forEach.call(box.querySelectorAll("[data-brand]"), function (b) {
       b.onclick = function () {
         var k = b.getAttribute("data-brand");
-        state.compatBrand = state.compatBrand === k ? "" : k;
+        applyCompatBrand(state.compatBrand === k ? "" : k);
         renderBrandStrip();
-        $("cd-sub").textContent = state.compatBrand
-          ? "البحث داخل: " + state.compatBrand.replace("_", " ") + " (اضغط مرة أخرى لإلغاء)"
-          : "اكتب اسم الهاتف أو اختر شركة";
-        var q = $("in-cd-search").value.trim();
-        if (!q) { $("cd-list").innerHTML = ""; return; }
-        loadCompatSearchRows(q);
+        if (state.compatBrand && $("in-cd-search")) $("in-cd-search").focus();
       };
     });
     autoScrollStrip();
@@ -1938,10 +1922,9 @@
     searchSeq += 1;
     $("cd-brand").textContent = brand.label;
     $("cd-logo").innerHTML = logo(key, brand.label, 34);
-    $("in-cd-search").value = "";
     $("cd-types").innerHTML = "";
     renderSubBrands(key);
-    renderEmptyState();
+    applyCompatBrand(key, brand.label);
     show("cdevs");
     loadCompatTypes(key);
   }
@@ -2004,15 +1987,26 @@
       : "اكتب موديل الهاتف، مثل: Smart 7";
   }
 
+  function renderCompatLanding() {
+    var list = $("cd-list");
+    if (!list) return;
+    list.classList.remove("side");
+    list.innerHTML = '<div class="empty panel">' +
+      '<div class="ebig">☰</div>' +
+      '<b>اختر الشركة</b>' +
+      '<span>اختر نوع القطعة من الأعلى، ثم اضغط شعار الشركة في الشريط، ليظهر مربع البحث</span>' +
+      '</div>';
+  }
+
   function renderEmptyState() {
     var list = $("cd-list");
     list.classList.remove("side");
     var label = state.compatBrandLabel || "";
     $("cd-sub").textContent = "اكتب موديل الهاتف للبحث";
-    list.innerHTML = '<div class="empty">' +
+    list.innerHTML = '<div class="empty panel">' +
       '<div class="ebig">⌕</div>' +
       '<b>ابحث عن موديل ' + esc(label) + '</b>' +
-      '<span>اكتب اسم الهاتف أو جزءاً منه — النتائج تظهر بالأقرب أولاً مع درجة التطابق</span>' +
+      '<span>اكتب اسم الهاتف أو جزءاً منه، والنتائج تظهر بالأقرب أولاً مع درجة التطابق</span>' +
       '<div class="ex">' + ["smart 7", "a15", "note 12"].map(function (t) {
         return '<button class="tab" data-example="' + esc(t) + '">' + esc(t) + '</button>';
       }).join("") + '</div></div>';
