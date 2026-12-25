@@ -825,25 +825,22 @@ describe("compat library", () => {
     expect(hit[0].models.map((m) => m.model)).toContain("Zztr Phone 9X Pro");
   });
 
-  it("merges a short phone list into the long one instead of dropping it", async () => {
+  it("shows each row with exactly the phones it stores", async () => {
     await env.DB.prepare(
       `INSERT OR REPLACE INTO compat_rows (id, brand, type, sub, models, sort) VALUES
          ('cbt-long', 'itel', 'SCREEN', 'شاشة مدمجة', '["hot 30i", "smart 7", "smart 7 plus", "pop 7"]', 9990),
-         ('cbt-short', 'infinix', 'SCREEN', 'شاشة مدمجة', '["INFINIX HOT 30 I", "INFINIX SMART 7 PLUS"]', 9991)`,
+         ('cbt-short', 'infinix', 'SCREEN', 'شاشة قصيرة', '["INFINIX HOT 30 I", "INFINIX SMART 7 PLUS"]', 9991)`,
     ).run();
     const res = await call("/v1/catalog/compat/search-rows?q=" + encodeURIComponent("smart 7 plus"));
     const body = (await res.json()) as {
-      rows: { title: string; variants: number; brands?: string[]; models: { model: string }[] }[];
+      rows: { title: string; models: { model: string }[] }[];
     };
     expect(res.status).toBe(200);
-    const cards = body.rows.filter((r) => r.title === "شاشة مدمجة");
-    // The same part written twice is one row carrying every phone it fits.
-    expect(cards.length).toBe(1);
-    expect(cards[0].models.map((m) => m.model)).toEqual(
-      expect.arrayContaining(["hot 30i", "pop 7", "smart 7", "smart 7 plus"]),
-    );
-    expect(cards[0].brands).toEqual(expect.arrayContaining(["infinix", "itel"]));
-    expect(cards[0].variants).toBe(2);
+    const long = body.rows.filter((r) => r.title === "شاشة مدمجة")[0];
+    const short = body.rows.filter((r) => r.title === "شاشة قصيرة")[0];
+    // Two rows in the library stay two rows: no phones are copied between them.
+    expect(long.models.map((m) => m.model)).toEqual(["hot 30i", "smart 7", "smart 7 plus", "pop 7"]);
+    expect(short.models.map((m) => m.model)).toEqual(["INFINIX HOT 30 I", "INFINIX SMART 7 PLUS"]);
   });
 
   it("counts every brand exactly like its model list", async () => {
@@ -873,11 +870,12 @@ describe("compat library", () => {
       parts: { kind: string; models: { model: string }[] }[];
     };
     expect(res.status).toBe(200);
-    // The library files the Smart 7 screen under itel; the page must still list it.
-    const screen = body.parts.filter((p) => p.kind === "SCREEN")[0];
-    expect(screen).toBeTruthy();
-    expect(screen.models.length).toBeGreaterThan(10);
-    expect(screen.models.some((m) => /smart 7/i.test(m.model))).toBe(true);
+    // The library files the long Smart 7 screen row under itel; the page must list it.
+    const screens = body.parts.filter((p) => p.kind === "SCREEN");
+    expect(screens.length).toBeGreaterThan(0);
+    const long = screens.filter((p) => p.models.length > 10);
+    expect(long.length).toBeGreaterThan(0);
+    expect(long[0].models.some((m) => /smart 7/i.test(m.model))).toBe(true);
   });
 
   it("returns every part of a model with all phones it fits", async () => {

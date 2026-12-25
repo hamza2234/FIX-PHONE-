@@ -605,73 +605,25 @@ type CompatCard = {
   hit?: string;
   /** Brand of the model doc, so the brand word can be dropped before scoring. */
   owner?: string;
-  /** Every brand whose row carries this card; the primary comes first. */
-  brands?: string[];
 };
 
 /**
  * The source ships one row per physical part, so a screen shared by 11 parts
- * arrives as 11 identical phone lists. Keep one card and state how many parts
- * carry it. A card whose phones all sit inside another card of the same part is
- * the same shelf row read short: its phones join the longer list rather than
- * being dropped, so no phone disappears from a row.
+ * arrives as 11 identical phone lists. Keep one card per distinct list and state
+ * how many parts carry it: the phones shown are exactly the phones stored.
  */
-function dedupeCards(cards: CompatCard[], preferBrand = ""): CompatCard[] {
-  const identity = (card: CompatCard) => card.brand || card.owner || "";
-  const phoneSet = (card: CompatCard) =>
-    new Set(card.models.map((m) => dedupeKey(m.brand || identity(card), m.model)));
-
+function dedupeCards(cards: CompatCard[]): CompatCard[] {
   const seen = new Map<string, CompatCard>();
   for (const card of cards) {
-    const key = [card.kind, [...phoneSet(card)].sort().join("|")].join("::");
+    const key = [
+      card.kind,
+      card.models.map((m) => dedupeKey(m.brand, m.model)).sort().join("|"),
+    ].join("::");
     const hit = seen.get(key);
     if (hit) hit.variants += card.variants;
-    else
-      seen.set(key, {
-        ...card,
-        models: [...card.models],
-        brands: identity(card) ? [identity(card)] : [],
-      });
+    else seen.set(key, { ...card, models: [...card.models] });
   }
-
-  const part = (card: CompatCard) =>
-    [card.kind, normModel(card.title ?? ""), normModel(card.extra ?? "")].join("::");
-  const buckets = new Map<string, CompatCard[]>();
-  const kept: CompatCard[] = [];
-  for (const card of [...seen.values()].sort((a, b) => b.models.length - a.models.length)) {
-    const bucket = buckets.get(part(card)) ?? [];
-    buckets.set(part(card), bucket);
-    const own = phoneSet(card);
-    const host = bucket.find((big) => {
-      const set = phoneSet(big);
-      return own.size <= set.size && [...own].every((p) => set.has(p));
-    });
-    if (!host) {
-      bucket.push(card);
-      kept.push(card);
-      continue;
-    }
-    const have = phoneSet(host);
-    host.models.push(
-      ...card.models.filter((m) => !have.has(dedupeKey(m.brand || identity(card), m.model))),
-    );
-    host.variants += card.variants;
-    host.brands = [...new Set([...(host.brands ?? []), ...(card.brands ?? [])])];
-    // The brand being browsed keeps the label; the phones stay merged.
-    const wanted = preferBrand.toLowerCase();
-    if (wanted && identity(card).toLowerCase() === wanted && identity(host).toLowerCase() !== wanted) {
-      host.brand = card.brand;
-      host.owner = card.owner ?? host.owner;
-    }
-  }
-
-  for (const card of kept) {
-    const primary = identity(card);
-    if (primary && card.brands) {
-      card.brands.sort((a, b) => (a === primary ? -1 : b === primary ? 1 : 0));
-    }
-  }
-  return kept;
+  return [...seen.values()];
 }
 
 /** Files of one phone: the library buckets them per model folder in the object key. */
@@ -944,7 +896,7 @@ catalogRoutes.get("/catalog/compat/model", async (c) => {
     : [];
 
   const brand = doc?.brand ?? (await brandForName(c.env.DB, modelName));
-  const partRows = dedupeCards(await rowsForModel(c.env.DB, modelName, brand), brand);
+  const partRows = dedupeCards(await rowsForModel(c.env.DB, modelName, brand));
   if (!doc && !partRows.length) return c.json({ error: "not_found" }, 404);
 
   return c.json({
@@ -1094,11 +1046,7 @@ catalogRoutes.get("/catalog/compat/search-rows", async (c) => {
     });
 
   // Closest match first, screens first among equals; the client shows the score.
-  const ranked = rankCards(
-    dedupeCards([...rows, ...docs], scoped?.baseKey ?? ""),
-    q,
-    scoped?.baseKey ?? "",
-  );
+  const ranked = rankCards(dedupeCards([...rows, ...docs]), q, scoped?.baseKey ?? "");
   return c.json({ total: ranked.length, rows: ranked.slice(0, limit) });
 });
 

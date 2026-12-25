@@ -2427,16 +2427,9 @@
 
   function loadCompatSearchRows(q) {
     var seq = ++searchSeq;
-    // The phone paints what it already holds so typing never waits; the server
-    // answer replaces it because it also carries the model documents, ranks the
-    // rows by the phone name and drops duplicates the local copy cannot see.
-    var local = null;
-    try { local = localSearch(q); } catch (e) {}
-    if (local && local.length) {
-      state.compatSearch = local;
-      state.browseShown = Math.max(MAX_ROWS, local.length);
-      renderCompatSearchRows(q);
-    } else {
+    // One paint per answer. The copy on the phone is only a fallback when the
+    // request fails, so the list never jumps from a guess to the real rows.
+    if (!(state.compatSearch && state.compatSearch.length)) {
       $("cd-sub").textContent = "جارٍ البحث…";
       $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
     }
@@ -2453,7 +2446,14 @@
       })
       .catch(function (e) {
         if (seq !== searchSeq) return;
-        if (local && local.length) return;
+        var local = null;
+        try { local = localSearch(q); } catch (err) {}
+        if (local && local.length) {
+          state.compatSearch = local;
+          state.browseShown = Math.max(MAX_ROWS, local.length);
+          renderCompatSearchRows(q);
+          return;
+        }
         $("cd-list").innerHTML = '<div class="center">' + failText(e, "تعذر البحث") + '</div>';
       });
   }
@@ -2576,7 +2576,7 @@
     return '<div class="card" style="border-inline-start-color:' + meta.color + '">' +
       '<div class="top"><span class="tag" style="color:' + meta.color + ';background:' +
       rgba(meta.color, .1) + ';border-color:' + rgba(meta.color, .28) + '">' + meta.icon + " " +
-      esc(meta.label) + brandTag(row) + '</span>' +
+      esc(meta.label) + (row.brand ? ' · ' + esc(brandNameOf(row.brand)) : "") + '</span>' +
       (row.title ? '<span class="part-title">' + mark(row.title, query) + '</span>' : "") +
       (row.model ? '<span class="sub-inline">' + esc(row.model) + '</span>' : "") +
       '<span class="dim" style="font-size:11px;font-weight:700;margin-inline-start:auto">' +
@@ -2585,12 +2585,6 @@
       (row.extra ? '<div class="part-extra">' + esc(row.extra) + '</div>' : "") +
       scoreLine(row, query) +
       '<div class="chips">' + chips + '</div></div>';
-  }
-
-  /** A merged card carries rows of more than one brand: name every one of them. */
-  function brandTag(row) {
-    var brands = row.brands && row.brands.length ? row.brands : (row.brand ? [row.brand] : []);
-    return brands.length ? ' · ' + brands.map(function (b) { return esc(brandNameOf(b)); }).join(' · ') : "";
   }
 
   /** Exact matches read 100٪ and sink to the bottom as the number drops. */
