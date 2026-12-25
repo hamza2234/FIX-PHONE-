@@ -1,7 +1,6 @@
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
 import { admin, bearer, jwt } from "better-auth/plugins";
-import { deviceAllowed } from "./lib/device-limit";
+import { MAX_STAFF_DEVICES, deviceAllowed } from "./lib/device-limit";
 import { kyselyAdapter } from "@better-auth/kysely-adapter";
 import { Kysely } from "kysely";
 import { D1Dialect } from "kysely-d1";
@@ -64,9 +63,9 @@ function build(env: Env) {
             const fromBody = typeof ctx?.body?.deviceId === "string" ? ctx.body.deviceId.trim() : "";
             const fromSession = (session as { deviceId?: unknown }).deviceId;
             const deviceId = fromHeader || fromBody || (typeof fromSession === "string" ? fromSession.trim() : "");
-            if (!deviceId) {
-              throw new APIError("BAD_REQUEST", { message: "device_id_required" });
-            }
+            // Returning false aborts the session; the route guard answers with a
+            // clean 400/403 before better-auth is reached.
+            if (!deviceId) return false;
 
             // Device slots come from the plan; staff are exempt so the owner can
             // sign in from the dashboard and a phone at the same time.
@@ -89,11 +88,9 @@ function build(env: Env) {
             ]);
 
             const staff = account?.role === "owner" || account?.role === "admin";
-            const maxDevices = staff ? 10 : Math.max(1, account?.plan_devices ?? 1);
+            const maxDevices = staff ? MAX_STAFF_DEVICES : Math.max(1, account?.plan_devices ?? 1);
             const bound = (results ?? []).map((row) => row.deviceId);
-            if (!deviceAllowed(maxDevices, bound, deviceId)) {
-              throw new APIError("FORBIDDEN", { message: "device_already_bound" });
-            }
+            if (!deviceAllowed(maxDevices, bound, deviceId)) return false;
 
             return { data: { deviceId } };
           },

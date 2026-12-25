@@ -1,3 +1,5 @@
+export const MAX_STAFF_DEVICES = 10;
+
 export function deviceAllowed(
   maxDevices: number,
   activeDeviceIds: readonly string[],
