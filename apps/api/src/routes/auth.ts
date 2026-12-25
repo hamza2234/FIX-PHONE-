@@ -27,6 +27,20 @@ authRoutes.use("*", async (c, next) => {
   const email = (body?.email ?? "").trim().toLowerCase();
 
   if (path === "/sign-up/email") {
+    // Accounts are the expensive thing here: three an hour per address is plenty
+    // for a person and far too few for a farm.
+    const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+    const since = Date.now() - 3_600_000;
+    const recent = await c.env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM signup_guard WHERE ip = ? AND ts > ?",
+    )
+      .bind(ip, since)
+      .first<{ n: number }>();
+    if ((recent?.n ?? 0) >= 3) {
+      return c.json({ code: "too_many_signups", message: "too_many_signups" }, 429);
+    }
+    await c.env.DB.prepare("INSERT INTO signup_guard (ip, ts) VALUES (?, ?)").bind(ip, Date.now()).run();
+
     const owner = await deviceOwner(c.env.DB, deviceId);
     if (owner) {
       const support = await c.env.DB.prepare("SELECT value FROM app_config WHERE key = 'support_phone'")
