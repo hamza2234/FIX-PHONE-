@@ -832,19 +832,20 @@ catalogRoutes.get("/catalog/compat/library/brands", async (c) => {
   }
 
   const modelDocs = await c.env.DB.prepare(
-    "SELECT UPPER(brand) AS brand, search_text FROM compat_model_docs",
-  ).all<{ brand: string; search_text: string }>();
+    "SELECT UPPER(brand) AS brand, model, search_text FROM compat_model_docs",
+  ).all<{ brand: string; model: string; search_text: string }>();
   const modelCounts = new Map<string, number>();
   for (const b of brands) {
     const base = b.kind === "virtual" ? keyOfFile(b.brand_file, brands) : b.key;
     const keyword = b.kind === "virtual" ? b.keyword.toLowerCase() : "";
-    let n = 0;
+    // Count names, not rows: the mirror lists some phones twice under two spellings.
+    const names = new Set<string>();
     for (const row of modelDocs.results ?? []) {
       if (row.brand.toLowerCase().replace(/[^a-z0-9]/g, "") !== base.toLowerCase().replace(/[^a-z0-9]/g, "")) continue;
       if (keyword && !(row.search_text ?? "").toLowerCase().includes(keyword)) continue;
-      n += 1;
+      names.add(normModel(row.model));
     }
-    modelCounts.set(b.key, n);
+    modelCounts.set(b.key, names.size);
   }
 
   // Phones that exist only as row entries still belong to a brand on the grid.
