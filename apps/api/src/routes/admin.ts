@@ -665,3 +665,69 @@ adminRoutes.post("/app-version", async (c) => {
   await audit(c.env.DB, c.get("user").id, "app_version", `${minVersion}:${storeUrl}`);
   return c.json({ ok: true, min_version: minVersion, store_url: storeUrl });
 });
+
+/* ---------- تحرير التوافقات: صف أو نص ---------- */
+
+/** Same rules the owner learned in PhoneX: one model per line, duplicates merged. */
+function normalizeModel(value: string): string {
+  return String(value || "").toLowerCase().replace(/[\s\-_]+/g, "");
+}
+
+function cleanModels(input: unknown): string[] {
+  const raw = Array.isArray(input) ? input : String(input ?? "").split(/[\n\r]+/);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const model = String(item || "").replace(/\s+/g, " ").trim();
+    if (!model) continue;
+    const key = normalizeModel(model);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(model);
+  }
+  return out;
+}
+
+adminRoutes.post("/compat/rows", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    brand?: string;
+    type?: string;
+    sub?: string;
+    models?: unknown;
+  };
+  const brand = (body.brand ?? "").trim().toLowerCase();
+  const type = (body.type ?? "").trim().toUpperCase();
+  const models = cleanModels(body.models);
+  if (!brand || !type || models.length === 0) return c.json({ error: "missing_fields" }, 400);
+  const next = await c.env.DB.prepare("SELECT COALESCE(MAX(sort), 0) + 1 AS next FROM compat_rows")
+    .first<{ next: number }>();
+  const id = `new_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  await c.env.DB.prepare(
+    "INSERT INTO compat_rows (id, brand, type, sub, models, sort) VALUES (?, ?, ?, ?, ?, ?)",
+  )
+    .bind(id, brand, type, (body.sub ?? "").trim(), JSON.stringify(models), next?.next ?? 9000)
+    .run();
+  await audit(c.env.DB, c.get("user").id, "compat_add", `${id}:${brand}:${type}:${models.length}`);
+  return c.json({ ok: true, id, models });
+});
+
+adminRoutes.post("/compat/rows/:id", async (c) => {
+  const id = c.req.param("id");
+  const body = (await c.req.json().catch(() => ({}))) as { models?: unknown };
+  const models = cleanModels(body.models);
+  if (models.length === 0) return c.json({ error: "empty_row" }, 400);
+  const res = await c.env.DB.prepare("UPDATE compat_rows SET models = ? WHERE id = ?")
+    .bind(JSON.stringify(models), id)
+    .run();
+  if (!res.meta.changes) return c.json({ error: "not_found" }, 404);
+  await audit(c.env.DB, c.get("user").id, "compat_edit", `${id}:${models.length}`);
+  return c.json({ ok: true, id, models });
+});
+
+adminRoutes.post("/compat/rows/:id/delete", async (c) => {
+  const id = c.req.param("id");
+  const res = await c.env.DB.prepare("DELETE FROM compat_rows WHERE id = ?").bind(id).run();
+  if (!res.meta.changes) return c.json({ error: "not_found" }, 404);
+  await audit(c.env.DB, c.get("user").id, "compat_delete", id);
+  return c.json({ ok: true });
+});
