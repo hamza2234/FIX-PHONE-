@@ -787,12 +787,46 @@
   });
   $("go-compat").addEventListener("click", function () {
     state.mode = "compat";
-    $("brands-title").textContent = "التوافقات";
-    $("in-brand-search").value = "";
-    $("in-brand-search").placeholder = "ابحث عن شركة…";
-    show("brands");
-    loadCompatBrands();
+    openCompatAll("SCREEN");
   });
+
+  /** Screens first, batteries second: the two tabs the technicians actually use. */
+  function compatTypeTabs(active) {
+    var box = $("cd-types");
+    if (!box) return;
+    var defs = [["SCREEN", "شاشات"], ["BATTERY", "بطاريات"]];
+    box.innerHTML = defs.map(function (d) {
+      return '<button class="tab' + (d[0] === active ? " on" : "") + '" data-ctype="' + d[0] + '">' + d[1] + '</button>';
+    }).join("");
+    Array.prototype.forEach.call(box.querySelectorAll("[data-ctype]"), function (b) {
+      b.onclick = function () {
+        $("in-cd-search").value = "";
+        openCompatAll(b.getAttribute("data-ctype"));
+      };
+    });
+  }
+
+  /** Every brand at once, straight from the copy on the phone. */
+  function openCompatAll(type) {
+    state.compatBrand = "";
+    state.compatType = type;
+    state.compatTypePicked = true;
+    state.compatQuery = "";
+    if ($("cd-brand")) $("cd-brand").textContent = type === "BATTERY" ? "البطاريات" : "الشاشات";
+    if ($("cd-sub")) $("cd-sub").textContent = "كل الشركات · مكتبة محفوظة";
+    if ($("in-cd-search")) $("in-cd-search").value = "";
+    compatTypeTabs(type);
+    show("cdevs");
+    var all = localSearch("");
+    if (all) {
+      state.compatSearch = all;
+      state.browseShown = MAX_ROWS;
+      renderCompatSearchRows("");
+    } else {
+      $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+      prefetchCompat();
+    }
+  }
 
   function loadSections() {
     var grid = $("brand-grid");
@@ -905,7 +939,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26h", APP_VERSION = "2.1.1";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26i", APP_VERSION = "2.1.1";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -1567,17 +1601,21 @@
     var snap = compatSnapshot();
     if (!snap || !snap.rows) return null;
     var toks = q.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    if (!toks.length) return null;
     var brandKey = (state.compatBrand || "").toLowerCase();
+    var BRAND_GROUP = { infinix: ["infinix", "tecno"], tecno: ["infinix", "tecno"] };
+    var brandSet = brandKey ? (BRAND_GROUP[brandKey] || [brandKey]) : null;
+    var fam = state.compatTypePicked && state.compatType ? (TYPE_FAMILY[state.compatType] || [state.compatType]) : null;
     var pats = toks.map(function (t) {
       return new RegExp("(^|[^a-z0-9])" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     });
     var out = [];
-    for (var i = 0; i < snap.rows.length && out.length < 200; i++) {
+    var cap = pats.length ? 200 : MAX_ROWS;
+    for (var i = 0; i < snap.rows.length && out.length < cap; i++) {
       var r = snap.rows[i];
-      if (brandKey && String(r.brand).toLowerCase() !== brandKey) continue;
-      var hit = false;
-      for (var j = 0; j < r.models.length; j++) {
+      if (brandSet && brandSet.indexOf(String(r.brand).toLowerCase()) < 0) continue;
+      if (fam && fam.indexOf(r.type) < 0) continue;
+      var hit = !pats.length;
+      for (var j = 0; j < r.models.length && !hit; j++) {
         var hay = String(r.models[j]).toLowerCase();
         var all = true;
         for (var k = 0; k < pats.length; k++) { if (!pats[k].test(hay)) { all = false; break; } }
