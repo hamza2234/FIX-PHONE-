@@ -234,15 +234,29 @@ export const dashboardJs = `
     var opts = options || {};
     opts.credentials = 'same-origin';
     return fetch(path, opts).then(function (res) {
-      if (res.status === 401 || res.status === 403) {
-        var err = new Error('forbidden');
-        err.status = res.status;
-        throw err;
+      if (!res.ok) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          var err = new Error(body.message || body.error || 'http_' + res.status);
+          err.status = res.status;
+          err.code = body.message || body.error || '';
+          throw err;
+        });
       }
-      if (!res.ok) { throw new Error('http_' + res.status); }
       if (res.status === 204) { return null; }
       return res.json();
     });
+  }
+
+  /** A bare "try again" hides the real reason: origin, rate limit, password. */
+  function loginReason(err) {
+    var code = String((err && err.code) || '');
+    if (/device/i.test(code)) return 'هذا الحساب مرتبط بأجهزة أخرى. حرّر الجهاز من التطبيق أو من لوحة المستخدمين.';
+    if (/origin/i.test(code)) return 'الرابط الذي فتحت منه اللوحة غير مسموح للمصادقة. افتح ' + location.origin;
+    if (err && err.status === 429) return 'محاولات دخول كثيرة. انتظر دقيقة ثم أعد المحاولة.';
+    if (err && err.status === 401) return 'البريد أو كلمة المرور غير صحيحة.';
+    if (err && err.status === 403) return 'رفض الخادم الدخول (' + (code || 'forbidden') + ').';
+    if (err && err.status === 400) return 'طلب غير مكتمل (' + (code || 'bad_request') + ').';
+    return 'تعذّر الدخول' + (err && err.status ? ' (رمز ' + err.status + ')' : '') + '.';
   }
 
   function showLogin() {
@@ -484,7 +498,7 @@ export const dashboardJs = `
       }
       showApp();
     }).catch(function (err) {
-      error.textContent = err.status === 401 ? 'بيانات الدخول غير صحيحة.' : 'تعذّر الدخول (قد يكون الحساب مرتبطاً بجهاز آخر).';
+      error.textContent = loginReason(err);
       error.classList.remove('d-none');
     });
   };

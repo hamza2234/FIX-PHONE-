@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { getAuth } from "../auth";
-import { MAX_STAFF_DEVICES, deviceAllowed } from "../lib/device-limit";
+import { deviceAllowed } from "../lib/device-limit";
 import type { AppEnv } from "../env";
 
 export const authRoutes = new Hono<AppEnv>();
@@ -33,12 +33,14 @@ authRoutes.use("*", async (c, next) => {
     .first<{ id: string; role: string | null; plan_devices: number | null }>();
   if (!account) return next();
 
-  const staff = account.role === "owner" || account.role === "admin";
-  const maxDevices = staff ? MAX_STAFF_DEVICES : Math.max(1, account.plan_devices ?? 1);
+  // Staff are exempt: locking the owner out also locks the recovery path.
+  if (account.role === "owner" || account.role === "admin") return next();
+  const maxDevices = Math.max(1, account.plan_devices ?? 1);
   const { results } = await c.env.DB.prepare(
-    'SELECT DISTINCT "deviceId" FROM "session" WHERE "userId" = ? AND "deviceId" IS NOT NULL',
+    `SELECT DISTINCT "deviceId" FROM "session"
+      WHERE "userId" = ? AND "deviceId" IS NOT NULL AND "expiresAt" > ?`,
   )
-    .bind(account.id)
+    .bind(account.id, new Date().toISOString())
     .all<{ deviceId: string }>();
   const bound = (results ?? []).map((row) => row.deviceId);
   if (!deviceAllowed(maxDevices, bound, deviceId)) {

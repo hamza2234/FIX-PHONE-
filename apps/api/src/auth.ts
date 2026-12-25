@@ -27,7 +27,12 @@ function build(env: Env) {
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
     database: kyselyAdapter(db, { type: "sqlite" }),
-    trustedOrigins: [env.BETTER_AUTH_URL],
+    // The worker answers on its own host and on any preview host the owner opens,
+    // so every exact origin has to be listed: a mismatch fails sign-in with a
+    // bare 403 that reads like a device problem.
+    trustedOrigins: [env.BETTER_AUTH_URL, ...(env.EXTRA_ORIGINS ?? "").split(",")]
+      .map((value) => value.trim())
+      .filter(Boolean),
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 10,
@@ -71,9 +76,10 @@ function build(env: Env) {
             // sign in from the dashboard and a phone at the same time.
             const [{ results }, account] = await Promise.all([
               env.DB.prepare(
-                'SELECT DISTINCT "deviceId" FROM "session" WHERE "userId" = ? AND "deviceId" IS NOT NULL',
+                `SELECT DISTINCT "deviceId" FROM "session"
+                  WHERE "userId" = ? AND "deviceId" IS NOT NULL AND "expiresAt" > ?`,
               )
-                .bind(session.userId)
+                .bind(session.userId, new Date().toISOString())
                 .all<{ deviceId: string }>(),
               env.DB.prepare(
                 `SELECT u.role AS role,
@@ -87,8 +93,11 @@ function build(env: Env) {
                 .first<{ role: string | null; plan_devices: number | null }>(),
             ]);
 
+            // The owner must always be able to reach their own panel, so staff are
+            // never capped; a lockout there would also lock the recovery path.
             const staff = account?.role === "owner" || account?.role === "admin";
-            const maxDevices = staff ? MAX_STAFF_DEVICES : Math.max(1, account?.plan_devices ?? 1);
+            if (staff) return { data: { deviceId } };
+            const maxDevices = Math.max(1, account?.plan_devices ?? 1);
             const bound = (results ?? []).map((row) => row.deviceId);
             if (!deviceAllowed(maxDevices, bound, deviceId)) return false;
 

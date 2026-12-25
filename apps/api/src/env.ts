@@ -8,6 +8,7 @@ export interface Env {
   INTERNAL_TOKEN: string;
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
+  EXTRA_ORIGINS?: string;
   CONTENT_KEK: string;
 }
 
