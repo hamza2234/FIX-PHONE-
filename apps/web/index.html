@@ -317,7 +317,7 @@
     <div class="mark">FX</div>
     <h2>تيكو</h2>
     <p>مخططات وتوافقات صيانة الهواتف</p>
-    <input class="field" id="in-email" placeholder="البريد الإلكتروني" inputmode="email" autocomplete="username" />
+    <input class="field" id="in-email" type="tel" placeholder="رقم الهاتف" inputmode="numeric" autocomplete="tel" maxlength="15" />
     <input class="field" id="in-pass" type="password" placeholder="كلمة المرور" autocomplete="current-password" />
     <button class="btn" id="btn-login">دخول</button>
     <button class="btn ghost" id="btn-signup">إنشاء حساب</button>
@@ -807,8 +807,9 @@
   }
 
   function submit(path) {
-    var email = $("in-email").value.trim(), password = $("in-pass").value;
-    if (!email || !password) return setStatus("أدخل البريد وكلمة المرور", true);
+    var email = phoneToEmail($("in-email").value), password = $("in-pass").value;
+    if (!email) return setStatus("أدخل رقم هاتف صحيح", true);
+    if (!password) return setStatus("أدخل كلمة السر", true);
     setStatus("جارٍ…");
     api(path, {
       method: "POST",
@@ -827,11 +828,70 @@
       });
   }
   $("btn-login").addEventListener("click", function () { submit("/api/auth/sign-in/email"); });
+  /** Sign-up lives on its own screen: the phone number is the account. */
+  function phoneToEmail(v) {
+    var d = String(v || "").replace(/[^0-9]/g, "");
+    return d.length >= 8 ? d + "@phone.local" : "";
+  }
+
+  function buildSignupScreen() {
+    if ($("s-signup")) return;
+    var sec = document.createElement("section");
+    sec.id = "s-signup";
+    sec.className = "screen";
+    sec.hidden = true;
+    sec.innerHTML = '<div class="card"><h2>إنشاء حساب</h2>' +
+      '<input class="field" id="in-phone2" type="tel" inputmode="numeric" placeholder="رقم الهاتف" maxlength="15" />' +
+      '<input class="field" id="in-pass2" type="password" placeholder="كلمة السر" />' +
+      '<button class="btn" id="btn-signup2">إنشاء حساب</button>' +
+      '<button class="btn ghost" id="btn-back-login">رجوع لتسجيل الدخول</button>' +
+      '<div class="hint" id="signup-status"></div></div>';
+    document.body.appendChild(sec);
+    $("btn-back-login").onclick = function () { show("login", false); };
+    $("btn-signup2").onclick = function () { signUp(); };
+  }
+
+  document.addEventListener("input", function (e) {
+    var t = e.target;
+    if (!t || (t.id !== "in-email" && t.id !== "in-phone2")) return;
+    var digits = t.value.replace(/[^0-9]/g, "");
+    if (digits !== t.value) t.value = digits;
+  });
+
+  function signUp() {
+    var email = phoneToEmail($("in-phone2").value);
+    var password = $("in-pass2").value;
+    var note = $("signup-status");
+    if (!email) { note.textContent = "أدخل رقم هاتف صحيح"; return; }
+    if (!password) { note.textContent = "أدخل كلمة السر"; return; }
+    note.textContent = "جارٍ…";
+    api("/v1/device/check?device=" + encodeURIComponent(state.deviceId))
+      .then(function (d) {
+        if (d && d.claimed) {
+          show("login", false);
+          showClaim(d);
+          return;
+        }
+        api("/api/auth/sign-up/email", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email: email, password: password, name: email.split("@")[0] })
+        })
+          .then(function (data) {
+            if (!data.token) throw new Error("no_token");
+            afterLogin(data.token);
+          })
+          .catch(function (e) {
+            note.textContent = "تعذر إنشاء الحساب، حاول مرة أخرى";
+          });
+      })
+      .catch(function () { note.textContent = "تحقق من اتصالك ثم أعد المحاولة"; });
+  }
+
   $("btn-signup").addEventListener("click", function () {
     $("claimbox").hidden = true;
-    api("/v1/device/check?device=" + encodeURIComponent(state.deviceId))
-      .then(function (d) { if (d && d.claimed) return showClaim(d); submit("/api/auth/sign-up/email"); })
-      .catch(function () { submit("/api/auth/sign-up/email"); });
+    buildSignupScreen();
+    show("signup", false);
   });
 
   /** One account per phone: say whose account it is and how to get help. */
@@ -1103,7 +1163,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26z", APP_VERSION = "2.1.1";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26z2", APP_VERSION = "2.1.1";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
