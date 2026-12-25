@@ -293,6 +293,7 @@
     return '<div class="logo" style="width:' + size + 'px;height:' + size + 'px;border-radius:' + (size/2) + 'px;' +
       'background:' + rgba(c,.12) + ';border-color:' + rgba(c,.28) + '">' +
       '<img src="/assets/brands/' + esc(key) + '.jpg" alt="" loading="lazy"' +
+      ' onload="var s=this.nextElementSibling;if(s)s.style.display=\'none\'"' +
       ' onerror="if(!this.dataset.f){this.dataset.f=1;this.src=\'/assets/brands/' + esc(key) + '.svg\'}else{this.remove()}" />' +
       '<span style="color:' + c + ';font-size:' + Math.round(size*0.45) + 'px">' + initial + '</span></div>';
   }
