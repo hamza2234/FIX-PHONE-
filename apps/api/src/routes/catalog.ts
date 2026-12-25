@@ -465,7 +465,7 @@ async function rowOnlyIndex(db: D1Database, brands: BrandRow[]): Promise<Map<str
       }
       for (const key of claimed) {
         const target = index.get(key) ?? new Map<string, RowModelHit>();
-        const hit = target.get(name) ?? { model: raw.trim(), rows: 0, types: new Set<string>() };
+        const hit = target.get(name) ?? { model: titleModel(raw), rows: 0, types: new Set<string>() };
         hit.rows += 1;
         hit.types.add(String(row.type ?? "").toUpperCase());
         target.set(name, hit);
@@ -550,6 +550,15 @@ const PART_KINDS = ["lcd", "battery", "ic", "flex", "cover"] as const;
 /** Lower-cased, single-spaced, zero-width stripped — how the app compares names. */
 function normModel(raw: string): string {
   return raw.replace(/\u200b/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/** Row names arrive shouting or lowercase; the list reads better title-cased. */
+function titleModel(raw: string): string {
+  return raw
+    .replace(/\u200b/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/(^|[\s\-/])([a-z])/g, (_all, lead: string, ch: string) => lead + ch.toUpperCase());
 }
 
 function tokensOf(q: string): string[] {

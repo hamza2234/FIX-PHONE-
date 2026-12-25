@@ -530,7 +530,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25g";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25h";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -1081,7 +1081,7 @@
           return;
         }
         $("cm-list").innerHTML = doc.parts.map(function (part) {
-          var meta = KIND_META[part.kind] || { label: part.kind, color: "#94A3B8" };
+          var meta = typeMeta(part.kind);
           var chips = (part.models || []).map(function (m) {
             var self = normAr(m.model) === normAr(doc.model);
             return '<button class="chip' + (self ? " hit" : "") + '" data-chip="' + esc(m.model) + '"' +
