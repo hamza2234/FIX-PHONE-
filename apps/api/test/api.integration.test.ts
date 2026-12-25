@@ -110,6 +110,7 @@ beforeAll(async () => {
   await applySql(testEnv.SQL_COMPAT_LIBRARY!);
   await applySql(testEnv.SQL_COMPAT_EDITS!);
   await applySql(testEnv.SQL_COMPAT_SUBS!);
+  await applySql(testEnv.SQL_COMPAT_JUNK!);
   await applySql(`CREATE TABLE compat_model_docs (id TEXT PRIMARY KEY, brand TEXT NOT NULL, model TEXT NOT NULL,
     search_text TEXT NOT NULL, data TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0)`);
   for (const doc of MODEL_FIXTURES) {
