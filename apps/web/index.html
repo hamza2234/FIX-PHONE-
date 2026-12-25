@@ -113,6 +113,24 @@
     border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:14px;
     color:var(--muted);cursor:pointer;font:inherit;font-size:14px;text-align:start}
   .searchcard svg{flex:0 0 auto;opacity:.7}
+  .orow{display:flex;gap:7px;justify-content:flex-end;margin-top:9px;border-top:1px dashed var(--line);padding-top:8px}
+  .orow button{border:1px solid var(--line);background:var(--surface);color:var(--dim);border-radius:10px;
+    padding:6px 11px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+  .orow button.del{color:#B42318;border-color:rgba(180,35,24,.28)}
+  .esheet{position:fixed;inset:0;background:rgba(12,16,26,.5);display:flex;align-items:flex-end;
+    justify-content:center;z-index:60;padding:14px}
+  .esheet .panel{background:var(--surface);border-radius:20px;padding:16px;width:100%;max-width:520px;
+    box-shadow:0 -8px 40px rgba(0,0,0,.25)}
+  .esheet h3{margin:0 0 4px;font-size:15.5px;font-weight:900}
+  .esheet p{margin:0 0 10px;font-size:12px;color:var(--dim)}
+  .esheet textarea,.esheet input{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px;
+    font:inherit;font-size:13.5px;background:var(--bg);color:inherit;line-height:1.9;resize:vertical}
+  .esheet textarea{min-height:150px;direction:ltr;text-align:left}
+  .esheet .acts{display:flex;gap:8px;margin-top:11px}
+  .esheet .acts button{flex:1;border:0;border-radius:12px;padding:11px;font:inherit;font-weight:800;cursor:pointer}
+  .esheet .acts .save{background:linear-gradient(145deg,var(--accent),var(--accent2));color:#1a1205}
+  .esheet .acts .del{background:rgba(180,35,24,.12);color:#B42318}
+  .esheet .acts .cancel{background:var(--bg);color:var(--dim)}
 
   .tiles{display:grid;grid-template-columns:1fr;gap:11px;padding:16px 0 0;align-content:start}
   @media (min-width:560px){.tiles{grid-template-columns:1fr 1fr}}
@@ -693,6 +711,7 @@
     api("/api/auth/get-session")
       .then(function (session) {
         var owner = !!(session && session.user && session.user.role === "owner");
+        state.owner = owner;
         tile.hidden = !owner;
       })
       .catch(function () { tile.hidden = true; });
@@ -866,7 +885,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26c", APP_VERSION = "2.1.1";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26d", APP_VERSION = "2.1.1";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -1537,7 +1556,9 @@
       return;
     }
     var shown = rows.slice(0, Math.max(state.browseShown || 0, MAX_ROWS));
-    list.innerHTML = shown.map(function (row) { return compatSearchCard(row, q); }).join("") +
+    list.innerHTML = shown.map(function (row) {
+      return compatSearchCard(row, q) + ownerBar(row);
+    }).join("") +
       (rows.length > shown.length
         ? '<button class="tab" id="cd-more" style="flex:0 0 auto;align-self:center;margin:0 6px">عرض ' +
           Math.min(MAX_ROWS, rows.length - shown.length) + ' أخرى (' +
@@ -1549,6 +1570,84 @@
       renderCompatSearchRows(q);
     });
     bindCompatChips(list, q);
+    if (state.owner) {
+      var add = document.createElement("button");
+      add.className = "tab";
+      add.textContent = "+ إضافة صف توافق";
+      add.style.cssText = "flex:0 0 auto;align-self:center;margin:10px 6px";
+      add.onclick = function () { openRowEditor(null, q); };
+      list.appendChild(add);
+      Array.prototype.forEach.call(list.querySelectorAll("[data-orow-edit]"), function (btn) {
+        btn.onclick = function () { openRowEditor(btn.getAttribute("data-orow-edit"), q); };
+      });
+      Array.prototype.forEach.call(list.querySelectorAll("[data-orow-del]"), function (btn) {
+        btn.onclick = function () { deleteRow(btn.getAttribute("data-orow-del"), q); };
+      });
+    }
+  }
+
+  /** Owner-only controls under a compat row: the row is the unit of editing. */
+  function ownerBar(row) {
+    if (!state.owner || !row.id) return "";
+    return '<div class="orow">' +
+      '<button data-orow-del="' + esc(row.id) + '" class="del">حذف الصف</button>' +
+      '<button data-orow-edit="' + esc(row.id) + '">تعديل الموديلات</button>' +
+      '</div>';
+  }
+
+  function deleteRow(id, q) {
+    if (!confirm("حذف هذا الصف بالكامل؟")) return;
+    api("/v1/admin/compat/rows/" + encodeURIComponent(id) + "/delete", { method: "POST" })
+      .then(function () { loadCompatSearchRows(q || state.lastCompatQuery || ""); })
+      .catch(function () { alert("تعذر الحذف"); });
+  }
+
+  function openRowEditor(id, q) {
+    state.lastCompatQuery = q || state.lastCompatQuery || "";
+    var row = null;
+    (state.compatSearch || []).forEach(function (r) { if (r.id === id) row = r; });
+    var models = row ? (row.models || []).map(function (m) { return m.model; }).join("\n") : "";
+    var sheet = document.createElement("div");
+    sheet.className = "esheet";
+    sheet.innerHTML = '<div class="panel">' +
+      '<h3>' + (row ? "تعديل صف التوافق" : "صف توافق جديد") + '</h3>' +
+      '<p>موديل واحد في كل سطر. المكرر يُدمج تلقائياً (Note 8 و note-8 واحد).</p>' +
+      (row ? '' : '<input id="er-brand" placeholder="البراند مثل infinix" value="' +
+        esc(state.compatBrand || "") + '">' +
+        '<input id="er-type" placeholder="النوع SCREEN / BATTERY / IC" value="' +
+        esc(state.compatType || "SCREEN") + '" style="margin-top:8px">' +
+        '<input id="er-sub" placeholder="وصف مختصر (اختياري)" style="margin-top:8px">') +
+      '<textarea id="er-models" style="margin-top:8px" placeholder="smart 7\nnote 12">' + esc(models) + '</textarea>' +
+      '<div class="acts">' +
+      '<button class="save" id="er-save">حفظ</button>' +
+      '<button class="cancel" id="er-cancel">إلغاء</button>' +
+      '</div></div>';
+    document.body.appendChild(sheet);
+    var close = function () { sheet.remove(); };
+    sheet.querySelector("#er-cancel").onclick = close;
+    sheet.onclick = function (e) { if (e.target === sheet) close(); };
+    sheet.querySelector("#er-save").onclick = function () {
+      var lines = sheet.querySelector("#er-models").value;
+      var req = row
+        ? { path: "/v1/admin/compat/rows/" + encodeURIComponent(row.id), body: { models: lines } }
+        : {
+            path: "/v1/admin/compat/rows",
+            body: {
+              brand: sheet.querySelector("#er-brand").value,
+              type: sheet.querySelector("#er-type").value,
+              sub: sheet.querySelector("#er-sub").value,
+              models: lines,
+            },
+          };
+      api(req.path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(req.body),
+      }).then(function () {
+        close();
+        loadCompatSearchRows(state.lastCompatQuery);
+      }).catch(function () { alert("تعذر الحفظ — تحقق من البراند والنوع والموديلات"); });
+    };
   }
 
   /** One complete compat row: the part plus every phone that fits it. */

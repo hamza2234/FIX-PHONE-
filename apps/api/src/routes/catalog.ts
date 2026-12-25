@@ -585,6 +585,9 @@ function tokensOf(q: string): string[] {
 }
 
 type CompatCard = {
+  /** Owner editing needs the row itself, not just its models. */
+  id?: string;
+  brand?: string;
   kind: string;
   title: string;
   extra: string;
@@ -916,6 +919,8 @@ catalogRoutes.get("/catalog/compat/search-rows", async (c) => {
         (owned?.size ? hit.models.some((m) => owned.has(dedupeKey("", normModel(m)))) : false),
     )
     .map<CompatCard>((hit) => ({
+      id: hit.row.id,
+      brand: hit.row.brand,
       kind: hit.row.type,
       title: hit.row.sub ?? "",
       extra: "",
