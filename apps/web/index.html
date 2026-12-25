@@ -691,12 +691,9 @@
 
   function memberChips(members) {
     if (!members || !members.length) return "";
-    var shown = members.slice(0, 2).map(function (m) {
-      return '<span class="member">' + logo(m.toLowerCase().replace(/[^a-z0-9]/g, ""), m, 16) +
-        '<span>' + esc(m) + '</span></span>';
-    }).join("");
-    if (members.length > 2) shown += '<span class="member">+' + (members.length - 2) + '</span>';
-    return '<div class="members">' + shown + '</div>';
+    return '<div class="members">' + members.map(function (m) {
+      return '<span class="member">' + esc(m) + '</span>';
+    }).join("") + '</div>';
   }
 
   function renderCompatBrands(query) {

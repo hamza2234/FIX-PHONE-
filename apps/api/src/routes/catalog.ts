@@ -295,7 +295,7 @@ catalogRoutes.get("/catalog/compat/models", async (c) => {
   const brandKey = (c.req.query("brand") ?? "").trim().toLowerCase();
   const scoped = brandKey ? await resolveBrand(c.env.DB, brandKey) : null;
   const virtual = scoped && scoped.brand.kind === "virtual" ? scoped.brand.keyword.toLowerCase() : "";
-  const brandSql = scoped ? " AND brand = ?" + (virtual ? " AND search_text LIKE ?" : "") : "";
+  const brandSql = scoped ? " AND UPPER(brand) = UPPER(?)" + (virtual ? " AND search_text LIKE ?" : "") : "";
   const brandBinds = scoped ? [scoped.baseKey, ...(virtual ? [`%${virtual}%`] : [])] : [];
 
   const { results } = await c.env.DB.prepare(
@@ -427,33 +427,50 @@ async function resolveBrand(
 catalogRoutes.get("/catalog/compat/library/brands", async (c) => {
   const brands = await brandRows(c.env.DB);
   const { results } = await c.env.DB.prepare(
-    `SELECT brand, type, COUNT(*) AS n FROM compat_rows GROUP BY brand, type`,
-  ).all<{ brand: string; type: string; n: number }>();
+    `SELECT brand, COUNT(*) AS n FROM compat_rows GROUP BY brand`,
+  ).all<{ brand: string; n: number }>();
+  const totals = new Map((results ?? []).map((r) => [r.brand, Number(r.n)]));
 
-  const counts = new Map<string, { total: number; types: Record<string, number> }>();
-  for (const row of results ?? []) {
-    const entry = counts.get(row.brand) ?? { total: 0, types: {} };
-    entry.total += row.n;
-    entry.types[row.type] = row.n;
-    counts.set(row.brand, entry);
+  // Each carrier counts its own rows: a parent excludes its sub-brand rows, a sub-brand
+  // counts the rows that mention its keyword, so the two never double-state a row.
+  const counts = new Map<string, number>();
+  for (const b of brands) {
+    const base = b.kind === "virtual" ? keyOfFile(b.brand_file, brands) : b.key;
+    const total = totals.get(base) ?? 0;
+    const keyword = b.kind === "virtual" ? `%${b.keyword.toLowerCase()}%` : "";
+    const exclusions = b.kind === "virtual" ? [] : SUB_BRAND_EXCLUDE[base] ?? [];
+    if (!keyword && !exclusions.length) {
+      counts.set(b.key, total);
+      continue;
+    }
+    const where = ["brand = ?"];
+    const binds: string[] = [base];
+    if (keyword) {
+      where.push("LOWER(models) LIKE ?");
+      binds.push(keyword);
+    }
+    for (const kw of exclusions) {
+      where.push("LOWER(models) NOT LIKE ?");
+      binds.push(`%${kw}%`);
+    }
+    const row = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM compat_rows WHERE ${where.join(" AND ")}`,
+    )
+      .bind(...binds)
+      .first<{ n: number }>();
+    counts.set(b.key, Number(row?.n ?? 0));
   }
 
-  const described = brands.map((b) => {
-    const parent = b.kind === "virtual" ? counts.get(keyOfFile(b.brand_file, brands)) : undefined;
-    const own = counts.get(b.key);
-    // A sub-brand's rows are the parent's rows that mention its keyword.
-    const rows = b.kind === "virtual" ? (parent ? parent.total : own?.total ?? 0) : own?.total ?? 0;
-    return {
-      key: b.key,
-      label: b.label,
-      file: b.brand_file,
-      kind: b.kind,
-      keyword: b.keyword,
-      group: b.group_key,
-      groupLabel: b.group_label,
-      rows,
-    };
-  });
+  const described = brands.map((b) => ({
+    key: b.key,
+    label: b.label,
+    file: b.brand_file,
+    kind: b.kind,
+    keyword: b.keyword,
+    group: b.group_key,
+    groupLabel: b.group_label,
+    rows: counts.get(b.key) ?? 0,
+  }));
 
   const groups = new Map<string, { key: string; label: string; refs: string[] }>();
   for (const b of described) {
