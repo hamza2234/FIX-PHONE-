@@ -112,6 +112,8 @@ beforeAll(async () => {
   await applySql(testEnv.SQL_COMPAT_SUBS!);
   await applySql(testEnv.SQL_COMPAT_JUNK!);
   await applySql(testEnv.SQL_COMPAT_EXTRA_BRANDS!);
+  await applySql(testEnv.SQL_DEVICE_BINDING!);
+  await applySql(testEnv.SQL_APP_CONFIG!);
   await applySql(`CREATE TABLE compat_model_docs (id TEXT PRIMARY KEY, brand TEXT NOT NULL, model TEXT NOT NULL,
     search_text TEXT NOT NULL, data TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0)`);
   for (const doc of MODEL_FIXTURES) {
@@ -149,7 +151,24 @@ describe("worker end to end", () => {
       deviceId: "attacker-device",
     });
     expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ message: "device_already_bound" });
+    expect(await res.json()).toMatchObject({ message: "device_locked" });
+  });
+
+  it("keeps the lock even after the old session expires", async () => {
+    await env.DB.prepare('UPDATE "session" SET "expiresAt" = ? WHERE "userId" = ?')
+      .bind(new Date(Date.now() - 1000).toISOString(), userId)
+      .run();
+
+    const res = await jsonRequest("/api/auth/sign-in/email", {
+      email: "tech@fixphone.test",
+      password: PASSWORD,
+      deviceId: "attacker-device",
+    });
+    expect(res.status).toBe(403);
+
+    await env.DB.prepare('UPDATE "session" SET "expiresAt" = ? WHERE "userId" = ?')
+      .bind(new Date(Date.now() + 86400000).toISOString(), userId)
+      .run();
   });
 
   it("lets staff sign in from an extra device", async () => {

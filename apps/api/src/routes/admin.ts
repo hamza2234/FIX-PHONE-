@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { grantDays, lockMode, setConfig, trialDays } from "../lib/access";
+import { releaseDevice } from "../lib/device-binding";
 import { getAuth } from "../auth";
 import type { AppEnv } from "../env";
 import {
@@ -54,6 +56,9 @@ adminRoutes.post("/users/:id/revoke-sessions", async (c) => {
   const result = await c.env.DB.prepare('DELETE FROM "session" WHERE "userId" = ?')
     .bind(userId)
     .run();
+  // Support's "release device" also clears the binding, so the user can sign in
+  // on a new phone once we have confirmed it is really them.
+  await releaseDevice(c.env.DB, userId);
   await audit(c.env.DB, c.get("user").id, "revoke_sessions", userId);
   return c.json({ ok: true, deleted: result.meta.changes ?? 0 });
 });
@@ -402,4 +407,96 @@ adminRoutes.get("/storage", async (c) => {
     bytesToday: events?.results?.[0]?.bytes ?? 0,
     honeytokens: honey?.results?.[0]?.n ?? 0,
   });
+});
+
+/* ---------- التحكم في التطبيق: القفل والهدايا ---------- */
+
+adminRoutes.get("/access", async (c) => {
+  const now = Date.now();
+  const [mode, trial, counts] = await Promise.all([
+    lockMode(c.env.DB),
+    trialDays(c.env.DB),
+    c.env.DB.prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM "user" WHERE role NOT IN ('owner','admin')) AS users,
+         (SELECT COUNT(DISTINCT user_id) FROM subscriptions
+            WHERE status = 'active' AND (period_end IS NULL OR period_end > ?)) AS covered,
+         (SELECT COUNT(*) FROM "user" u WHERE u.role NOT IN ('owner','admin')
+            AND NOT EXISTS (SELECT 1 FROM subscriptions s
+              WHERE s.user_id = u.id AND s.status = 'active'
+                AND (s.period_end IS NULL OR s.period_end > ?))) AS expired`,
+    )
+      .bind(now, now)
+      .first<{ users: number; covered: number; expired: number }>(),
+  ]);
+  return c.json({
+    mode,
+    trial_days: trial,
+    users: counts?.users ?? 0,
+    covered: counts?.covered ?? 0,
+    expired: counts?.expired ?? 0,
+  });
+});
+
+adminRoutes.post("/access", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { mode?: string; trial_days?: number };
+  if (body.mode) {
+    if (!["off", "subscribers", "closed"].includes(body.mode)) return c.json({ error: "bad_mode" }, 400);
+    await setConfig(c.env.DB, "lock_mode", body.mode);
+  }
+  if (body.trial_days !== undefined) {
+    const days = Math.max(0, Math.min(3650, Math.round(Number(body.trial_days) || 0)));
+    await setConfig(c.env.DB, "trial_days", String(days));
+  }
+  await audit(c.env.DB, c.get("user").id, "access_policy", JSON.stringify(body));
+  return c.json({ ok: true, mode: await lockMode(c.env.DB), trial_days: await trialDays(c.env.DB) });
+});
+
+adminRoutes.post("/gift", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    scope?: string;
+    days?: number;
+    email?: string;
+  };
+  const days = Math.round(Number(body.days) || 0);
+  if (days < 1 || days > 3650) return c.json({ error: "bad_days" }, 400);
+  const scope = body.scope ?? "expired";
+  const now = Date.now();
+
+  let rows: { id: string }[] = [];
+  if (scope === "user") {
+    const email = (body.email ?? "").trim().toLowerCase();
+    if (!email) return c.json({ error: "email_required" }, 400);
+    const one = await c.env.DB.prepare('SELECT id FROM "user" WHERE lower(email) = ?')
+      .bind(email)
+      .first<{ id: string }>();
+    if (!one) return c.json({ error: "not_found" }, 404);
+    rows = [one];
+  } else if (scope === "all") {
+    rows = (await c.env.DB.prepare(
+      `SELECT id FROM "user" WHERE role NOT IN ('owner','admin') LIMIT 5000`,
+    ).all<{ id: string }>()).results ?? [];
+  } else if (scope === "free") {
+    rows = (await c.env.DB.prepare(
+      `SELECT DISTINCT u.id FROM "user" u
+         JOIN subscriptions s ON s.user_id = u.id AND s.status = 'active'
+         JOIN plans p ON p.id = s.plan_id AND p.id = 'free'
+        WHERE u.role NOT IN ('owner','admin') LIMIT 5000`,
+    ).all<{ id: string }>()).results ?? [];
+  } else {
+    rows = (await c.env.DB.prepare(
+      `SELECT u.id FROM "user" u WHERE u.role NOT IN ('owner','admin')
+          AND NOT EXISTS (SELECT 1 FROM subscriptions s
+            WHERE s.user_id = u.id AND s.status = 'active'
+              AND (s.period_end IS NULL OR s.period_end > ?)) LIMIT 5000`,
+    )
+      .bind(now)
+      .all<{ id: string }>()).results ?? [];
+  }
+
+  for (const row of rows) {
+    c.executionCtx.waitUntil(grantDays(c.env.DB, row.id, days));
+  }
+  await audit(c.env.DB, c.get("user").id, "gift_days", `${scope}:${days}:${rows.length}`);
+  return c.json({ ok: true, granted: rows.length, days });
 });

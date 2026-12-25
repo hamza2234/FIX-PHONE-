@@ -1,12 +1,18 @@
 import { Hono } from "hono";
 import { getAuth } from "../auth";
-import { deviceAllowed } from "../lib/device-limit";
+import { grantDays, trialDays } from "../lib/access";
+import { bindDevice, boundDevice } from "../lib/device-binding";
 import type { AppEnv } from "../env";
 
 export const authRoutes = new Hono<AppEnv>();
 
 const DEVICE_PATHS = new Set(["/sign-in/email", "/sign-up/email"]);
 
+/**
+ * An account belongs to one phone. The binding is a stored row, not a live
+ * session, so signing out or letting a session expire never frees the account
+ * for another device: only support releases it.
+ */
 authRoutes.use("*", async (c, next) => {
   const path = c.req.path.replace(/^\/api\/auth/, "");
   if (c.req.method !== "POST" || !DEVICE_PATHS.has(path)) return next();
@@ -19,36 +25,39 @@ authRoutes.use("*", async (c, next) => {
   if (!deviceId) return c.json({ message: "device_id_required" }, 400);
 
   const email = (body?.email ?? "").trim().toLowerCase();
-  if (path === "/sign-up/email" || !email) return next();
 
-  const account = await c.env.DB.prepare(
-    `SELECT u.id AS id, u.role AS role,
-            (SELECT p.max_devices FROM subscriptions s JOIN plans p ON p.id = s.plan_id
-              WHERE s.user_id = u.id AND s.status = 'active'
-                AND (s.period_end IS NULL OR s.period_end > ?)
-              ORDER BY s.period_end DESC LIMIT 1) AS plan_devices
-       FROM "user" u WHERE lower(u.email) = ?`,
-  )
-    .bind(Date.now(), email)
-    .first<{ id: string; role: string | null; plan_devices: number | null }>();
+  if (path === "/sign-up/email" || !email) {
+    await next();
+    // A new account is bound to the phone that created it.
+    if (path === "/sign-up/email" && c.res.status === 200) {
+      const created = await c.env.DB.prepare('SELECT id FROM "user" WHERE lower(email) = ?')
+        .bind(email)
+        .first<{ id: string }>();
+      if (created) {
+        await bindDevice(c.env.DB, created.id, deviceId);
+        // Every new account starts with the trial the owner set in the dashboard.
+        const days = await trialDays(c.env.DB);
+        if (days > 0) await grantDays(c.env.DB, created.id, days);
+      }
+    }
+    return;
+  }
+
+  const account = await c.env.DB.prepare('SELECT id, role FROM "user" WHERE lower(email) = ?')
+    .bind(email)
+    .first<{ id: string; role: string | null }>();
   if (!account) return next();
 
   // Staff are exempt: locking the owner out also locks the recovery path.
   if (account.role === "owner" || account.role === "admin") return next();
-  const maxDevices = Math.max(1, account.plan_devices ?? 1);
-  const { results } = await c.env.DB.prepare(
-    `SELECT DISTINCT "deviceId" FROM "session"
-      WHERE "userId" = ? AND "deviceId" IS NOT NULL AND "expiresAt" > ?`,
-  )
-    .bind(account.id, new Date().toISOString())
-    .all<{ deviceId: string }>();
-  const bound = (results ?? []).map((row) => row.deviceId);
-  if (!deviceAllowed(maxDevices, bound, deviceId)) {
-    return c.json({ message: "device_already_bound" }, 403);
+
+  const bound = await boundDevice(c.env.DB, account.id);
+  if (bound && bound !== deviceId) {
+    return c.json({ code: "device_locked", message: "device_locked" }, 403);
   }
-  return next();
+
+  await next();
+  if (!bound && c.res.status === 200) await bindDevice(c.env.DB, account.id, deviceId);
 });
 
-// better-auth serves the whole auth surface (sign-up, sign-in, get-session,
-// sign-out, admin ban/unban, JWT) and owns its own tables.
 authRoutes.on(["GET", "POST"], "/*", (c) => getAuth(c.env).handler(c.req.raw));

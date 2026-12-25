@@ -2,8 +2,11 @@ import { Hono } from "hono";
 import type { AppEnv } from "./env";
 import type { QuotaPolicy, QuotaRequest } from "./lib/quota";
 import { timingSafeEqualString } from "./lib/timing-safe";
+import { getAuth } from "./auth";
+import { hasActiveSubscription, lockMode } from "./lib/access";
 import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
+import { accountRoutes } from "./routes/account";
 import { catalogRoutes } from "./routes/catalog";
 import { dashboardRoutes } from "./routes/dashboard";
 import { mediaRoutes } from "./routes/media";
@@ -37,8 +40,37 @@ app.use("*", async (c, next) => {
 
 app.get("/health", (c) => c.json({ ok: true, environment: c.env.ENVIRONMENT }));
 
+/**
+ * One gate in front of the library. "closed" stops everyone but staff, and
+ * "subscribers" lets only accounts with live days through, so the owner can
+ * switch the whole app on or off from the dashboard.
+ */
+app.use("/v1/catalog/*", async (c, next) => {
+  const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+  if (!session) return next();
+  const role = (session.user as { role?: string | null }).role;
+  if (role === "owner" || role === "admin") return next();
+  const mode = await lockMode(c.env.DB);
+  if (mode === "closed") return c.json({ error: "app_closed" }, 403);
+  if (mode === "subscribers" && !(await hasActiveSubscription(c.env.DB, session.user.id))) {
+    return c.json({ error: "subscription_required" }, 403);
+  }
+  return next();
+});
+
+app.use("/v1/media/*", async (c, next) => {
+  const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+  if (!session) return next();
+  const role = (session.user as { role?: string | null }).role;
+  if (role === "owner" || role === "admin") return next();
+  const mode = await lockMode(c.env.DB);
+  if (mode === "closed") return c.json({ error: "app_closed" }, 403);
+  return next();
+});
+
 app.route("/api/auth", authRoutes);
 app.route("/v1/admin", adminRoutes);
+app.route("/v1/me", accountRoutes);
 app.route("/v1", catalogRoutes);
 app.route("/v1/media", mediaRoutes);
 app.route("/admin", dashboardRoutes);

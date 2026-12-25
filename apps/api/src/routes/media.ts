@@ -51,7 +51,10 @@ mediaRoutes.get("/:itemId", async (c) => {
     return c.json({ error: "forbidden" }, 403);
   }
 
-  const entitlement = await resolveEntitlement(c.env.DB, user, item, now);
+  const staffUser = user.role === "owner" || user.role === "admin";
+  const entitlement: { allowed: boolean; reason?: string } = staffUser
+    ? { allowed: true }
+    : await resolveEntitlement(c.env.DB, user, item, now);
   if (!entitlement.allowed) {
     c.executionCtx.waitUntil(recordDenial(c.env.DB, user.id, itemId, c.get("sid") ?? "", c.req.header("cf-connecting-ip") ?? null));
     return c.json({ error: "not_entitled", reason: entitlement.reason }, 403);
@@ -68,7 +71,7 @@ mediaRoutes.get("/:itemId", async (c) => {
   const effective = parsed ?? { start: 0, end: item.bytes - 1 };
   const length = effective.end - effective.start + 1;
 
-  const staff = user.role === "owner" || user.role === "admin";
+  const staff = staffUser;
   const decision = staff
     ? ({ allow: true } as const)
     : await reserveQuota(c, user.id, await loadPolicy(c.env.DB, user.id, now), {

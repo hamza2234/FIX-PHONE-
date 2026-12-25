@@ -19,6 +19,23 @@ export const dashboardHtml = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>لوحة مالك فكس فون</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.0.0-beta20/dist/css/tabler.rtl.min.css">
+<style>
+  /* The owner works from a phone as often as a desk, so the panels fold down
+     instead of pushing tables off the screen. */
+  @media (max-width: 820px) {
+    .container-xl { padding-inline: .7rem; }
+    #tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    #tabs::-webkit-scrollbar { display: none; }
+    #tabs .nav-link { white-space: nowrap; font-size: .85rem; padding: .45rem .6rem; }
+    .card-header { flex-wrap: wrap; gap: .4rem; }
+    .card-body { padding: .8rem .85rem; }
+    .card-table { font-size: .84rem; }
+    .card-table th, .card-table td { padding: .45rem .4rem; white-space: nowrap; }
+    .btn-sm { font-size: .74rem; padding: .22rem .45rem; }
+    .h1 { font-size: 1.25rem; }
+    .page-header .h3 { font-size: 1.05rem; }
+  }
+</style>
 </head>
 <body class="antialiased">
 <div class="page">
@@ -86,6 +103,7 @@ export const dashboardHtml = `<!doctype html>
                 <li class="nav-item"><button class="nav-link" data-tab="subs">الاشتراكات</button></li>
                 <li class="nav-item"><button class="nav-link" data-tab="library">المكتبة</button></li>
                 <li class="nav-item"><button class="nav-link" data-tab="sessions">الجلسات والأجهزة</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="access">التحكم والهدايا</button></li>
                 <li class="nav-item"><button class="nav-link" data-tab="limits">حدود الاستخدام</button></li>
                 <li class="nav-item"><button class="nav-link" data-tab="alerts">التنبيهات</button></li>
                 <li class="nav-item"><button class="nav-link" data-tab="audit">سجل العمليات</button></li>
@@ -114,6 +132,56 @@ export const dashboardHtml = `<!doctype html>
                 <thead><tr><th>البريد</th><th>الخطة</th><th>الأجهزة</th><th>الحالة</th><th>نهاية الفترة</th></tr></thead>
                 <tbody id="subs"></tbody>
               </table>
+            </div>
+          </div>
+
+          <div class="card mt-3" id="panel-access" hidden>
+            <div class="card-header"><h3 class="card-title">التحكم في التطبيق</h3></div>
+            <div class="card-body">
+              <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-5">
+                  <label class="form-label">حالة التطبيق</label>
+                  <select class="form-select" id="access-mode">
+                    <option value="off">مفتوح للجميع</option>
+                    <option value="subscribers">للمشتركين وأصحاب الأيام فقط</option>
+                    <option value="closed">مغلق تماماً (المالك فقط)</option>
+                  </select>
+                </div>
+                <div class="col-6 col-md-3">
+                  <label class="form-label">أيام التجربة الجديدة</label>
+                  <input type="number" min="0" max="3650" class="form-control" id="access-trial">
+                </div>
+                <div class="col-6 col-md-4">
+                  <button class="btn btn-primary w-100" id="access-save">حفظ</button>
+                </div>
+              </div>
+              <div class="text-muted small mt-2" id="access-state"></div>
+
+              <hr class="my-3">
+              <h4 class="mb-2">إهداء أيام</h4>
+              <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-4">
+                  <label class="form-label">لمن</label>
+                  <select class="form-select" id="gift-scope">
+                    <option value="expired">المنتهية اشتراكاتهم</option>
+                    <option value="all">الجميع</option>
+                    <option value="free">أصحاب الخطة المجانية</option>
+                    <option value="user">حساب محدد</option>
+                  </select>
+                </div>
+                <div class="col-7 col-md-3">
+                  <label class="form-label">عدد الأيام</label>
+                  <input type="number" min="1" max="3650" value="7" class="form-control" id="gift-days">
+                </div>
+                <div class="col-5 col-md-5">
+                  <button class="btn btn-success w-100" id="gift-send">إرسال الهدية</button>
+                </div>
+                <div class="col-12" id="gift-email-wrap" hidden>
+                  <label class="form-label">بريد الحساب</label>
+                  <input type="email" class="form-control" id="gift-email" placeholder="user@example.com">
+                </div>
+              </div>
+              <div class="text-muted small mt-2" id="gift-state"></div>
             </div>
           </div>
 
@@ -524,12 +592,51 @@ export const dashboardJs = `
       Array.prototype.forEach.call(document.querySelectorAll('#tabs .nav-link'), function (n) {
         n.classList.toggle('active', n === tab);
       });
-      ['users', 'subs', 'library', 'sessions', 'limits', 'alerts', 'audit'].forEach(function (name) {
+      ['users', 'subs', 'library', 'sessions', 'access', 'limits', 'alerts', 'audit'].forEach(function (name) {
         var panel = el('panel-' + name);
         if (panel) panel.hidden = name !== tab.dataset.tab;
       });
+      if (tab.dataset.tab === 'access') loadAccess();
     };
   });
+
+  function loadAccess() {
+    api('/v1/admin/access').then(function (d) {
+      el('access-mode').value = d.mode;
+      el('access-trial').value = d.trial_days;
+      el('access-state').textContent = 'الحسابات: ' + d.users + ' · لديهم وصول: ' + d.covered +
+        ' · بلا وصول: ' + d.expired;
+    }).catch(function () {});
+  }
+
+  el('access-save').onclick = function () {
+    api('/v1/admin/access', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ mode: el('access-mode').value, trial_days: Number(el('access-trial').value) }),
+    }).then(function () { loadAccess(); el('access-state').textContent += ' — تم الحفظ'; })
+      .catch(function () { el('access-state').textContent = 'تعذر الحفظ'; });
+  };
+
+  el('gift-scope').onchange = function () {
+    el('gift-email-wrap').hidden = el('gift-scope').value !== 'user';
+  };
+
+  el('gift-send').onclick = function () {
+    var scope = el('gift-scope').value;
+    var payload = { scope: scope, days: Number(el('gift-days').value) };
+    if (scope === 'user') payload.email = el('gift-email').value.trim();
+    el('gift-state').textContent = 'جارٍ الإرسال…';
+    api('/v1/admin/gift', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).then(function (d) {
+      el('gift-state').textContent = 'تم إهداء ' + d.days + ' يوم إلى ' + d.granted + ' حساب.';
+    }).catch(function (e) {
+      el('gift-state').textContent = e.status === 400 ? 'تحقق من الأيام أو البريد' : 'تعذر إرسال الهدية';
+    });
+  };
 
   el('upload').onclick = function () {
     var file = el('upload-file').files[0];
