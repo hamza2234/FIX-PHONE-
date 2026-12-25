@@ -612,7 +612,40 @@ function dedupeCards(cards: CompatCard[]): CompatCard[] {
     if (hit) hit.variants += 1;
     else seen.set(key, card);
   }
-  return [...seen.values()];
+  // The two sources overlap: a part row often lists a few of the phones its model
+  // doc already lists. Same part, smaller phone set = the same card again.
+  const part = (card: CompatCard) =>
+    [card.kind, normModel(card.title ?? ""), normModel(card.extra ?? "")].join("::");
+  const sets = new Map<string, Set<string>[]>();
+  const kept: CompatCard[] = [];
+  for (const card of [...seen.values()].sort((a, b) => b.models.length - a.models.length)) {
+    const models = new Set(card.models.map((m) => dedupeKey("", normModel(m.model))));
+    const bucket = sets.get(part(card)) ?? [];
+    const inside = bucket.some((big) => models.size <= big.size && [...models].every((m) => big.has(m)));
+    if (inside) continue;
+    bucket.push(models);
+    sets.set(part(card), bucket);
+    kept.push(card);
+  }
+  return kept;
+}
+
+/** Files of one phone: the library buckets them per model folder in the object key. */
+function itemFolder(key: string): string {
+  const parts = key.split("/");
+  return parts.length > 2 ? (parts[parts.length - 2] ?? "") : "";
+}
+function itemTitle(key: string): string {
+  const base = key.split("/").pop() ?? key;
+  return base.replace(/\.[a-z0-9]+$/i, "");
+}
+function folderScore(folder: string, wanted: string): number {
+  const f = normModel(folder).replace(/\s*\([^)]*\)\s*/g, " ").trim();
+  if (!wanted) return 50;
+  if (f === wanted) return 0;
+  if (f.startsWith(wanted)) return 1;
+  if (f.includes(wanted)) return 2;
+  return 3;
 }
 
 /** Screens first, then the rest: the app opens on screens and users expect them on top. */
@@ -691,6 +724,109 @@ async function rowsForModel(
       })),
     }));
 }
+
+/**
+ * The schematics of one phone. The library stores them as
+ * "<section>/<MODEL FOLDER>/<kind>/<file>", so the model folder is the bucket —
+ * never the "HARDWARE SOLUTION" step right above the file.
+ */
+catalogRoutes.get("/catalog/compat/files", async (c) => {
+  const model = (c.req.query("model") ?? "").trim();
+  if (model.length < 2) return c.json({ total: 0, files: [] });
+  const brandKey = (c.req.query("brand") ?? "").trim().toLowerCase();
+  const scoped = brandKey ? await resolveBrand(c.env.DB, brandKey) : null;
+
+  const clean = (value: string) =>
+    normModel(value).replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+
+  const { results: brandRows } = await c.env.DB.prepare(
+    "SELECT DISTINCT keyword, label FROM compat_brands",
+  ).all<{ keyword: string; label: string }>();
+  const brandWords = new Set<string>();
+  for (const row of brandRows ?? []) {
+    brandWords.add(clean(row.keyword ?? ""));
+    brandWords.add(clean(row.label ?? ""));
+  }
+  if (scoped) {
+    brandWords.add(clean(compatBrandName(scoped.brand.key)));
+    brandWords.add(clean(scoped.brand.label));
+  }
+
+  // The folder never repeats the brand: "SMART 7 (INDIA)", not "INFINIX SMART 7".
+  const tokens = clean(model).split(" ").filter(Boolean);
+  while (tokens.length > 1 && brandWords.has(tokens[0] ?? "")) tokens.shift();
+  const wanted = tokens.join(" ");
+  if (wanted.length < 2) return c.json({ total: 0, files: [] });
+
+  // Long enough to be specific: two words, or one word that carries a number.
+  const specific = (value: string) => {
+    const words = value.split(" ").filter(Boolean);
+    if (words.length >= 2) return value.length >= 4;
+    // "a15"/"y21" carry a number and are scoped to one brand, so three letters suffice.
+    if (/[0-9]/.test(value)) return value.length >= 3;
+    return value.length >= 5;
+  };
+  const candidates = [wanted, tokens.slice(1).join(" ")]
+    .filter((value, i, all) => specific(value) && all.indexOf(value) === i)
+    .map((value) => value.toUpperCase().replace(/[%_]/g, ""));
+  if (!candidates.length) return c.json({ total: 0, files: [] });
+
+  const conds = ["(" + candidates.map(() => "UPPER(r2_key) LIKE ?").join(" OR ") + ")"];
+  const binds: unknown[] = candidates.map((value) => `%${value}%`);
+  if (scoped) {
+    conds.push("section_id = ?");
+    binds.push(scoped.brand.key);
+  }
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, r2_key, mime, bytes FROM items WHERE ${conds.join(" AND ")} ORDER BY r2_key LIMIT 600`,
+  )
+    .bind(...binds)
+    .all<{ id: string; r2_key: string; mime: string; bytes: number }>();
+
+  const bucketOf = (key: string): string => {
+    const parts = key.split("/");
+    // <section>/<MODEL>/<kind>/<file> or <group>/<section>/<MODEL>/<kind>/<file>
+    const folder = parts.length >= 4 ? parts[parts.length - 3] ?? "" : parts[parts.length - 2] ?? "";
+    return clean(folder);
+  };
+  // "SM-A15 5G A156E" is the same phone as "Galaxy A15": the number token decides,
+  // the marketing word ("galaxy", "note") is optional.
+  const bucketScore = (bucket: string): number => {
+    const words = bucket.split(/[^a-z0-9\u0600-\u06ff]+/).filter(Boolean);
+    const withDigit = tokens.filter((token) => /[0-9]/.test(token));
+    const numOk = withDigit.length > 0 && withDigit.every((token) => words.includes(token));
+    const allOk = tokens.every((token) => words.some((word) => word === token || word.startsWith(token)));
+    if (bucket === wanted) return 100;
+    if (bucket.startsWith(wanted + " ")) return 95;
+    if (numOk && allOk) return 90;
+    if (numOk) return 80 - Math.min(10, Math.abs(words.length - tokens.length));
+    return 0;
+  };
+
+  const scored = new Map<string, number>();
+  for (const row of results ?? []) {
+    const bucket = bucketOf(row.r2_key);
+    if (!bucket) continue;
+    const value = bucketScore(bucket);
+    if (value > 0) scored.set(bucket, value);
+  }
+  const best = Math.max(0, ...scored.values());
+  const keep = new Set([...scored.entries()].filter(([, v]) => v >= Math.max(60, best - 12)).map(([k]) => k));
+
+  const byTitle = new Map<string, { id: string; title: string; mime: string; bytes: number; folder: string }>();
+  for (const row of results ?? []) {
+    const folder = bucketOf(row.r2_key);
+    if (!keep.has(folder)) continue;
+    const file = { id: row.id, title: itemTitle(row.r2_key), mime: row.mime, bytes: row.bytes, folder };
+    // The legacy library stores one sheet twice under a folder; keep the biggest.
+    const key = folder + "::" + clean(file.title).replace(/[^a-z0-9\u0600-\u06ff]+/g, " ");
+    const hit = byTitle.get(key);
+    if (!hit || file.bytes > hit.bytes) byTitle.set(key, file);
+  }
+  const picked = [...byTitle.values()].sort((a, b) => a.folder.localeCompare(b.folder) || a.title.localeCompare(b.title));
+
+  return c.json({ total: picked.length, files: picked });
+});
 
 catalogRoutes.get("/catalog/compat/model", async (c) => {
   const id = (c.req.query("id") ?? "").trim();

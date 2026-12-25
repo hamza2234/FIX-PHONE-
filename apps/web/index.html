@@ -76,6 +76,8 @@
   .cards.side{display:flex;align-items:flex-start;gap:10px;overflow-x:auto;overflow-y:auto;
     scroll-snap-type:x proximity;scrollbar-width:thin;padding-bottom:20px}
   .cards.side > .card{flex:0 0 min(80%,380px);scroll-snap-align:start;margin:0}
+  .files-head{grid-column:1/-1;font-size:12px;font-weight:800;color:var(--dim);margin:6px 2px -2px}
+  .card.file{width:100%;text-align:start;cursor:pointer;font:inherit;color:inherit}
   .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
     padding:40px 24px;text-align:center;color:var(--dim)}
   .empty .ebig{width:58px;height:58px;border-radius:20px;display:grid;place-items:center;font-size:26px;
@@ -264,7 +266,11 @@
   <div id="canvas">
     <div class="center" id="viewer-status">جارٍ التحميل…</div>
     <img id="viewer-img" alt="" hidden />
+    <canvas id="viewer-canvas" hidden></canvas>
     <iframe id="viewer-frame" title="PDF" hidden></iframe>
+    <div class="pager" id="viewer-pager" hidden>
+      <button id="pg-prev">‹</button><span id="pg-info">1 / 1</span><button id="pg-next">›</button>
+    </div>
     <div class="zoombar">
       <button id="zoom-in">+</button>
       <button id="zoom-out">−</button>
@@ -556,7 +562,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25p";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25r";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -712,8 +718,7 @@
     if (!members || !members.length) return "";
     return '<div class="members">' + members.map(function (m) {
       if (typeof m === "string") return '<span class="member">' + esc(m) + '</span>';
-      return '<span class="member" data-sub="' + esc(m.key) + '" title="' +
-        (m.models ? m.models + " موديل" : m.rows + " قطعة") + '">' + esc(m.label) + '</span>';
+      return '<span class="member" data-sub="' + esc(m.key) + '">' + esc(m.label) + '</span>';
     }).join("") + '</div>';
   }
 
@@ -762,7 +767,6 @@
     grid.innerHTML = list.map(function (c) {
       return '<div class="brand" data-brand="' + esc(c.key) + '">' + logo(c.key, c.label, 56) +
         '<div class="name">' + esc(c.label) + '</div>' +
-        '<div class="meta">' + (c.models ? c.models + ' موديل' : c.rows + ' قطعة') + '</div>' +
         memberChips(c.sub) + '</div>';
     }).join("");
     Array.prototype.forEach.call(grid.querySelectorAll(".brand"), function (node) {
@@ -845,25 +849,21 @@
 
   function paintCompatTypes(types) {
     var box = $("cd-types");
-    var tabs = [{ type: "", label: "الكل", icon: "▦", color: "#94A3B8", n: "" }].concat(
-      types.map(function (t) {
-        var meta = typeMeta(t.type);
-        return { type: t.type, label: meta.label, icon: meta.icon, color: meta.color, n: t.n };
-      })
-    );
-    box.innerHTML = tabs.map(function (t) {
+    box.innerHTML = types.map(function (t) {
+      var meta = typeMeta(t.type);
       return '<button class="tab" data-type="' + esc(t.type) + '" aria-selected="false"' +
-        ' style="border-color:' + rgba(t.color, .3) + '">' +
-        '<span style="color:' + t.color + '">' + t.icon + '</span>' + esc(t.label) +
-        (t.n === "" ? "" : '<span class="n">' + t.n + '</span>') + '</button>';
+        ' style="border-color:' + rgba(meta.color, .3) + '">' +
+        '<span style="color:' + meta.color + '">' + meta.icon + '</span>' + esc(meta.label) + '</button>';
     }).join("");
     Array.prototype.forEach.call(box.querySelectorAll(".tab"), function (node) {
-      node.addEventListener("click", function () { selectCompatType(node.dataset.type); });
+      node.addEventListener("click", function () {
+        // Tapping the active tab drops the filter instead of trapping the user in it.
+        var again = state.compatTypePicked && node.dataset.type === state.compatType;
+        selectCompatType(again ? "" : node.dataset.type, again);
+      });
     });
-    // Screens lead by default; the tab still reads as the active one.
     var keys = types.map(function (t) { return t.type; });
-    var first = ["LCD", "SCREEN"].filter(function (k) { return keys.indexOf(k) >= 0; })[0] || "";
-    applyCompatType(first, true);
+    applyCompatType(["LCD", "SCREEN"].filter(function (k) { return keys.indexOf(k) >= 0; })[0] || "", true);
   }
 
   function applyCompatType(type, auto) {
@@ -923,8 +923,8 @@
     });
   }
 
-  function selectCompatType(type) {
-    applyCompatType(type, false);
+  function selectCompatType(type, auto) {
+    applyCompatType(type, auto === true);
     var query = String($("in-cd-search").value || "").trim();
     if (query.length >= MIN_QUERY) return loadCompatSearchRows(query);
     renderEmptyState();
@@ -1016,11 +1016,44 @@
             '<div class="chips">' + chips + '</div></div>';
         }).join("");
         bindCompatChips($("cm-list"), "");
+        loadCompatFiles(doc);
       })
       .catch(function (e) {
         $("cm-list").innerHTML = '<div class="center">' +
           (e.status === 401 ? "انتهت الجلسة" : "تعذر تحميل قطع الجهاز") + '</div>';
       });
+  }
+
+  /** The library keeps each phone's schematics in a folder named after it. */
+  function loadCompatFiles(doc) {
+    api("/v1/catalog/compat/files?brand=" + encodeURIComponent(doc.brand || "") +
+        "&model=" + encodeURIComponent(doc.model))
+      .then(function (data) {
+        if (!$("cm-list") || $("cm-title").textContent !== doc.model) return;
+        var files = data.files || [];
+        if (!files.length) return;
+        var meta = typeMeta("SCREEN");
+        $("cm-list").insertAdjacentHTML("beforeend",
+          '<div class="files-head">المخططات · ' + files.length + ' ملف</div>' +
+          files.map(function (f) {
+            var isPdf = /pdf/i.test(f.mime) || /\.pdf$/i.test(f.title);
+            return '<button class="card file" data-file="' + esc(f.id) + '" data-mime="' + esc(f.mime) +
+              '" data-title="' + esc(f.title) + '" style="border-inline-start-color:' + meta.color + '">' +
+              '<div class="top"><span class="tag" style="color:' + meta.color + ';background:' +
+              rgba(meta.color, .1) + ';border-color:' + rgba(meta.color, .28) + '">' +
+              (isPdf ? "PDF" : "IMG") + '</span>' +
+              '<span class="part-title">' + esc(f.title) + '</span>' +
+              '<span class="dim" style="font-size:11px;font-weight:700;margin-inline-start:auto">' +
+              size(f.bytes) + '</span></div>' +
+              (f.folder ? '<div class="part-extra">' + esc(f.folder) + '</div>' : "") + '</button>';
+          }).join(""));
+        Array.prototype.forEach.call($("cm-list").querySelectorAll("[data-file]"), function (node) {
+          node.addEventListener("click", function () {
+            openItem(node.dataset.file, node.dataset.title, node.dataset.mime);
+          });
+        });
+      })
+      .catch(function () {});
   }
 
   var cdTimer = null;
@@ -1065,14 +1098,12 @@
 
   function renderCompatSearchRows(q) {
     var rows = state.compatSearch || [], list = $("cd-list");
-    list.classList.add("side");
-    list.scrollLeft = 0;
+    list.classList.remove("side");
     var scope = state.compatTypePicked && state.compatType
       ? typeMeta(state.compatType).label
       : "بالأقرب أولاً";
     $("cd-sub").textContent = rows.length + " نتيجة · " + scope;
     if (!rows.length) {
-      list.classList.remove("side");
       list.innerHTML = '<div class="center">لا توجد توافقات مطابقة<br>' +
         '<span class="dim">جرّب كتابة اسم الموديل كما في التطبيق: smart 7</span></div>';
       return;
@@ -1132,6 +1163,64 @@
     var img = $("viewer-img");
     img.style.width = view.zoom * 100 + "%";
     img.style.maxWidth = "none";
+    if (view.pdf) paintPdfPage();
+  }
+
+  var pdfjsPromise = null;
+  function loadPdfJs() {
+    if (pdfjsPromise) return pdfjsPromise;
+    pdfjsPromise = new Promise(function (resolve, reject) {
+      import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.min.mjs")
+        .then(function (mod) {
+          mod.GlobalWorkerOptions.workerSrc =
+            "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.worker.min.mjs";
+          resolve(mod);
+        })
+        .catch(reject);
+    });
+    return pdfjsPromise;
+  }
+
+  /** A wrapped APK has no built-in PDF viewer, so the pages are drawn on a canvas. */
+  function renderPdf(blob) {
+    $("viewer-status").hidden = false;
+    $("viewer-status").textContent = "جارٍ تجهيز الصفحات…";
+    return loadPdfJs()
+      .then(function (pdfjs) {
+        return blob.arrayBuffer().then(function (buf) { return pdfjs.getDocument({ data: new Uint8Array(buf) }).promise; });
+      })
+      .then(function (doc) {
+        view.pdf = doc;
+        view.page = 1;
+        $("viewer-pager").hidden = doc.numPages < 2;
+        return paintPdfPage();
+      })
+      .catch(function () {
+        $("viewer-status").hidden = false;
+        $("viewer-status").textContent = "تعذر عرض ملف PDF";
+      });
+  }
+
+  function paintPdfPage() {
+    if (!view.pdf) return Promise.resolve();
+    var pageNo = Math.min(Math.max(1, view.page || 1), view.pdf.numPages);
+    return view.pdf.getPage(pageNo).then(function (page) {
+      var canvas = $("viewer-canvas");
+      var wrapWidth = ($("canvas").clientWidth || 380) - 16;
+      var base = page.getViewport({ scale: 1 });
+      var dpr = Math.min(2, window.devicePixelRatio || 1);
+      var scale = (wrapWidth / base.width) * (view.zoom || 1) * dpr;
+      var vp = page.getViewport({ scale: scale });
+      canvas.width = Math.round(vp.width);
+      canvas.height = Math.round(vp.height);
+      canvas.style.width = Math.round(vp.width / dpr) + "px";
+      canvas.style.height = Math.round(vp.height / dpr) + "px";
+      canvas.hidden = false;
+      $("viewer-img").hidden = true;
+      $("pg-info").textContent = pageNo + " / " + view.pdf.numPages;
+      $("viewer-status").hidden = true;
+      return page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+    });
   }
 
   function openItem(id, title, mime) {
@@ -1139,6 +1228,10 @@
     $("viewer-sub").textContent = "";
     $("viewer-img").hidden = true;
     $("viewer-frame").hidden = true;
+    $("viewer-canvas").hidden = true;
+    $("viewer-pager").hidden = true;
+    view.pdf = null;
+    view.page = 1;
     $("viewer-status").hidden = false;
     $("viewer-status").textContent = "جارٍ التحميل…";
     show("viewer");
@@ -1153,11 +1246,7 @@
         view.url = URL.createObjectURL(blob);
         $("viewer-sub").textContent = size(blob.size);
         if (blob.type === "application/pdf" || mime === "application/pdf") {
-          var frame = $("viewer-frame");
-          frame.src = view.url;
-          frame.hidden = false;
-          $("viewer-status").hidden = true;
-          return;
+          return renderPdf(blob);
         }
         var img = $("viewer-img");
         img.onload = function () {
@@ -1174,6 +1263,10 @@
   $("zoom-in").addEventListener("click", function () { zoomTo(view.zoom * 1.4); });
   $("zoom-out").addEventListener("click", function () { zoomTo(view.zoom / 1.4); });
   $("btn-fit").addEventListener("click", function () { zoomTo(1); });
+  $("pg-prev").addEventListener("click", function () { view.page = Math.max(1, (view.page || 1) - 1); paintPdfPage(); });
+  $("pg-next").addEventListener("click", function () {
+    view.page = Math.min(view.pdf ? view.pdf.numPages : 1, (view.page || 1) + 1); paintPdfPage();
+  });
 
   $("device-hint").textContent = "الجهاز: " + state.deviceId;
   if (state.token) {
