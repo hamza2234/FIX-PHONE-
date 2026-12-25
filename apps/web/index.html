@@ -279,13 +279,13 @@
   .tab .n{font-size:10.5px;color:var(--dim);font-weight:700}
   .tab[disabled]{opacity:.35;cursor:default}
   mark{background:rgba(255,122,24,.22);color:inherit;border-radius:4px;padding:0 2px}
-  #canvas{flex:1;position:relative;overflow:hidden;background:#EDF1F7;min-height:220px;
+  #canvas{flex:1;position:relative;overflow:hidden;background:#fff;min-height:220px;
     touch-action:none;overscroll-behavior:contain;-webkit-user-select:none;user-select:none;
     -webkit-tap-highlight-color:transparent}
   #canvas .center{position:absolute;inset:0;display:grid;place-items:center;z-index:2}
   #canvas .center[hidden]{display:none}
   /* Read, not crop: the page is laid out at fit size once, then moved by the transform. */
-  #viewer-stage{position:absolute;top:0;left:0;transform-origin:0 0;contain:paint}
+  #viewer-stage{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform}
   #viewer-stage img,#viewer-stage canvas{display:block;max-width:none;max-height:none;
     height:auto;-webkit-user-drag:none}
   /* Marks live inside the stage, so they zoom with the board they belong to. */
@@ -363,7 +363,8 @@
   .bar .back{width:34px;height:34px;border-radius:11px;box-shadow:none}
   .bar .h{flex:1;min-width:0}
   .bar .h b{font-size:15px;font-weight:900;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .bar .h span{font-size:11px;color:var(--dim)}
+  .bar .h span{font-size:11px;color:var(--dim);display:block;height:14px;line-height:14px;
+    overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .brand .logo.sm{border-radius:10px}
   .cathead{display:flex;align-items:center;gap:8px;padding:8px 4px 0}
   .cathead .catnum{font-size:11px;color:var(--dim);font-weight:700}
@@ -886,6 +887,7 @@
     if (name === "home" && state.token) loadBuildStamp();
     // A diagram is read for minutes: the screen must not sleep under the finger.
     if (typeof keepAwake === "function") keepAwake(name === "viewer");
+    if (name === "viewer" && typeof measure === "function") measure();
     if (push !== false) state.stack.push(name);
   }
   function back() {
@@ -2859,15 +2861,20 @@
   /* ---------- عارض المخطط: سحب وتكبير بالأصابع ---------- */
   var view = {
     url: "", pdf: null, page: 1,
-    scale: 1, min: 1, max: 8, tx: 0, ty: 0, baseW: 0, baseH: 0,
+    scale: 1, min: 1, max: 8, tx: 0, ty: 0, baseW: 0, baseH: 0, box: null,
     raf: 0, glide: 0, anim: 0, sharpTimer: 0
   };
 
   function stageEl() { return $("viewer-stage"); }
-  function viewBox() {
+  function measure() {
     var el = $("canvas");
-    return { w: el.clientWidth || 1, h: el.clientHeight || 1, left: el.getBoundingClientRect().left, top: el.getBoundingClientRect().top };
+    var rect = el.getBoundingClientRect();
+    view.box = {
+      w: el.clientWidth || 1, h: el.clientHeight || 1, left: rect.left, top: rect.top
+    };
+    return view.box;
   }
+  function viewBox() { return view.box || measure(); }
   function pageOf(el) {
     if (!el) return null;
     if (el === $("viewer-img")) {
@@ -2887,7 +2894,7 @@
   function layoutStage(keepZoom, el) {
     var page = el ? pageOf(el) : activePage();
     if (!page) return;
-    var box = viewBox();
+    var box = measure();
     var fit = Math.min(box.w / page.w, box.h / page.h);
     view.baseW = page.w * fit;
     view.baseH = page.h * fit;
@@ -2943,18 +2950,12 @@
     view.anim = requestAnimationFrame(step);
   }
 
-  /** The compositor only needs a layer while a finger is down. */
-  function holdLayer(on) {
-    var st = stageEl();
-    if (!st) return;
-    if (on) st.style.willChange = "transform";
-    else setTimeout(function () { if (st) st.style.willChange = ""; }, 400);
-  }
+  function holdLayer() {}
 
   function paintNow() {
     var st = stageEl();
     if (!st) return;
-    st.style.transform = "translate3d(" + Math.round(view.tx) + "px," + Math.round(view.ty) +
+    st.style.transform = "translate3d(" + view.tx.toFixed(2) + "px," + view.ty.toFixed(2) +
       "px,0) scale(" + view.scale.toFixed(4) + ")";
   }
 
@@ -3314,9 +3315,16 @@
     zoomAt(view.scale * Math.pow(1.0016, -e.deltaY), e.clientX - box.left, e.clientY - box.top);
   }, {passive: false});
 
+  var resizeTimer = 0;
   window.addEventListener("resize", function () {
-    if (!view.baseW || !$("s-viewer").classList.contains("active")) return;
-    layoutStage(true);
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      var st = stageEl();
+      if (!view.baseW || !$("s-viewer").classList.contains("active")) return;
+      if (st && st.style.visibility === "hidden") return;
+      measure();
+      layoutStage(true);
+    }, 180);
   });
 
   /* ---------- منع إطفاء الشاشة أثناء قراءة المخطط ---------- */
@@ -3439,50 +3447,87 @@
   function rasterCap() {
     var box = viewBox();
     var dpr = Math.min(2, window.devicePixelRatio || 1);
-    return Math.min(3072, Math.max(1600, Math.round(2.5 * Math.max(box.w, box.h) * dpr)));
+    return Math.min(2560, Math.max(1500, Math.round(2 * Math.max(box.w, box.h) * dpr)));
   }
 
   /** A 4000×3000 PNG decodes to a 48 MB bitmap that the phone then shrinks by
    *  hand on every frame. Decoding at screen size is what makes the drag light. */
+  var rasterCache = {}, rasterOrder = [];
+
+  function cacheRaster(url) {
+    rasterCache[markItem] = url;
+    rasterOrder.push(markItem);
+    while (rasterOrder.length > 6) {
+      var old = rasterOrder.shift();
+      if (old === markItem) continue;
+      var gone = rasterCache[old];
+      delete rasterCache[old];
+      if (gone) { try { URL.revokeObjectURL(gone); } catch (e) {} }
+    }
+  }
+
   function showRaster(blob) {
+    var cached = rasterCache[markItem];
+    if (cached) return showImage(cached);
     return headerSize(blob).then(function (size) {
-      if (!size || !size.w || !size.h || !window.createImageBitmap) return showImage();
+      if (!size || !size.w || !size.h || !window.createImageBitmap) return showImage(view.url);
       var cap = rasterCap();
       var long = Math.max(size.w, size.h);
-      if (long <= cap) return showImage();
+      if (long <= cap) return showImage(view.url);
       var k = cap / long;
       var w = Math.max(1, Math.round(size.w * k));
       var h = Math.max(1, Math.round(size.h * k));
       return createImageBitmap(blob, {resizeWidth: w, resizeHeight: h, resizeQuality: "high"})
         .then(function (bitmap) {
-          var canvas = $("viewer-canvas");
+          var canvas = document.createElement("canvas");
           canvas.width = w;
           canvas.height = h;
           var ctx = canvas.getContext("2d");
           ctx.imageSmoothingQuality = "high";
           ctx.drawImage(bitmap, 0, 0);
           if (bitmap.close) bitmap.close();
-          canvas.dataset.iw = String(w);
-          canvas.dataset.ih = String(h);
-          $("viewer-img").hidden = true;
-          layoutStage(false, canvas);
-          canvas.hidden = false;
-          $("viewer-status").hidden = true;
+          // Back to an <img>: the browser's own image path is the one that keeps
+          // large boards smooth to move, unlike a canvas layer we scale ourselves.
+          return new Promise(function (done) {
+            canvas.toBlob(function (out) {
+              done(out ? URL.createObjectURL(out) : view.url);
+            }, "image/jpeg", 0.95);
+          });
+        })
+        .then(function (url) {
+          if (url !== view.url) cacheRaster(url);
+          return showImage(url);
         });
-    }).catch(function () { return showImage(); });
+    }).catch(function () { return showImage(view.url); });
   }
 
-  function showImage() {
+  function showImage(src) {
     var img = $("viewer-img");
     $("viewer-canvas").hidden = true;
-    img.onload = function () {
-      $("viewer-canvas").hidden = true;
+    var shown = false;
+    var reveal = function () {
+      if (shown) return;
+      shown = true;
+      var status = $("viewer-status");
+      if (!img.naturalWidth) {
+        if (status) {
+          status.hidden = false;
+          status.textContent = "تعذر عرض الصورة";
+        }
+        return;
+      }
       layoutStage(false, img);
       img.hidden = false;
-      $("viewer-status").hidden = true;
+      if (status) status.hidden = true;
     };
-    img.onerror = function () { $("viewer-status").textContent = "تعذر عرض الصورة"; };
-    img.src = view.url;
+    img.onload = function () {
+      // Painting a partially decoded 15 MB PNG looks like flicker; wait for all
+      // of it, then show the page in one go.
+      if (img.decode) img.decode().then(reveal, reveal);
+      else reveal();
+    };
+    img.onerror = reveal;
+    img.src = src || view.url;
   }
 
   function resetView() {

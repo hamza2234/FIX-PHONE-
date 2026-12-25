@@ -150,6 +150,13 @@ Gotchas learned the hard way:
   `brand_rows` (~1.4 MB, once per version); `compatSearchLocal()` in `apps/web/index.html`
   mirrors `search-rows` (rank, dedupe, brand scoping via `buildOwnedIndex`). Both sides must
   change together: compare them with a query matrix before shipping a matcher edit.
+- What "flicker at open" came from, in order: the header grew a line when the file size
+  label arrived (page shoved down), a large PNG was painted while still decoding
+  (`img.decode()` now gates the reveal), the first frame was drawn before its transform was
+  written, and `will-change` was toggled on/off per gesture (layer rebuild). Keep the bar a
+  fixed height, keep the layer permanent, and keep the pixel-exact `measure()` cache so no
+  gesture forces a reflow.
+
 - The viewer never paints an unplaced frame: `layoutStage(keepZoom, el)` measures, writes
   the transform synchronously (`paintNow`) and only then may the caller unhide the element.
   The stage is hidden while a file loads, so switching diagrams does not flash.
