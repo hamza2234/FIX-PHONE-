@@ -262,7 +262,7 @@
     token: localStorage.getItem(TOKEN_KEY) || "",
     deviceId: localStorage.getItem(DEVICE_KEY) || newDeviceId(),
     mode: "schem", sections: [], section: null, device: null,
-    compatBrand: "", compatBrandLabel: "", compatType: "", compatModels: [], compatRows: [], compatMode: "models", compatBrands: [],
+    compatBrand: "", compatBrandLabel: "", compatType: "", compatModels: [], compatRows: [], compatSearch: [], compatMode: "models", compatBrands: [],
     compatGroups: [],
     stack: []
   };
@@ -530,7 +530,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25d";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-25f";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -722,7 +722,12 @@
     });
     grid.hidden = false;
     $("brands-title").textContent = "التوافقات";
-    if (!list.length) { grid.innerHTML = '<div class="center">لا توجد شركات مطابقة</div>'; return; }
+    if (!list.length) {
+      // No brand matches: fall back to a global search over every brand's compat rows.
+      if (q.length >= MIN_QUERY) return renderGlobalCompatSearch(q, grid);
+      grid.innerHTML = '<div class="center">لا توجد شركات مطابقة</div>';
+      return;
+    }
     grid.innerHTML = list.map(function (c) {
       return '<div class="brand" data-brand="' + esc(c.key) + '">' + logo(c.key, c.label, 56) +
         '<div class="name">' + esc(c.label) + '</div>' +
@@ -732,6 +737,29 @@
     Array.prototype.forEach.call(grid.querySelectorAll(".brand"), function (node) {
       node.addEventListener("click", function () { openCompatBrand(node.dataset.brand); });
     });
+  }
+
+  var globalSeq = 0;
+  function renderGlobalCompatSearch(q, grid) {
+    var seq = ++globalSeq;
+    grid.innerHTML = '<div class="center">جارٍ البحث في كل الشركات…</div>';
+    api("/v1/catalog/compat/search-rows?q=" + encodeURIComponent(q) + "&limit=80")
+      .then(function (data) {
+        if (seq !== globalSeq) return;
+        var rows = data.rows || [];
+        if (!rows.length) {
+          grid.innerHTML = '<div class="center">لا توجد توافقات مطابقة لـ «' + esc(q) + '»</div>';
+          return;
+        }
+        grid.innerHTML = '<div class="center dim" style="padding:6px 0">' + rows.length +
+          ' نتيجة في كل الشركات</div>' +
+          rows.map(function (row) { return compatSearchCard(row, q); }).join("");
+        bindCompatChips(grid, q);
+      })
+      .catch(function () {
+        if (seq !== globalSeq) return;
+        grid.innerHTML = '<div class="center">تعذر البحث</div>';
+      });
   }
 
   /* ---------- داخل الشركة: الموديلات ثم قطع كل موديل ---------- */
@@ -863,7 +891,10 @@
       n.setAttribute("aria-selected", n.dataset.type === type ? "true" : "false");
     });
     var meta = type ? typeMeta(type) : { label: "كل الأنواع" };
+    var query = String($("in-cd-search").value || "").trim();
     $("in-cd-search").placeholder = "ابحث في " + meta.label + " … مثال: smart 7";
+    // A typed query outranks the browse list: keep the search, narrow it to this type.
+    if (query.length >= MIN_QUERY) return loadCompatSearchRows(query);
     if (state.compatMode === "rows") return loadCompatRows(state.compatBrand, type);
     loadCompatModels(state.compatBrand, type);
   }
@@ -894,6 +925,13 @@
   }
 
   var BROWSE_STEP = 60;
+
+  /** One selected tab covers both vocabularies: rows say SCREEN, model docs say LCD. */
+  var TYPE_FAMILY = {
+    SCREEN: ["SCREEN", "LCD"], LCD: ["LCD", "SCREEN"],
+    BATTERY: ["BATTERY"], IC: ["IC"], FLEX: ["FLEX"], COVER: ["COVER"],
+    GLASS: ["GLASS"], INCASSABLE: ["INCASSABLE"]
+  };
 
   function renderCompatResults(query) {
     if (state.compatMode === "rows") return renderCompatRowResults(query);
@@ -1015,24 +1053,20 @@
   };
 
   function openCompatModelByName(name) {
-    var wanted = normAr(name);
-    api("/v1/catalog/compat/models?q=" + encodeURIComponent(name) + "&limit=20")
-      .then(function (data) {
-        var list = data.models || [];
-        var hit = list.filter(function (m) { return normAr(m.model) === wanted; })[0] ||
-          list.filter(function (m) { return normAr(m.model).indexOf(wanted) >= 0; })[0] || list[0];
-        if (hit) openCompatModel(hit.id);
-      })
-      .catch(function () {});
+    openCompatModelPage("name=" + encodeURIComponent(name), name);
   }
 
   function openCompatModel(id) {
+    openCompatModelPage("id=" + encodeURIComponent(id), "");
+  }
+
+  function openCompatModelPage(query, hint) {
     state.stack.push("cmodel");
-    $("cm-title").textContent = "جارٍ التحميل";
+    $("cm-title").textContent = hint || "جارٍ التحميل";
     $("cm-sub").textContent = "قطع الجهاز";
     $("cm-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
     show("cmodel");
-    api("/v1/catalog/compat/model?id=" + encodeURIComponent(id))
+    api("/v1/catalog/compat/model?" + query)
       .then(function (doc) {
         $("cm-title").textContent = doc.model;
         $("cm-sub").textContent = doc.brand + " · " + doc.parts.length + " قطعة";
@@ -1052,7 +1086,8 @@
             rgba(meta.color, .1) + ';border-color:' + rgba(meta.color, .28) + '">' + esc(meta.label) + '</span>' +
             (part.title ? '<span class="part-title">' + esc(part.title) + '</span>' : "") +
             '<span class="dim" style="font-size:11px;font-weight:700;margin-inline-start:auto">' +
-            (part.models || []).length + ' موديل</span></div>' +
+            (part.models || []).length + ' موديل' +
+            (part.variants > 1 ? ' · ' + part.variants + ' قطعة' : "") + '</span></div>' +
             (part.extra ? '<div class="part-extra">' + esc(part.extra) + '</div>' : "") +
             '<div class="chips">' + chips + '</div></div>';
         }).join("");
@@ -1068,8 +1103,85 @@
   $("in-cd-search").addEventListener("input", function (e) {
     clearTimeout(cdTimer);
     var value = e.target.value;
-    cdTimer = setTimeout(function () { renderCompatResults(value); }, 150);
+    cdTimer = setTimeout(function () { onCompatSearch(value); }, 200);
   });
+
+  /** Below two characters the loaded list is filtered; above it both compat sources are searched. */
+  function onCompatSearch(value) {
+    var q = String(value || "").trim();
+    if (q.length < MIN_QUERY) {
+      searchSeq += 1;
+      renderCompatResults(q);
+      return;
+    }
+    loadCompatSearchRows(q);
+  }
+
+  var searchSeq = 0;
+  function loadCompatSearchRows(q) {
+    var seq = ++searchSeq;
+    $("cd-sub").textContent = "جارٍ البحث…";
+    $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+    api("/v1/catalog/compat/search-rows?brand=" + encodeURIComponent(state.compatBrand) +
+        "&q=" + encodeURIComponent(q) + "&limit=150")
+      .then(function (data) {
+        if (seq !== searchSeq) return;
+        var family = TYPE_FAMILY[state.compatType] || [];
+        var rows = data.rows || [];
+        if (family.length) rows = rows.filter(function (r) { return family.indexOf(r.kind) >= 0; });
+        state.compatSearch = rows;
+        state.browseShown = BROWSE_STEP;
+        renderCompatSearchRows(q);
+      })
+      .catch(function () {
+        if (seq !== searchSeq) return;
+        $("cd-list").innerHTML = '<div class="center">تعذر البحث</div>';
+      });
+  }
+
+  function renderCompatSearchRows(q) {
+    var rows = state.compatSearch || [], list = $("cd-list");
+    $("cd-sub").textContent = rows.length + " نتيجة · " + (q ? "بحث: " + q : "");
+    if (!rows.length) {
+      list.innerHTML = '<div class="center">لا توجد توافقات مطابقة<br>' +
+        '<span class="dim">جرّب كتابة اسم الموديل كما في التطبيق: smart 7</span></div>';
+      return;
+    }
+    var shown = rows.slice(0, state.browseShown || BROWSE_STEP);
+    list.innerHTML = shown.map(function (row) { return compatSearchCard(row, q); }).join("") +
+      (rows.length > shown.length
+        ? '<button class="tab" id="cd-more" style="margin:10px auto;display:block">عرض ' +
+          Math.min(BROWSE_STEP, rows.length - shown.length) + ' أخرى (' +
+          (rows.length - shown.length) + ' متبقية)</button>'
+        : "");
+    var more = $("cd-more");
+    if (more) more.addEventListener("click", function () {
+      state.browseShown = (state.browseShown || BROWSE_STEP) + BROWSE_STEP;
+      renderCompatSearchRows(q);
+    });
+    bindCompatChips(list, q);
+  }
+
+  /** One complete compat row: the part plus every phone that fits it. */
+  function compatSearchCard(row, query) {
+    var meta = typeMeta(row.kind);
+    var models = (row.models || []).map(function (m) { return m.model; });
+    var chips = models.map(function (m) {
+      return '<button class="chip' + (normAr(m).indexOf(normAr(query)) >= 0 && query ? " hit" : "") +
+        '" data-chip="' + esc(m) + '">' + mark(m, query) + '</button>';
+    }).join("");
+    return '<div class="card" style="border-inline-start-color:' + meta.color + '">' +
+      '<div class="top"><span class="tag" style="color:' + meta.color + ';background:' +
+      rgba(meta.color, .1) + ';border-color:' + rgba(meta.color, .28) + '">' + meta.icon + " " +
+      esc(meta.label) + '</span>' +
+      (row.title ? '<span class="part-title">' + mark(row.title, query) + '</span>' : "") +
+      (row.model ? '<span class="sub-inline">' + esc(row.model) + '</span>' : "") +
+      '<span class="dim" style="font-size:11px;font-weight:700;margin-inline-start:auto">' +
+      models.length + ' موديل' +
+      (row.variants > 1 ? ' · ' + row.variants + ' قطعة' : "") + '</span></div>' +
+      (row.extra ? '<div class="part-extra">' + esc(row.extra) + '</div>' : "") +
+      '<div class="chips">' + chips + '</div></div>';
+  }
 
   var view = { url: "", zoom: 1 };
 

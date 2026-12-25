@@ -401,36 +401,186 @@ interface RawPart {
 const PART_KINDS = ["lcd", "battery", "ic", "flex", "cover"] as const;
 
 /** Every part of one model with the complete list of phones it also fits. */
+/** Lower-cased, single-spaced, zero-width stripped — how the app compares names. */
+function normModel(raw: string): string {
+  return raw.replace(/\u200b/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function tokensOf(q: string): string[] {
+  return normModel(q).split(" ").filter(Boolean);
+}
+
+type CompatCard = {
+  kind: string;
+  title: string;
+  extra: string;
+  models: { brand: string; model: string; image: string }[];
+  variants: number;
+  source?: string;
+  model?: string;
+};
+
+/**
+ * The source ships one row per physical part, so a screen shared by 11 parts
+ * arrives as 11 identical phone lists. Keep one card and state how many parts
+ * carry it.
+ */
+function dedupeCards(cards: CompatCard[]): CompatCard[] {
+  const seen = new Map<string, CompatCard>();
+  for (const card of cards) {
+    const key = [card.kind, card.models.map((m) => normModel(m.model)).sort().join("|")].join("::");
+    const hit = seen.get(key);
+    if (hit) hit.variants += 1;
+    else seen.set(key, card);
+  }
+  return [...seen.values()];
+}
+
+/** Every part row of one brand that lists this model, with the full phone list. */
+async function rowsForModel(
+  db: D1Database,
+  model: string,
+): Promise<CompatCard[]> {
+  const wanted = normModel(model);
+  const { results } = await db
+    .prepare(
+      `SELECT id, brand, type, sub, models FROM compat_rows WHERE LOWER(models) LIKE ?
+        ORDER BY sort, id`,
+    )
+    .bind(`%${wanted}%`)
+    .all<{ id: string; brand: string; type: string; sub: string; models: string }>();
+  return (results ?? [])
+    .filter((row) => safeJson<string[]>(row.models, []).some((m) => normModel(m) === wanted))
+    .map<CompatCard>((row) => ({
+      kind: row.type,
+      title: row.sub ?? "",
+      extra: "",
+      variants: 1,
+      models: safeJson<string[]>(row.models, []).map((m) => ({
+        brand: row.brand,
+        model: m,
+        image: "",
+      })),
+    }));
+}
+
 catalogRoutes.get("/catalog/compat/model", async (c) => {
   const id = (c.req.query("id") ?? "").trim();
-  if (!id) return c.json({ error: "id_required" }, 400);
+  const name = (c.req.query("name") ?? "").trim();
+  if (!id && !name) return c.json({ error: "id_required" }, 400);
 
-  const row = await c.env.DB.prepare(
-    `SELECT id, brand, model, data FROM compat_model_docs WHERE id = ?`,
-  )
-    .bind(id)
-    .first<{ id: string; brand: string; model: string; data: string }>();
-  if (!row) return c.json({ error: "not_found" }, 404);
+  const doc = id
+    ? await c.env.DB.prepare(`SELECT id, brand, model, data FROM compat_model_docs WHERE id = ?`)
+        .bind(id)
+        .first<{ id: string; brand: string; model: string; data: string }>()
+    : await c.env.DB.prepare(
+        `SELECT id, brand, model, data FROM compat_model_docs WHERE LOWER(model) = ? LIMIT 1`,
+      )
+        .bind(name.toLowerCase())
+        .first<{ id: string; brand: string; model: string; data: string }>();
 
-  const doc = safeJson<Record<string, unknown>>(row.data, {});
-  const parts = PART_KINDS.flatMap((kind) =>
-    ((doc[kind] as RawPart[] | undefined) ?? []).map((part) => ({
-      kind: kind.toUpperCase(),
-      title: part.title ?? part.panel ?? "",
-      extra: part.extra ?? "",
-      models: (part.compat ?? [])
-        .map((m) => ({ brand: m.brand ?? "", model: m.model ?? "", image: m.image ?? "" }))
-        .filter((m) => m.model),
-    })),
-  ).filter((p) => p.title || p.models.length);
+  const modelName = doc?.model ?? name;
+  if (!modelName) return c.json({ error: "not_found" }, 404);
+
+  const docParts = doc
+    ? PART_KINDS.flatMap((kind) =>
+        ((safeJson<Record<string, unknown>>(doc.data, {})[kind] as RawPart[] | undefined) ?? []).map(
+          (part) => ({
+            kind: kind.toUpperCase(),
+            title: part.title ?? part.panel ?? "",
+            extra: part.extra ?? "",
+            models: (part.compat ?? [])
+              .map((m) => ({ brand: m.brand ?? "", model: m.model ?? "", image: m.image ?? "" }))
+              .filter((m) => m.model),
+          }),
+        ),
+      ).filter((p) => p.title || p.models.length)
+    : [];
+
+  const partRows = dedupeCards(await rowsForModel(c.env.DB, modelName));
+  if (!doc && !partRows.length) return c.json({ error: "not_found" }, 404);
 
   return c.json({
-    id: row.id,
-    brand: row.brand,
-    model: row.model,
-    image: String((doc.selfImage as string) ?? ""),
-    parts,
+    id: doc?.id ?? "",
+    brand: doc?.brand ?? "",
+    model: modelName,
+    image: doc ? String((safeJson<Record<string, unknown>>(doc.data, {}).selfImage as string) ?? "") : "",
+    parts: [...partRows, ...docParts],
   });
+});
+
+/**
+ * Search over both compat sources the app ships: the per-model docs (each part
+ * with its phone list) and the part rows. Every hit is a complete row.
+ */
+catalogRoutes.get("/catalog/compat/search-rows", async (c) => {
+  const q = (c.req.query("q") ?? "").trim();
+  const tokens = tokensOf(q);
+  if (!tokens.length) return c.json({ total: 0, rows: [] });
+  const brandKey = (c.req.query("brand") ?? "").trim().toLowerCase();
+  const scoped = brandKey ? await resolveBrand(c.env.DB, brandKey) : null;
+  const limit = clampLimit(c.req.query("limit") ?? "120");
+
+  const hitsModel = (name: string) => {
+    const hay = normModel(name);
+    return tokens.every((t) => hay.includes(t));
+  };
+
+  // Part rows: a row matches when one of its phones matches every token.
+  const filter = scoped ? brandFilter(scoped) : { conds: [], binds: [] };
+  const conds = [...filter.conds, tokens.map(() => "LOWER(models) LIKE ?").join(" AND ")];
+  const { results: rowHits } = await c.env.DB.prepare(
+    `SELECT id, brand, type, sub, models FROM compat_rows${whereSql(conds)} ORDER BY sort, id LIMIT 2000`,
+  )
+    .bind(...filter.binds, ...tokens.map((t) => `%${t}%`))
+    .all<{ id: string; brand: string; type: string; sub: string; models: string }>();
+
+  const rows = (rowHits ?? [])
+    .map((row) => ({ row, models: safeJson<string[]>(row.models, []) }))
+    .filter((hit) => hit.models.some(hitsModel))
+    .map<CompatCard>((hit) => ({
+      kind: hit.row.type,
+      title: hit.row.sub ?? "",
+      extra: "",
+      variants: 1,
+      source: "row",
+      models: hit.models.map((m) => ({ brand: hit.row.brand, model: m, image: "" })),
+    }));
+
+  // Model docs: a model matches by name; each of its parts becomes a full row.
+  const docConds = [tokens.map(() => "search_text LIKE ?").join(" AND ")];
+  const docBinds = tokens.map((t) => `%${t}%`);
+  if (scoped) {
+    docConds.push("UPPER(brand) = UPPER(?)");
+    docBinds.push(scoped.baseKey);
+  }
+  const { results: docHits } = await c.env.DB.prepare(
+    `SELECT id, brand, model, data FROM compat_model_docs${whereSql(docConds)} LIMIT 300`,
+  )
+    .bind(...docBinds)
+    .all<{ id: string; brand: string; model: string; data: string }>();
+
+  const docs = (docHits ?? [])
+    .filter((doc) => hitsModel(doc.model))
+    .flatMap((doc) => {
+      const data = safeJson<Record<string, unknown>>(doc.data, {});
+      return PART_KINDS.flatMap((kind) =>
+        ((data[kind] as RawPart[] | undefined) ?? []).map<CompatCard>((part) => ({
+          kind: kind.toUpperCase(),
+          title: part.title ?? part.panel ?? "",
+          extra: part.extra ?? "",
+          variants: 1,
+          source: "doc",
+          model: doc.model,
+          models: (part.compat ?? [])
+            .map((m) => ({ brand: m.brand ?? "", model: m.model ?? "", image: m.image ?? "" }))
+            .filter((m) => m.model),
+        })),
+      ).filter((p) => p.title || p.models.length);
+    });
+
+  const all = dedupeCards([...rows, ...docs]).slice(0, limit);
+  return c.json({ total: all.length, rows: all });
 });
 
 interface BrandRow {

@@ -449,6 +449,26 @@ describe("compat library", () => {
     expect(body.brands.map((b) => b.key)).toEqual(expect.arrayContaining(["lenovo", "lg"]));
   });
 
+  it("searches both compat sources and returns complete rows", async () => {
+    const res = await call("/v1/catalog/compat/search-rows?q=infinix%20hot%2010");
+    const body = (await res.json()) as {
+      rows: { kind: string; models: { model: string }[]; source: string }[];
+    };
+    expect(res.status).toBe(200);
+    expect(body.rows.length).toBeGreaterThan(0);
+    expect(body.rows.every((r) => r.models.length > 0)).toBe(true);
+    expect(body.rows.some((r) => r.models.length > 1)).toBe(true);
+    expect(body.rows.some((r) => r.source === "doc")).toBe(true);
+  });
+
+  it("opens a model page by name with the part rows that list it", async () => {
+    const res = await call("/v1/catalog/compat/model?name=" + encodeURIComponent("Infinix Hot 10"));
+    const body = (await res.json()) as { model: string; parts: { kind: string; models: { model: string }[] }[] };
+    expect(res.status).toBe(200);
+    expect(body.model.toLowerCase()).toContain("infinix hot 10");
+    expect(body.parts.length).toBeGreaterThan(0);
+  });
+
   it("returns every part of a model with all phones it fits", async () => {
     const list = (await (await call("/v1/catalog/compat/models?q=infinix%20hot%2010")).json()) as {
       models: { id: string; model: string }[];
@@ -461,7 +481,9 @@ describe("compat library", () => {
     };
     expect(body.parts.length).toBeGreaterThan(0);
     const kinds = body.parts.map((p) => p.kind);
-    expect(kinds.every((k) => ["LCD", "BATTERY", "IC", "FLEX", "COVER"].includes(k))).toBe(true);
+    expect(kinds.every((k) =>
+      ["LCD", "BATTERY", "IC", "FLEX", "COVER", "SCREEN", "GLASS", "INCASSABLE"].includes(k),
+    )).toBe(true);
     const first = body.parts[0];
     expect(first.models.length).toBeGreaterThan(0);
     expect(first.models.every((m) => m.model.length > 0)).toBe(true);

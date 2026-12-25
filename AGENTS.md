@@ -68,7 +68,18 @@ a sub-brand key), `/v1/catalog/compat/models?q=&brand=&type=` (model search **an
 with a `brand` and no `q` it returns every model of that brand, dedupes `Redmi 9A` vs
 `Xiaomi Redmi 9A`, and carries `counts.{lcd,battery,ic,flex,cover}`),
 `/v1/catalog/compat/model-types?brand=` (how many models carry each part kind — the type
-tabs), `/v1/catalog/compat/model?id=` (all parts of one model).
+tabs), `/v1/catalog/compat/model?id=|name=` (every part of one model: the part rows that
+list it **plus** its doc parts), `/v1/catalog/compat/search-rows?q=&brand=` (one complete
+row per hit, union of both sources).
+
+The two compat sources only overlap partly, so search must read both: `compat_rows` says a
+part fits phones X,Y,Z (up to 50 models per row) while `compat_model_docs` says model M has
+parts A,B (3.3 phones per part on average, 339 empty). Searching a phone name in the app
+returns part rows — 11 results for an itel screen shared by 11 part numbers — so
+`search-rows` reads rows whose phone list matches **and** doc parts of matching models.
+Identical phone lists are collapsed per query and the card states how many parts carry
+them (`variants`), otherwise the same 24-phone list repeats 11 times. Type tabs map the two
+vocabularies through `TYPE_FAMILY` (rows say SCREEN/GLASS, docs say LCD/COVER).
 
 UI: the brand grid states **model** counts (`compat_model_docs`, the app's
 `compatibility_search`), not part-row counts — Xiaomi 336, Realme 319, Infinix 198,
