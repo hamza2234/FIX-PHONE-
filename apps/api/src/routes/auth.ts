@@ -53,8 +53,16 @@ authRoutes.use("*", async (c, next) => {
       if (created) {
         await bindDevice(c.env.DB, created.id, deviceId);
         // Every new account starts with the trial the owner set in the dashboard.
+        // A row always exists, even with zero days: a silent absence made "no
+        // subscription" look like a lost subscription.
         const days = await trialDays(c.env.DB);
-        if (days > 0) await grantDays(c.env.DB, created.id, days);
+        const stamp = Date.now();
+        await c.env.DB.prepare(
+          `INSERT INTO subscriptions (id, user_id, plan_id, status, period_end, created_at, updated_at)
+           VALUES (?, ?, 'trial', 'active', ?, ?, ?)`,
+        )
+          .bind(`sub_${created.id}`, created.id, stamp + days * 86400000, stamp, stamp)
+          .run();
       }
     }
     return;
