@@ -21,6 +21,12 @@
   body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
     display:flex;flex-direction:column;overscroll-behavior:none}
   body.booting .screen{visibility:hidden}
+  .bstrip{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .bstrip::-webkit-scrollbar{display:none}
+  .bchip{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 10px;border-radius:16px;border:1px solid var(--line);background:var(--card);min-width:64px}
+  .bchip.on{border-color:var(--accent);background:rgba(255,196,84,.12)}
+  .bchip .bglyph{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:14px;background:var(--bg);color:var(--ink)}
+  .bchip span{font-size:11px;color:var(--muted)}
   .screen{display:none;flex:1;min-height:0;flex-direction:column}
   .screen.active{display:flex}
   header,nav,.grid,.rows,.cards,.bar,.tiles{width:100%;max-width:860px;margin-inline:auto;box-sizing:border-box}
@@ -429,6 +435,7 @@
   </div>
   <div class="tabs" id="cd-subbrands" hidden></div>
   <div class="tabs" id="cd-types"></div>
+  <div class="bstrip" id="cd-brands"></div>
   <div class="search">
     <span>🔍</span>
     <input id="in-cd-search" placeholder="اكتب موديل الهاتف، مثل: Smart 7" autocomplete="off" />
@@ -817,15 +824,37 @@
     if ($("in-cd-search")) $("in-cd-search").value = "";
     compatTypeTabs(type);
     show("cdevs");
-    var all = localSearch("");
-    if (all) {
-      state.compatSearch = all;
-      state.browseShown = Math.max(MAX_ROWS, all.length);
-      renderCompatSearchRows("");
-    } else {
-      $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
-      prefetchCompat();
-    }
+    state.compatSearch = [];
+    $("cd-list").innerHTML = "";
+    $("cd-sub").textContent = "اكتب اسم الهاتف أو اختر شركة";
+    renderBrandStrip(type);
+    if (!compatSnapshot()) prefetchCompat();
+  }
+
+  /** Brand icons in a scrolling strip; nothing else fills the screen until you type. */
+  function renderBrandStrip(type) {
+    var box = $("cd-brands");
+    if (!box) return;
+    var snap = compatSnapshot();
+    var counts = (snap && snap.brands) || {};
+    var keys = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
+    if (!keys.length) { box.innerHTML = ""; return; }
+    box.innerHTML = keys.map(function (k) {
+      var on = (state.compatBrand || "") === k ? " on" : "";
+      var glyph = String(k).slice(0, 2).toUpperCase();
+      return '<button class="bchip' + on + '" data-brand="' + k + '">' +
+        '<span class="bglyph">' + glyph + '</span><span>' + k + '</span></button>';
+    }).join("");
+    Array.prototype.forEach.call(box.querySelectorAll("[data-brand]"), function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute("data-brand");
+        state.compatBrand = state.compatBrand === k ? "" : k;
+        renderBrandStrip(state.compatType);
+        var q = $("in-cd-search").value.trim();
+        if (!q) { $("cd-list").innerHTML = ""; return; }
+        loadCompatSearchRows(q);
+      };
+    });
   }
 
   function loadSections() {
@@ -939,7 +968,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26k", APP_VERSION = "2.1.1";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26m", APP_VERSION = "2.1.1";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -1601,6 +1630,7 @@
     var snap = compatSnapshot();
     if (!snap || !snap.rows) return null;
     var toks = q.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (!toks.length) return [];
     var brandKey = (state.compatBrand || "").toLowerCase();
     var BRAND_GROUP = { infinix: ["infinix", "tecno"], tecno: ["infinix", "tecno"] };
     var brandSet = brandKey ? (BRAND_GROUP[brandKey] || [brandKey]) : null;
@@ -1640,6 +1670,7 @@
       state.compatSearch = local;
       state.browseShown = Math.max(MAX_ROWS, local.length);
       renderCompatSearchRows(q);
+      return;
     }
     var seq = ++searchSeq;
     if (!local || !local.length) {
