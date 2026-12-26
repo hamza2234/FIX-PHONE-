@@ -265,12 +265,30 @@ interface CompatRowOut {
 }
 
 /** 100 for the model itself, then by how many of the typed words it carries. */
+/** "+" is a word: "smart 7 plus" has to find "SMART 7+", as on the screen. */
+const plain = (value: string) => fold(value.replace(/\+/g, " plus "));
+
+/**
+ * A token matches at a word start only, so "6" does not hit the 6 inside
+ * "v60" — the same rule the compat screen applies.
+ */
+function tokenHits(text: string, token: string): boolean {
+  if (!token) return false;
+  const hay = plain(text);
+  let at = hay.indexOf(token);
+  while (at >= 0) {
+    if (at === 0 || hay.charAt(at - 1) === " ") return true;
+    at = hay.indexOf(token, at + 1);
+  }
+  return false;
+}
+
 function rowScore(model: string, plan: Plan): number {
-  const hay = fold(model);
+  const hay = plain(model);
   const device = fold(plan.device);
   if (!device) return 0;
   if (hay === device || hay.endsWith(" " + device)) return 100;
-  const hits = plan.tokens.filter((token) => hay.includes(token)).length;
+  const hits = plan.tokens.filter((token) => tokenHits(model, token)).length;
   return Math.max(40, Math.round((hits / Math.max(1, plan.tokens.length)) * 96));
 }
 
@@ -306,21 +324,27 @@ async function compatRows(env: Env, plan: Plan): Promise<CompatRowOut[]> {
   )
     .bind(...tokens.map((token) => like(token)))
     .all<{ id: string; brand: string; model: string }>();
-  const models = modelRows.results ?? [];
-  if (!models.length) return [];
+  // LIKE is lenient (it finds the 6 in "v60"); the strict word rule decides.
+  const models = (modelRows.results ?? []).filter((row) =>
+    tokens.every((token) => tokenHits(row.model, token)),
+  );
+  // No device_models hit does not end the search: the screen's own rows carry
+  // names the normalised table never got ("INFINIX SMART 7+").
 
   const category = plan.bucket ? CATEGORY_OF[plan.bucket] : "";
   const ids = models.map((row) => row.id);
-  const { results: parts } = await env.DB.prepare(
-    `SELECT p.id, p.category, p.name, p.sku, c.model_id
-       FROM compatibilities c JOIN parts p ON p.id = c.part_id
-      WHERE c.model_id IN (${ids.map(() => "?").join(",")})
-        AND (? = '' OR upper(p.category) = ?)
-      ORDER BY p.category, p.name
-      LIMIT 40`,
-  )
-    .bind(...ids, category, category)
-    .all<{ id: string; category: string; name: string; sku: string | null; model_id: string }>();
+  const { results: parts } = ids.length
+    ? await env.DB.prepare(
+        `SELECT p.id, p.category, p.name, p.sku, c.model_id
+           FROM compatibilities c JOIN parts p ON p.id = c.part_id
+          WHERE c.model_id IN (${ids.map(() => "?").join(",")})
+            AND (? = '' OR upper(p.category) = ?)
+          ORDER BY p.category, p.name
+          LIMIT 40`,
+      )
+        .bind(...ids, category, category)
+        .all<{ id: string; category: string; name: string; sku: string | null; model_id: string }>()
+    : { results: [] as { id: string; category: string; name: string; sku: string | null; model_id: string }[] };
   // An empty parts answer still leaves the screen's own rows to search below.
   const partIds = [...new Set((parts ?? []).map((row) => row.id))];
   const { results: fits } = partIds.length
@@ -402,7 +426,7 @@ async function compatRows(env: Env, plan: Plan): Promise<CompatRowOut[]> {
       continue;
     }
     if (!list.length) continue;
-    const fitted = list.filter((model) => tokens.every((token) => fold(model).includes(token)));
+    const fitted = list.filter((model) => tokens.every((token) => tokenHits(model, token)));
     if (!fitted.length) continue;
     const set = new Set(list.map((model) => fold(model)));
     const twin = seen.find((other) => {
