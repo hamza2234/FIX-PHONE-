@@ -2,17 +2,15 @@ name: Release AAB
 
 on:
   workflow_dispatch:
-    inputs:
-      track:
-        description: "Play track to upload to (leave empty to only build)"
-        required: false
-        default: ""
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -24,58 +22,38 @@ jobs:
       - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v3
 
-      # The APK ships the site, so the bundled copy must match apps/web byte for byte.
+      # The app ships the site, so the bundled copy must match apps/web byte for byte.
       - name: Wrap the site into the app
         run: |
           cp apps/web/index.html apps/android/app/src/main/assets/www/index.html
           cmp apps/web/index.html apps/android/app/src/main/assets/www/index.html
 
-      - name: Restore the upload key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::KEYSTORE_BASE64 is not set - the bundle cannot be signed."
-            exit 1
-          fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-
-      - name: Build the signed bundle
+      # Unsigned here on purpose: the upload key stays on the machine that signs,
+      # so the bundle is signed with jarsigner afterwards.
+      - name: Build the bundle
         working-directory: apps/android
-        env:
-          STORE_FILE: ${{ runner.temp }}/upload.jks
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle :app:bundleRelease --no-daemon
 
       - name: Report what was built
         working-directory: apps/android
         run: |
           AAB=$(ls app/build/outputs/bundle/release/*.aab)
-          echo "bundle: $AAB"
-          echo "size: $(du -h "$AAB" | cut -f1)"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump packagename "$AAB" || true
-          unzip -l "$AAB" | head -5
+          echo "bundle: $AAB ($(du -h "$AAB" | cut -f1))"
+          unzip -l "$AAB" | head -8
+          sha256sum "$AAB" > "$AAB.sha256"
+          cat "$AAB.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
           name: release-aab
-          path: apps/android/app/build/outputs/bundle/release/*.aab
+          path: |
+            apps/android/app/build/outputs/bundle/release/*.aab
+            apps/android/app/build/outputs/bundle/release/*.sha256
           if-no-files-found: error
 
-      - name: Upload to Google Play
-        if: inputs.track != ''
-        env:
-          PLAY_SA_JSON: ${{ secrets.PLAY_SA_JSON }}
-          PLAY_SA_KEY: ${{ runner.temp }}/play-sa.json
-          PLAY_PACKAGE: com.fixphone.teko
-          TRACK: ${{ inputs.track }}
-        run: |
-          if [ -z "$PLAY_SA_JSON" ]; then
-            echo "::error::PLAY_SA_JSON is not set."
-            exit 1
-          fi
-          printf '%s' "$PLAY_SA_JSON" > "$RUNNER_TEMP/play-sa.json"
-          pip install --quiet google-api-python-client google-auth
-          python3 tools/playctl.py bundle "$(ls apps/android/app/build/outputs/bundle/release/*.aab)" --track "$TRACK"
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: |
+            apps/android/app/build/outputs/bundle/release/*.aab
+            apps/android/app/build/outputs/bundle/release/*.sha256
