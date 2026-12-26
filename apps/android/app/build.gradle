@@ -5,8 +5,8 @@ plugins {
 def keystorePath = System.getenv("STORE_FILE")
 
 android {
-    namespace "com.fixphone.app"
-    compileSdk 34
+    namespace "com.fixphone.teko"
+    compileSdk 36
 
     sourceSets {
         main {
@@ -15,11 +15,11 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.fixphone.app"
+        applicationId "com.fixphone.teko"
         minSdk 24
-        targetSdk 34
-        versionCode 8
-        versionName "2.2.1"
+        targetSdk 36
+        versionCode 13
+        versionName "2.2.6"
     }
 
     signingConfigs {

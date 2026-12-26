@@ -24,21 +24,22 @@ export async function bindDevice(
     .run();
 }
 
-/** The account this handset already has, even when its stored id was wiped. */
+/** The account this handset already has, even when its stored id was wiped.
+ *  The handset fingerprint identifies the phone; the network address cannot,
+ *  because mobile carriers rotate it constantly and would lock real users out. */
 export async function samePhoneOwner(
   db: D1Database,
   fpHash: string,
-  ipHash: string,
   since: number,
   userId = "",
 ): Promise<{ id: string; email: string } | null> {
-  if (!fpHash || !ipHash) return null;
+  if (!fpHash) return null;
   const filter = userId ? " AND b.user_id = ?" : "";
-  const params = userId ? [fpHash, ipHash, since, userId] : [fpHash, ipHash, since];
+  const params = userId ? [fpHash, since, userId] : [fpHash, since];
   return db
     .prepare(
       `SELECT u.id, u.email FROM device_bindings b JOIN "user" u ON u.id = b.user_id
-        WHERE b.fp_hash = ? AND b.ip_hash = ? AND b.bound_at > ?${filter}
+        WHERE b.fp_hash = ? AND b.bound_at > ?${filter}
         LIMIT 1`,
     )
     .bind(...params)

@@ -1,4 +1,4 @@
-package com.fixphone.app;
+package com.fixphone.teko;
 
 import android.app.Activity;
 import android.content.Context;

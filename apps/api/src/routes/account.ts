@@ -103,3 +103,48 @@ accountRoutes.get("/status", async (c) => {
     server_time: now,
   });
 });
+
+const DELETION_GRACE_DAYS = 7;
+
+/**
+ * Self-service account deletion, required by Google Play for apps with
+ * accounts. The account is parked for a week instead of wiped: the row stays so
+ * the phone is still claimed and the account still banned, which stops one
+ * handset from minting a fresh account every few minutes. The daily cron in
+ * lib/purge.ts performs the final delete once purge_after passes.
+ */
+accountRoutes.delete("/", async (c) => {
+  const user = c.get("user");
+  if (user.role === "owner") return c.json({ error: "owner_account" }, 409);
+
+  const db = c.env.DB;
+  const now = Date.now();
+  const existing = await db
+    .prepare("SELECT purge_after FROM account_deletions WHERE user_id = ?")
+    .bind(user.id)
+    .first<{ purge_after: number }>();
+  if (existing) {
+    return c.json({ pending: true, purge_after: existing.purge_after, grace_days: DELETION_GRACE_DAYS });
+  }
+
+  const purgeAfter = now + DELETION_GRACE_DAYS * DAY;
+  const binding = await db
+    .prepare("SELECT device_id FROM device_bindings WHERE user_id = ?")
+    .bind(user.id)
+    .first<{ device_id: string }>();
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO account_deletions (user_id, email, device_id, requested_at, purge_after)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .bind(user.id, user.email, binding?.device_id ?? null, now, purgeAfter),
+    db
+      .prepare('UPDATE "user" SET banned = 1, "banReason" = ?, "updatedAt" = ? WHERE id = ?')
+      .bind("account_deletion_requested", new Date(now).toISOString(), user.id),
+    db.prepare('DELETE FROM "session" WHERE "userId" = ?').bind(user.id),
+  ]);
+
+  return c.json({ pending: true, purge_after: purgeAfter, grace_days: DELETION_GRACE_DAYS });
+});

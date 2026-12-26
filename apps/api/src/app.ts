@@ -13,6 +13,7 @@ import { assistantRoutes } from "./routes/assistant";
 import { appConfigRoutes } from "./routes/appconfig";
 import { catalogRoutes } from "./routes/catalog";
 import { dashboardRoutes } from "./routes/dashboard";
+import { legalRoutes } from "./routes/legal";
 import { mediaRoutes } from "./routes/media";
 
 export const app = new Hono<AppEnv>();
@@ -60,7 +61,7 @@ app.get("/v1/device/check", async (c) => {
   // password is typed instead of after.
   const fp = (c.req.query("fp") ?? c.req.header("x-device-fp") ?? "").trim();
   const samePhone = deviceId.startsWith("dev-") && /^[0-9a-fA-F]{8,64}$/.test(fp)
-    ? await samePhoneOwner(c.env.DB, hashPart(fp), hashPart(c.req.header("cf-connecting-ip") ?? ""), Date.now() - 7 * 86_400_000)
+    ? await samePhoneOwner(c.env.DB, hashPart(fp), Date.now() - 7 * 86_400_000)
     : null;
   const owner = (await deviceOwner(c.env.DB, deviceId)) ?? samePhone;
   const support = await c.env.DB.prepare("SELECT value FROM app_config WHERE key = 'support_phone'")
@@ -113,6 +114,7 @@ app.route("/v1", assistantRoutes);
 app.route("/v1", catalogRoutes);
 app.route("/v1/media", mediaRoutes);
 app.route("/admin", dashboardRoutes);
+app.route("/", legalRoutes);
 // One page, two names: the old /dashboard link redirects to the live one.
 app.get("/dashboard", (c) => c.redirect("/admin"));
 app.get("/dashboard/*", (c) => c.redirect("/admin"));

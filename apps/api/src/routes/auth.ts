@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { getAuth } from "../auth";
-import { trialDays } from "../lib/access";
+import { isReviewAccount, trialDays } from "../lib/access";
 import {
   bindDevice,
   boundDevice,
@@ -192,6 +192,8 @@ authRoutes.use("*", async (c, next) => {
   // Staff are exempt: locking the owner out also locks the recovery path.
   if (account.role === "owner" || account.role === "admin") return next();
 
+  if (await isReviewAccount(c.env.DB, account.email)) return next();
+
   const bound = await boundDevice(c.env.DB, account.id);
   if (!bound) {
     await next();
@@ -204,15 +206,8 @@ authRoutes.use("*", async (c, next) => {
   // Same phone, forgotten id (app data cleared, or the shell changed its
   // hashing): the account follows the handset instead of being locked out.
   const fp = fingerprintOf((name) => c.req.header(name));
-  const ip = c.req.header("cf-connecting-ip") ?? "";
   const handset = isBrowserId(deviceId)
-    ? await samePhoneOwner(
-        c.env.DB,
-        hashPart(fp),
-        hashPart(ip),
-        Date.now() - SAME_PHONE_DAYS * 86_400_000,
-        account.id,
-      )
+    ? await samePhoneOwner(c.env.DB, hashPart(fp), Date.now() - SAME_PHONE_DAYS * 86_400_000, account.id)
     : null;
   if (handset) {
     await rebindDevice(c.env.DB, account.id, deviceId);

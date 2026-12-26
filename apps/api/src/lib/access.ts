@@ -24,6 +24,20 @@ export async function lockMode(db: D1Database): Promise<LockMode> {
   return value === "subscribers" || value === "closed" ? value : "off";
 }
 
+/** Accounts the store reviewers sign in with. The one-device rule would block
+ *  them, because they test on a handset we never saw. Override with the
+ *  app_config key `review_emails` (comma separated) when the demo changes. */
+const DEFAULT_REVIEW_EMAILS = ["9677701234567@phone.local"];
+
+export async function isReviewAccount(db: D1Database, email: string): Promise<boolean> {
+  const configured = await configValue(db, "review_emails", "");
+  const list = (configured || DEFAULT_REVIEW_EMAILS.join(","))
+    .split(",")
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(email.toLowerCase());
+}
+
 export async function trialDays(db: D1Database): Promise<number> {
   return Math.max(0, Math.min(3650, Number(await configValue(db, "trial_days", "3")) || 0));
 }

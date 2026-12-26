@@ -92,6 +92,17 @@
   .stat .copy{align-self:flex-start;margin-top:2px;border:1px solid var(--surface2);background:var(--surface);
     color:var(--dim);border-radius:9px;padding:4px 9px;font-size:11px;font-weight:800;cursor:pointer}
   .sheet-note{color:var(--dim);font-size:11.5px;margin-top:12px;line-height:1.7;text-align:start;
+  .consent{display:flex;gap:9px;align-items:flex-start;margin:10px 0 4px;font-size:12px;
+    line-height:1.7;color:var(--dim);text-align:start;cursor:pointer}
+  .consent input{width:17px;height:17px;margin:2px 0 0;flex:0 0 auto;accent-color:currentColor}
+  .consent a{color:inherit;text-decoration:underline}
+  .acct-danger{margin-top:26px;padding-top:10px;text-align:center}
+  .acct-danger #acct-delete{border:0;background:transparent;color:var(--dim);opacity:.55;
+    font-size:11px;padding:6px 8px;text-decoration:underline;width:auto}
+  .acct-danger #acct-delete:active{opacity:.9}
+  .acct-danger .confirmrow{display:flex;gap:8px;margin-top:8px}
+  .acct-danger .confirmrow .btn{width:auto;flex:1;font-size:12.5px}
+  .acct-danger .confirmrow .btn#acct-delete-yes{border-color:#c0392b;color:#c0392b}
     background:#F7F9FD;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 
   .blocked{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;
@@ -623,6 +634,13 @@
     <div class="hint" id="device-hint"></div>
     <div class="hint"><button class="linkbtn" id="btn-forgot">نسيت كلمة المرور؟</button></div>
     <div class="buildtag" id="build-tag"></div>
+    <div class="hint legallinks">
+      <a href="https://fixphone-gate.hmzzhproxy29127.workers.dev/privacy" target="_blank" rel="noopener">سياسة الخصوصية</a>
+      <span aria-hidden="true">·</span>
+      <a href="https://fixphone-gate.hmzzhproxy29127.workers.dev/terms" target="_blank" rel="noopener">اتفاقية الاستخدام</a>
+      <span aria-hidden="true">·</span>
+      <a href="https://fixphone-gate.hmzzhproxy29127.workers.dev/delete-account" target="_blank" rel="noopener">حذف الحساب</a>
+    </div>
     <div class="claimbox" id="claimbox" hidden>
       <b>لديك حساب على هذا الهاتف بالفعل</b>
       <p id="claim-text"></p>
@@ -672,8 +690,14 @@
       <input class="field" id="in-pass2b" type="password" placeholder="أعد كتابة كلمة المرور"
              autocomplete="new-password" aria-describedby="signup-status" />
     </div>
+    <label class="consent" for="signup-consent">
+      <input type="checkbox" id="signup-consent" />
+      <span>أوافق على <a href="https://fixphone-gate.hmzzhproxy29127.workers.dev/terms" target="_blank" rel="noopener">اتفاقية الاستخدام</a>
+        و<a href="https://fixphone-gate.hmzzhproxy29127.workers.dev/privacy" target="_blank" rel="noopener">سياسة الخصوصية</a>،
+        وأعلم أن بيانات حسابي تُعالج كما هو موضح فيهما.</span>
+    </label>
     <div class="alert" id="signup-alert" role="alert" hidden></div>
-    <button class="btn" id="btn-signup2">إنشاء الحساب</button>
+    <button class="btn" id="btn-signup2" disabled>إنشاء الحساب</button>
     <div class="status" id="signup-status" role="status" aria-live="polite"></div>
     <div class="hint" id="signup-hint">لا يوجد بريد إلكتروني: رقم هاتفك هو اسم الدخول، ولا نرسل رسائل.</div>
    </div>
@@ -930,6 +954,15 @@
       </div>
       <div class="sheet-note" id="acct-note"></div>
       <a class="wa small" id="acct-wa" hidden target="_blank" rel="noopener">تواصل مع الدعم على واتساب</a>
+      <div class="acct-danger">
+        <button class="btn" id="acct-delete">حذف الحساب</button>
+        <div class="confirmrow" id="acct-delete-confirm" hidden>
+          <button class="btn" id="acct-delete-yes">تأكيد الحذف</button>
+          <button class="btn ghost" id="acct-delete-no">إلغاء</button>
+        </div>
+        <div class="sheet-note">الحذف يمسح الحساب والاشتراك وربط الجهاز ولا يمكن التراجع.
+          التفاصيل في <a href="https://fixphone-gate.hmzzhproxy29127.workers.dev/delete-account" target="_blank" rel="noopener">صفحة الحذف</a>.</div>
+      </div>
     </div>
   </div>
 
@@ -1733,7 +1766,7 @@
             (res.status === 403 && (data.error !== "not_entitled" || reason === "no_subscription"));
           if (revoke) revokeLocalCopy();
           if (data.error === "app_closed") showBlocked("مغلق", "التطبيق مغلق مؤقتاً من الإدارة. سيعود العمل بعد تفعيل الوصول.");
-          if (data.error === "subscription_required") showBlocked("للمشتركين فقط", "هذا الجزء متاح لمن لديه اشتراك أو أيام متبقية. تواصل مع الدعم للتفعيل.");
+          if (data.error === "subscription_required") showBlocked("حساب مهني", "هذا الجزء متاح للحسابات المهنية المفعّلة. اطلب التفعيل من الدعم.");
           e.status = res.status;
           // A broken server is not the user's network: say so, or they will keep
           // toggling Wi-Fi for a problem that fixes itself.
@@ -2166,6 +2199,9 @@
     if (!email) return setAlert("signup-alert", "أدخل رقم هاتف صحيح (٨ أرقام على الأقل) واختر الدولة.");
     if (password.length < 10) return setAlert("signup-alert", "كلمة المرور ١٠ أحرف على الأقل.");
     if (password !== again) return setAlert("signup-alert", "كلمتا المرور غير متطابقتين.");
+    if (!$("signup-consent").checked) {
+      return setAlert("signup-alert", "يجب الموافقة على اتفاقية الاستخدام وسياسة الخصوصية للمتابعة.");
+    }
     if (btn.disabled) return;
     busy(btn, true);
     setSignupStatus("جارٍ التحقق من الهاتف ثم إنشاء الحساب…", false, true);
@@ -2208,6 +2244,9 @@
   }
 
   $("btn-signup2").addEventListener("click", function () { signUp(); });
+  $("signup-consent").addEventListener("change", function () {
+    $("btn-signup2").disabled = !$("signup-consent").checked;
+  });
   function openSignup() {
     $("claimbox").hidden = true;
     setAlert("signup-alert", "");
@@ -2510,7 +2549,7 @@
       });
   }
 
-  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26a", APP_VERSION = "2.2.1";
+  var MAX_ROWS = 80, MIN_QUERY = 2, BUILD = "2026-12-26a", APP_VERSION = "2.2.6";
   var TYPE_META = {
     SCREEN: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
     LCD: { label: "شاشات", icon: "▭", color: "#4D8DFF" },
@@ -3526,6 +3565,49 @@
   if (acctClose) acctClose.addEventListener("click", closeAccount);
   if (acct.wrap) acct.wrap.addEventListener("click", function (e) { if (e.target === acct.wrap) closeAccount(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && acct.wrap && !acct.wrap.hidden) closeAccount(); });
+
+  var acctDelete = $("acct-delete");
+  var acctDeleteConfirm = $("acct-delete-confirm");
+  if (acctDelete) {
+    acctDelete.addEventListener("click", function () {
+      acctDelete.hidden = true;
+      acctDeleteConfirm.hidden = false;
+    });
+  }
+  var acctDeleteNo = $("acct-delete-no");
+  if (acctDeleteNo) {
+    acctDeleteNo.addEventListener("click", function () {
+      acctDeleteConfirm.hidden = true;
+      acctDelete.hidden = false;
+    });
+  }
+  var acctDeleteYes = $("acct-delete-yes");
+  if (acctDeleteYes) {
+    acctDeleteYes.addEventListener("click", function () {
+      if (acctDeleteYes.disabled) return;
+      acctDeleteYes.disabled = true;
+      acctDeleteYes.textContent = "جارٍ الحذف…";
+      api("/v1/me", { method: "DELETE" })
+        .then(function (res) {
+          state.token = "";
+          localStorage.removeItem(TOKEN_KEY);
+          revokeLocalCopy();
+          state.stack = [];
+          closeAccount();
+          show("login", false);
+          setAlert("login-status", "");
+          var days = (res && res.grace_days) || 7;
+          alert("تم استلام طلب حذف الحساب وتعطيله الآن.\nسيُحذف نهائياً بعد " + days +
+                " أيام، ولن يمكن إنشاء حساب جديد على هذا الهاتف قبل انتهاء المهلة.\n" +
+                "لإلغاء الطلب راسل الدعم.");
+        })
+        .catch(function () {
+          acctDeleteYes.disabled = false;
+          acctDeleteYes.textContent = "تأكيد الحذف";
+          alert("تعذّر حذف الحساب. تحقق من الاتصال أو راسل الدعم.");
+        });
+    });
+  }
 
   var ownerTile = $("go-owner");
   if (ownerTile) ownerTile.addEventListener("click", function () { window.location.assign("/admin"); });

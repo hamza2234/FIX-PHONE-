@@ -10,11 +10,14 @@
     "not_found_handling": "single-page-application",
     // The SPA fallback would swallow the dashboard on navigation, so the worker
     // gets these paths first and calls env.ASSETS itself.
-    "run_worker_first": ["/admin", "/admin/*", "/api/*", "/v1/*", "/health", "/metrics"]
+    "run_worker_first": ["/admin", "/admin/*", "/api/*", "/v1/*", "/health", "/metrics", "/privacy", "/delete-account", "/terms", "/legal"]
   },
   "compatibility_date": "2026-01-03",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+
+  // Daily sweep that finishes account deletions once the 7-day grace ends.
+  "triggers": { "crons": ["15 2 * * *"] },
 
   "ai": { "binding": "AI" },
 

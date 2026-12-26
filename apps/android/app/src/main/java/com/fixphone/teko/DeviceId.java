@@ -1,4 +1,4 @@
-package com.fixphone.app;
+package com.fixphone.teko;
 
 import android.content.Context;
 import android.content.SharedPreferences;
