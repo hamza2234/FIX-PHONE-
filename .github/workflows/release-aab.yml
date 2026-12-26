@@ -39,18 +39,20 @@ jobs:
 
       # Unsigned here on purpose: the upload key stays on the machine that signs,
       # so the bundle is signed with jarsigner afterwards.
-      - name: Build the bundle
+      - name: Build the bundle and the apk
         working-directory: apps/android
-        run: gradle :app:bundleRelease --no-daemon
+        run: gradle :app:bundleRelease :app:assembleRelease --no-daemon
 
       - name: Report what was built
         working-directory: apps/android
         run: |
           AAB=$(ls app/build/outputs/bundle/release/*.aab)
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "bundle: $AAB ($(du -h "$AAB" | cut -f1))"
-          unzip -l "$AAB" | head -8
+          echo "apk:    $APK ($(du -h "$APK" | cut -f1))"
           sha256sum "$AAB" > "$AAB.sha256"
-          cat "$AAB.sha256"
+          sha256sum "$APK" > "$APK.sha256"
+          cat "$AAB.sha256" "$APK.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -58,6 +60,8 @@ jobs:
           path: |
             apps/android/app/build/outputs/bundle/release/*.aab
             apps/android/app/build/outputs/bundle/release/*.sha256
+            apps/android/app/build/outputs/apk/release/*.apk
+            apps/android/app/build/outputs/apk/release/*.sha256
           if-no-files-found: error
 
       - uses: softprops/action-gh-release@v2
@@ -66,3 +70,5 @@ jobs:
           files: |
             apps/android/app/build/outputs/bundle/release/*.aab
             apps/android/app/build/outputs/bundle/release/*.sha256
+            apps/android/app/build/outputs/apk/release/*.apk
+            apps/android/app/build/outputs/apk/release/*.sha256
