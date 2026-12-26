@@ -28,15 +28,15 @@ const layout = (title: string, body: string) => `<!doctype html>
 </html>`;
 
 const privacyAr = `
-<h1>سياسة الخصوصية — تيكو FixPhone</h1>
+<h1>سياسة الخصوصية — تيكو فون</h1>
 <p class="meta">آخر تحديث: ${UPDATED_AR}</p>
-<p>يوضح هذا النص ما يجمعه تطبيق «تيكو — FixPhone» (اسم الحزمة <code>com.fixphone.app</code>) من بيانات، ولماذا، وكيف تحذفها.</p>
+<p>يوضح هذا النص ما يجمعه تطبيق «تيكو فون» (اسم الحزمة <code>com.fixphone.teko</code>) من بيانات، ولماذا، وكيف تحذفها.</p>
 
 <h2>1. بيانات نجمعها</h2>
 <ul>
-<li><b>بيانات الحساب:</b> اسم المستخدم أو البريد أو رقم الهاتف الذي تُدخله عند التسجيل، وكلمة السر محفوظة مشفّرة (تجزئة) ولا يمكننا قراءتها.</li>
-<li><b>بيانات الاستخدام المرتبطة بحسابك:</b> عمليات البحث داخل المكتبة وسجلّ الاشتراك، لتشغيل الخدمة وحساب حدود الاستخدام.</li>
-<li><b>بيانات تقنية:</b> عنوان IP، نوع الجهاز والنظام، ومعرّف تثبيت عشوائي، وتُستخدم للأمان ومنع إساءة الاستخدام وتشخيص الأعطال.</li>
+<li><b>بيانات الحساب:</b> رقم الهاتف الذي تُدخله عند التسجيل (وهو اسم الدخول)، وكلمة السر محفوظة مشفّرة (تجزئة) ولا يمكننا قراءتها.</li>
+<li><b>بيانات الاستخدام المرتبطة بحسابك:</b> العناصر التي تعرضها أو تنزّلها من المكتبة، لتشغيل الخدمة وحساب حدود الاستخدام.</li>
+<li><b>بيانات تقنية:</b> عنوان IP، ونوع الجهاز والنظام، ومعرّف جهاز مشتق من بصمة العتاد بصورة غير قابلة للعكس، وتُستخدم للأمان ومنع إعادة إنشاء الحسابات المجانية وتشخيص الأعطال.</li>
 </ul>
 <p>لا نجمع: الموقع الجغرافي، جهات الاتصال، الصور، الملفات، الرسائل، أو معرّفات الإعلانات.</p>
 
@@ -66,9 +66,9 @@ const privacyAr = `
 <p><a href="mailto:${CONTACT}">${CONTACT}</a></p>
 
 <div class="en">
-<h1>Privacy Policy — Teko FixPhone</h1>
+<h1>Privacy Policy — Teko Phone</h1>
 <p class="meta">Last updated: ${UPDATED_AR}</p>
-<p>This policy explains what the app "Teko — FixPhone" (<code>com.fixphone.app</code>) collects.</p>
+<p>This policy explains what the app "Teko Phone" (<code>com.fixphone.teko</code>) collects.</p>
 <h2>Data we collect</h2>
 <ul>
 <li>Account data: the username, email or phone number you enter. Passwords are stored hashed.</li>
@@ -89,9 +89,9 @@ const privacyAr = `
 </div>`;
 
 const deleteAr = `
-<h1>حذف الحساب والبيانات — تيكو FixPhone</h1>
+<h1>حذف الحساب والبيانات — تيكو فون</h1>
 <p class="meta">آخر تحديث: ${UPDATED_AR}</p>
-<p>يمكنك حذف حسابك في تطبيق «تيكو — FixPhone» بأي من الطرق التالية:</p>
+<p>يمكنك حذف حسابك في تطبيق «تيكو فون» بأي من الطرق التالية:</p>
 <ol>
 <li><b>من داخل التطبيق:</b> الإعدادات ← الحساب ← «حذف الحساب»، ثم أكّد العملية.</li>
 <li><b>من هذه الصفحة:</b> أرسل بريداً إلى <a href="mailto:${CONTACT}?subject=%D8%AD%D8%B0%D9%81%20%D8%A7%D9%84%D8%AD%D8%B3%D8%A7%D8%A8">${CONTACT}</a> بعنوان «حذف الحساب» مع اسم المستخدم أو البريد أو رقم الهاتف المسجّل.</li>
@@ -109,16 +109,16 @@ const deleteAr = `
 <p><a href="mailto:${CONTACT}">${CONTACT}</a></p>
 
 <div class="en">
-<h1>Account and data deletion — Teko FixPhone</h1>
+<h1>Account and data deletion — Teko Phone</h1>
 <p class="meta">Last updated: ${UPDATED_AR}</p>
 <p>Delete your account in the app (Settings → Account → Delete account), or email <a href="mailto:${CONTACT}">${CONTACT}</a> from any address with your username, email or phone number.</p>
 <p>The account is disabled when the request arrives and deleted permanently 7 days later. No new account can be created on the same phone before that window ends. Anonymous crash logs may be kept up to 90 days.</p>
 </div>`;
 
 const termsAr = `
-<h1>اتفاقية استخدام — تيكو FixPhone</h1>
+<h1>اتفاقية استخدام — تيكو فون</h1>
 <p class="meta">آخر تحديث: ${UPDATED_AR}</p>
-<p>باستخدامك تطبيق «تيكو — FixPhone» (اسم الحزمة <code>com.fixphone.app</code>) أو موقعه، فإنك توافق على هذه الشروط. إن لم توافق فلا تستخدم الخدمة.</p>
+<p>باستخدامك تطبيق «تيكو فون» (اسم الحزمة <code>com.fixphone.teko</code>) أو موقعه، فإنك توافق على هذه الشروط. إن لم توافق فلا تستخدم الخدمة.</p>
 
 <h2>1. الحساب</h2>
 <ul>
@@ -158,9 +158,9 @@ const termsAr = `
 <p><a href="mailto:${CONTACT}">${CONTACT}</a></p>
 
 <div class="en">
-<h1>Terms of Use — Teko FixPhone</h1>
+<h1>Terms of Use — Teko Phone</h1>
 <p class="meta">Last updated: ${UPDATED_AR}</p>
-<p>By using the app "Teko — FixPhone" (<code>com.fixphone.app</code>) you agree to these terms.</p>
+<p>By using the app "Teko Phone" (<code>com.fixphone.teko</code>) you agree to these terms.</p>
 <h2>Account</h2>
 <p>You are responsible for your credentials and all activity on your account. Accounts are personal; you must be 18 or older.</p>
 <h2>Licence</h2>
@@ -184,7 +184,7 @@ const termsAr = `
 </div>`;
 
 const hubAr = `
-<h1>المستندات القانونية — تيكو FixPhone</h1>
+<h1>المستندات القانونية — تيكو فون</h1>
 <p class="meta">آخر تحديث: ${UPDATED_AR}</p>
 <p>روابط دائمة على نطاق الخدمة، متاحة للجميع بلا تسجيل دخول:</p>
 <ul>
@@ -198,17 +198,17 @@ const hubAr = `
 export const legalRoutes = new Hono<AppEnv>();
 
 legalRoutes.get("/privacy", (c) =>
-  c.html(layout("سياسة الخصوصية — تيكو FixPhone", privacyAr)),
+  c.html(layout("سياسة الخصوصية — تيكو فون", privacyAr)),
 );
 
 legalRoutes.get("/delete-account", (c) =>
-  c.html(layout("حذف الحساب — تيكو FixPhone", deleteAr)),
+  c.html(layout("حذف الحساب — تيكو فون", deleteAr)),
 );
 
 legalRoutes.get("/terms", (c) =>
-  c.html(layout("اتفاقية الاستخدام — تيكو FixPhone", termsAr)),
+  c.html(layout("اتفاقية الاستخدام — تيكو فون", termsAr)),
 );
 
 legalRoutes.get("/legal", (c) =>
-  c.html(layout("المستندات القانونية — تيكو FixPhone", hubAr)),
+  c.html(layout("المستندات القانونية — تيكو فون", hubAr)),
 );

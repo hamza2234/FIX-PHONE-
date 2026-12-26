@@ -9,6 +9,9 @@ export default defineWorkersConfig({
     poolOptions: {
       workers: {
         isolatedStorage: false,
+        // Remote bindings need a wrangler login, which CI never has; every
+        // binding here is simulated or replaced by a local binding.
+        remoteBindings: false,
         wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
           bindings: {
