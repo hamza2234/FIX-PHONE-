@@ -197,6 +197,7 @@ export const dashboardHtml = `<!doctype html>
                 <button class="btn btn-outline-primary" id="sup-save">حفظ</button>
               </div>
               <div class="text-muted small mt-1" id="sup-state">بالصيغة الدولية بلا + أو أصفار بادئة</div>
+                <div class="text-muted small">يظهر كأيقونة خضراء أعلى شاشة التطبيق بجانب الساعة، وفي شاشة الحجب والحساب.</div>
 
               <label class="form-label mt-3">إصدار التطبيق الأدنى المسموح</label>
               <div class="row g-2">
