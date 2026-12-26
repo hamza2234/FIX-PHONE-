@@ -2316,6 +2316,23 @@
 
   /* ---------- بحث التوافقات: نفس قواعد التطبيق ---------- */
   var WORD_SEP = /[\s\-_/\\.,+()[\]]+/, DIACRITICS = /[\u064B-\u0652\u0670\u0640]/;
+  /** Arabic words people type for Latin model names; the catalogue is Latin. */
+  var AR_WORDS = {
+    سمارت: "smart", ذكي: "smart", نوت: "note", برو: "pro", بلس: "plus", بلسه: "plus",
+    لايت: "lite", ايدج: "edge", ماكس: "max", الترا: "ultra", ميني: "mini",
+    بلاي: "play", برايم: "prime", بلاس: "plus", اكس: "x", ايفون: "iphone",
+    شاومي: "xiaomi", ريدمي: "redmi", هونر: "honor", هواوي: "huawei", اوبو: "oppo",
+    فيفو: "vivo", ريلمي: "realme", انفينكس: "infinix", تكنو: "tecno", ايتل: "itel",
+    نوكيا: "nokia", سوني: "sony", لينوفو: "lenovo", جوجل: "google",
+    موتورولا: "motorola", ونبلس: "oneplus", بوكو: "poco", ميزو: "meizu", ابل: "apple",
+    سفن: "7", سبعه: "7", سته: "6", ست: "6", خمسه: "5", اربعه: "4", ثلاثه: "3",
+    تلاته: "3", اثنين: "2", اتنين: "2", واحد: "1", ثمانيه: "8", تمانيه: "8",
+    تسعه: "9", عشره: "10", حداشر: "11", اتناشر: "12"
+  };
+  function latinQuery(query) {
+    return normModelText(query).split(" ").filter(Boolean)
+      .map(function (t) { return AR_WORDS[t] || t; }).join(" ");
+  }
   function foldCh(ch) {
     var c = ch.toLowerCase();
     if ("أإآٱ".indexOf(c) >= 0) return "ا";
@@ -2455,13 +2472,15 @@
     if (!isFinite(score) || score >= 99) return 0;
     return Math.max(40, Math.min(100, Math.round(100 - Math.max(0, score) * 7)));
   }
-  /** Two rows of the same part carry the same phones: one card, counted parts. */
+  /** One card per stored part — no merging, no "N قطعة" count. */
   function dedupeCards(cards) {
     var seen = {}, out = [];
     cards.forEach(function (card) {
-      var key = card.kind + "::" + card.models.map(function (m) { return dedupeKey(m.brand, m.model); })
-        .sort().join("|");
-      if (seen[key]) { seen[key].variants += card.variants; return; }
+      var key = card.id
+        ? "id::" + card.id
+        : card.kind + "::" + card.models.map(function (m) { return dedupeKey(m.brand, m.model); })
+            .sort().join("|");
+      if (seen[key]) return;
       var copy = {};
       for (var k in card) if (Object.prototype.hasOwnProperty.call(card, k)) copy[k] = card[k];
       copy.models = card.models.slice();
@@ -2484,14 +2503,16 @@
         if (st < best) { best = st; if (!hit) hit = card.title; }
       }
       var own = preferBrand && (card.brand || card.owner || "") === preferBrand ? 0 : 1;
+      var exact = normAr(hit) === normAr(query) ? 0 : 1;
       var copy = {};
       for (var k in card) if (Object.prototype.hasOwnProperty.call(card, k)) copy[k] = card[k];
       copy.score = scorePercent(best);
       copy.hit = hit;
-      return { card: copy, best: best, own: own, i: i };
+      return { card: copy, best: best, exact: exact, len: String(hit || "").length, own: own, i: i };
     });
     scored.sort(function (a, b) {
-      return a.best - b.best || a.own - b.own || typeRank(a.card.kind) - typeRank(b.card.kind) || a.i - b.i;
+      return a.best - b.best || a.exact - b.exact || a.len - b.len ||
+        a.own - b.own || typeRank(a.card.kind) - typeRank(b.card.kind) || a.i - b.i;
     });
     return scored.map(function (x) { return x.card; });
   }
@@ -2593,12 +2614,39 @@
     return compatIndexCache;
   }
 
+  var partsCache = null, partsAsked = false;
+  /** Parts come with the snapshot; older cached snapshots fetch them alone. */
+  function compatParts(snap) {
+    if (snap && snap.parts && snap.parts.length) return snap.parts;
+    if (partsCache) return partsCache;
+    try {
+      var raw = localStorage.getItem("fp_parts");
+      if (raw) {
+        var got = JSON.parse(raw);
+        if (got && got.parts && got.parts.length) { partsCache = got.parts; return partsCache; }
+      }
+    } catch (e) {}
+    return null;
+  }
+  function fetchCompatParts(done) {
+    if (partsAsked) { if (done) done(); return; }
+    partsAsked = true;
+    api("/v1/catalog/compat/parts").then(function (d) {
+      if (d && d.parts && d.parts.length) {
+        partsCache = d.parts;
+        try { localStorage.setItem("fp_parts", JSON.stringify({ v: d.version, parts: d.parts })); } catch (e) {}
+      }
+      if (done) done();
+    }).catch(function () { if (done) done(); });
+  }
+
   /** The whole search: rows and model docs from the phone's own copy. */
   function compatSearchLocal(query, brandKey) {
     var snap = compatSnapshot();
     if (!snap || !snap.rows || !snap.docs) return null;
     var q = String(query || "").trim();
-    var tokens = normModelText(q).split(" ").filter(Boolean);
+    var ql = latinQuery(q) || normModelText(q);
+    var tokens = ql.split(" ").filter(Boolean);
     if (!tokens.length) return [];
     var idx = compatIndex(snap);
     var key = brandKey ? String(brandKey).toLowerCase() : "";
@@ -2608,14 +2656,38 @@
     var res = tokens.map(function (t) {
       return new RegExp("(^|[^a-z0-9])" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     });
+    // "smart 7 plus" vs "INFINIX SMART 7+": the plus sign is a word too.
+    var plain = function (text) { return normModelText(text).replace(/\+/g, " plus "); };
     var hitsModel = function (name) {
-      var hay = normModelText(name);
+      var hay = plain(name);
       return res.every(function (re) { return re.test(hay); });
     };
+    // The parts table is the stored truth (same rows the compat screen and the
+    // assistant show). The old row/doc tables only answer when it has nothing.
+    var storedParts = [];
+    (compatParts(snap) || []).forEach(function (part) {
+      var models = part.models || [];
+      if (!models.length) return;
+      var names = models.map(function (m) { return m.model; });
+      var flat = plain(names.join(" "));
+      for (var t = 0; t < tokens.length; t++) if (flat.indexOf(tokens[t]) < 0) return;
+      if (!names.some(hitsModel)) return;
+      if (baseKey && !models.some(function (m) {
+            return String(m.brand || "").toLowerCase() === String(baseKey).toLowerCase() ||
+              (owned && owned[dedupeKey("", normModelText(m.model))]);
+          })) return;
+      storedParts.push({
+        id: part.id, kind: String(part.kind || "").toUpperCase(), title: part.name || "",
+        extra: part.sku || "", variants: 1, source: "part",
+        models: models.map(function (m) { return { brand: m.brand || "", model: m.model, image: "" }; })
+      });
+    });
+    if (storedParts.length) return rankCards(dedupeCards(storedParts), ql, baseKey);
+
     var cards = [];
     (snap.rows || []).forEach(function (row) {
       var models = row.models || [];
-      var flat = models.join(" ").toLowerCase();
+      var flat = plain(models.join(" "));
       for (var t = 0; t < tokens.length; t++) if (flat.indexOf(tokens[t]) < 0) return;
       if (!models.some(hitsModel)) return;
       var rowBrand = String(row.brand || "").toLowerCase();
@@ -2650,7 +2722,10 @@
         });
       });
     });
-    return rankCards(dedupeCards(cards), q, baseKey);
+    // Never mix the old row cards with the model docs: the same part arrives
+    // twice with slightly different phone lists and reads as a duplicate row.
+    var storedRows = cards.filter(function (c) { return c.source === "row"; });
+    return rankCards(dedupeCards(storedRows.length ? storedRows : cards), ql, baseKey);
   }
 
   /* ---------- شبكة الشركات ---------- */
@@ -3256,6 +3331,16 @@
 
   function loadCompatSearchRows(q) {
     var seq = ++searchSeq;
+    var snapNow = null;
+    try { snapNow = compatSnapshot(); } catch (e) {}
+    if (snapNow && !compatParts(snapNow) && !partsAsked) {
+      $("cd-sub").textContent = "جارٍ البحث…";
+      $("cd-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+      fetchCompatParts(function () {
+        if (seq === searchSeq) loadCompatSearchRows(q);
+      });
+      return;
+    }
     var local = null;
     try { local = compatSearchLocal(q, state.compatBrand); } catch (e) { local = null; }
     if (local) {
@@ -3413,12 +3498,11 @@
     return '<div class="card" style="border-inline-start-color:' + meta.color + '">' +
       '<div class="top"><span class="tag" style="color:' + meta.color + ';background:' +
       rgba(meta.color, .1) + ';border-color:' + rgba(meta.color, .28) + '">' + meta.icon + " " +
-      esc(meta.label) + (row.brand ? ' · ' + esc(brandNameOf(row.brand)) : "") + '</span>' +
+      esc(meta.label) + '</span>' +
       (row.title ? '<span class="part-title">' + mark(row.title, query) + '</span>' : "") +
       (row.model ? '<span class="sub-inline">' + esc(row.model) + '</span>' : "") +
       '<span class="dim" style="font-size:11px;font-weight:700;margin-inline-start:auto">' +
-      models.length + ' موديل' +
-      (row.variants > 1 ? ' · ' + row.variants + ' قطعة' : "") + '</span></div>' +
+      models.length + ' موديل</span></div>' +
       (row.extra ? '<div class="part-extra">' + esc(row.extra) + '</div>' : "") +
       scoreLine(row, query) +
       '<div class="chips">' + chips + '</div></div>';

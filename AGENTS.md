@@ -268,6 +268,9 @@ and a 500 on whatever route was running. Do not memoise the instance.
 - A part can belong to several matched names ("Smart 7" and "Smart 7 HD"): the row is labelled with the closest name, and that model's chip is the highlighted one.
 - When the requested part is missing for the model, the chat shows the model's other rows and says the part is not recorded, instead of a bare "not found".
 - Matching is strict: every typed word must appear in the model name. A word the library never spells ("اتش" in "سمارت 7 اتش دي") is dropped, but if only a bare number survives ("ايفون 13" → "13") no rows are shown, because A13 / Moto G13 read as wrong answers.
+- The screen's own search used to mix `compat_rows` with `compat_model_docs`, so one part arrived twice with different phone lists (and parts with the same phones were merged into "N قطعة"). It now searches the `parts` table first, one card per part id, and the old tables only answer when parts has nothing; docs never mix with rows. Ties prefer the model that equals the query exactly, then the shorter name, so "Smart 7" puts Smart 7 above Smart 7+.
+- `latinQuery` maps Arabic words (سمارت/بلس/انفينكس) to their Latin spelling before matching, and "+" is read as the word "plus", so "سمارت 7 بلس" finds "INFINIX SMART 7+".
+- Snapshots cached before `parts` existed fetch `/v1/catalog/compat/parts` once and keep it in `fp_parts`; that request is not counted against the daily snapshot quota.
 
 ## The assistant must not hand out the library
 - Every file is metered when it is opened (distinct items/day, section coverage, bytes/day, concurrent streams), so a prose list would bypass the meter. `BULK_REQUEST` in `assistant.ts` refuses "كل الملفات / كل الموديلات / list all / dump" before the model is called, and the prompt repeats the rule.

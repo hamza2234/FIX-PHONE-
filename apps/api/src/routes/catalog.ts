@@ -916,15 +916,53 @@ catalogRoutes.get("/catalog/compat/model", async (c) => {
  * The whole compat library in one response. The app pulls this once and searches
  * on the phone afterwards, so browsing does not spend a request per keystroke.
  */
+/** The parts table, shaped the way both the compat screen and the assistant read it. */
+async function snapshotParts(db: D1Database) {
+  const { results } = await db
+    .prepare(
+      `SELECT p.id, p.category, p.name, p.sku,
+              (SELECT json_group_array(json_object('brand', x.brand, 'model', x.model))
+                 FROM (SELECT m.brand, m.model
+                         FROM compatibilities c JOIN device_models m ON m.id = c.model_id
+                        WHERE c.part_id = p.id ORDER BY m.brand, m.model) x) AS models
+         FROM parts p ORDER BY p.category, p.name`,
+    )
+    .all<{ id: string; category: string; name: string; sku: string | null; models: string }>();
+  return (results ?? []).map((p) => ({
+    id: p.id,
+    kind: p.category,
+    name: p.name,
+    sku: p.sku ?? "",
+    models: safeJson<{ brand: string; model: string }[]>(p.models, []).filter((m) => m.model),
+  }));
+}
+
+/** Parts alone, for phones whose cached snapshot predates them. */
+catalogRoutes.get("/catalog/compat/parts", async (c) => {
+  const parts = await snapshotParts(c.env.DB);
+  const bytes = parts.reduce((sum, p) => sum + p.name.length + p.sku.length + p.models.length * 24, 0);
+  return c.json(
+    { version: `${parts.length}-${bytes}`, parts },
+    200,
+    { "cache-control": "private, max-age=600" },
+  );
+});
+
 catalogRoutes.get("/catalog/compat/snapshot", async (c) => {
   const meta = await c.env.DB.prepare(
     `SELECT (SELECT COUNT(*) FROM compat_rows) AS rows,
             (SELECT COALESCE(SUM(LENGTH(models)), 0) FROM compat_rows) AS row_bytes,
             (SELECT COUNT(*) FROM compat_model_docs) AS docs,
-            (SELECT COALESCE(SUM(LENGTH(data)), 0) FROM compat_model_docs) AS doc_bytes`,
-  ).first<{ rows: number; row_bytes: number; docs: number; doc_bytes: number }>();
+            (SELECT COALESCE(SUM(LENGTH(data)), 0) FROM compat_model_docs) AS doc_bytes,
+            (SELECT COUNT(*) FROM parts) AS parts,
+            (SELECT COALESCE(SUM(LENGTH(name) + LENGTH(COALESCE(sku, ''))), 0) FROM parts) AS part_bytes,
+            (SELECT COUNT(*) FROM compatibilities) AS links`,
+  ).first<Record<string, number>>();
   // Content, not just the id stamp: an owner edit changes neither count nor ids.
-  const version = `${meta?.rows ?? 0}-${meta?.row_bytes ?? 0}-${meta?.docs ?? 0}-${meta?.doc_bytes ?? 0}`;
+  const version = [
+    meta?.rows ?? 0, meta?.row_bytes ?? 0, meta?.docs ?? 0, meta?.doc_bytes ?? 0,
+    meta?.parts ?? 0, meta?.part_bytes ?? 0, meta?.links ?? 0,
+  ].join("-");
   if (c.req.query("v") === version) return c.json({ version, unchanged: true });
 
   const user = c.get("user");
@@ -964,8 +1002,9 @@ catalogRoutes.get("/catalog/compat/snapshot", async (c) => {
   const { results: docs } = await c.env.DB.prepare(
     "SELECT id, brand, model, data FROM compat_model_docs ORDER BY sort, id",
   ).all<{ id: string; brand: string; model: string; data: string }>();
+  const parts = await snapshotParts(c.env.DB);
   return c.json(
-    { version, rows, brands, docs: docs ?? [], brand_rows: await brandRows(c.env.DB) },
+    { version, rows, parts, brands, docs: docs ?? [], brand_rows: await brandRows(c.env.DB) },
     200,
     { "cache-control": "private, max-age=300" },
   );
