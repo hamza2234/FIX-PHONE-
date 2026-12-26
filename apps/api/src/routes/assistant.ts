@@ -238,10 +238,19 @@ const CATEGORY_OF: Record<Bucket, string> = {
 };
 const LABEL_OF: Record<string, string> = {
   LCD: BUCKET_LABEL.lcd,
+  SCREEN: BUCKET_LABEL.lcd,
+  GLASS: BUCKET_LABEL.lcd,
+  TOUCH: BUCKET_LABEL.lcd,
+  INCASSABLE: BUCKET_LABEL.lcd,
   BATTERY: BUCKET_LABEL.battery,
   IC: BUCKET_LABEL.ic,
   FLEX: BUCKET_LABEL.flex,
   COVER: BUCKET_LABEL.cover,
+};
+/** Screen-family kinds answer the same question, so one filter covers them. */
+const KIND_FAMILY: Record<string, string> = {
+  LCD: "SCREEN", SCREEN: "SCREEN", GLASS: "SCREEN", TOUCH: "SCREEN", INCASSABLE: "SCREEN",
+  BATTERY: "BATTERY", IC: "IC", FLEX: "FLEX", COVER: "COVER",
 };
 
 interface CompatRowOut {
@@ -312,17 +321,18 @@ async function compatRows(env: Env, plan: Plan): Promise<CompatRowOut[]> {
   )
     .bind(...ids, category, category)
     .all<{ id: string; category: string; name: string; sku: string | null; model_id: string }>();
-  if (!parts?.length) return [];
-
-  const partIds = [...new Set(parts.map((row) => row.id))];
-  const { results: fits } = await env.DB.prepare(
-    `SELECT c.part_id, m.model FROM compatibilities c
-       JOIN device_models m ON m.id = c.model_id
-      WHERE c.part_id IN (${partIds.map(() => "?").join(",")})
-      ORDER BY m.model`,
-  )
-    .bind(...partIds)
-    .all<{ part_id: string; model: string }>();
+  // An empty parts answer still leaves the screen's own rows to search below.
+  const partIds = [...new Set((parts ?? []).map((row) => row.id))];
+  const { results: fits } = partIds.length
+    ? await env.DB.prepare(
+        `SELECT c.part_id, m.model FROM compatibilities c
+           JOIN device_models m ON m.id = c.model_id
+          WHERE c.part_id IN (${partIds.map(() => "?").join(",")})
+          ORDER BY m.model`,
+      )
+        .bind(...partIds)
+        .all<{ part_id: string; model: string }>()
+    : { results: [] as { part_id: string; model: string }[] };
 
   const byPart = new Map<string, string[]>();
   for (const fit of fits ?? []) {
@@ -335,7 +345,7 @@ async function compatRows(env: Env, plan: Plan): Promise<CompatRowOut[]> {
   // variant): the row is labelled with the closest of them, not with whichever
   // row the query happened to return first.
   const owners = new Map<string, string[]>();
-  for (const part of parts) {
+  for (const part of parts ?? []) {
     const list = owners.get(part.id) ?? [];
     list.push(models.find((row) => row.id === part.model_id)?.model ?? "");
     owners.set(part.id, list);
@@ -343,7 +353,7 @@ async function compatRows(env: Env, plan: Plan): Promise<CompatRowOut[]> {
 
   const scored = { ...plan, tokens };
   const rows = new Map<string, CompatRowOut>();
-  for (const part of parts) {
+  for (const part of parts ?? []) {
     if (rows.has(part.id)) continue;
     const device = (owners.get(part.id) ?? [])
       .filter(Boolean)
@@ -362,6 +372,56 @@ async function compatRows(env: Env, plan: Plan): Promise<CompatRowOut[]> {
       modelCount: all.length,
       score: rowScore(device, scored),
       hit: device,
+    });
+  }
+
+  // The screen's own library also stores "universal" rows — one screen that fits
+  // 24 phones — which the parts table does not carry. They answer the same
+  // question, so the chat shows them too; a phone list already shown is skipped.
+  const family = category ? KIND_FAMILY[category] ?? category : "";
+  const seen = [...rows.values()].map((row) => ({
+    family: KIND_FAMILY[row.category] ?? row.category,
+    set: new Set(row.models.map((m) => fold(m.model))),
+  }));
+  const legacyQuery = await env.DB.prepare(
+    `SELECT id, brand, type, sub, models FROM compat_rows
+      WHERE ${tokens.map(() => "lower(models) LIKE ?").join(" AND ")}
+      ORDER BY LENGTH(models) DESC LIMIT 80`,
+  )
+    .bind(...tokens.map((token) => like(token)))
+    .all<{ id: string; brand: string; type: string; sub: string; models: string }>();
+
+  for (const row of legacyQuery.results ?? []) {
+    const kind = (row.type || "").toUpperCase();
+    if (family && KIND_FAMILY[kind] !== family) continue;
+    let list: string[] = [];
+    try {
+      const parsed = JSON.parse(row.models) as unknown;
+      if (Array.isArray(parsed)) list = parsed.map((m) => String(m)).filter(Boolean);
+    } catch {
+      continue;
+    }
+    if (!list.length) continue;
+    const fitted = list.filter((model) => tokens.every((token) => fold(model).includes(token)));
+    if (!fitted.length) continue;
+    const set = new Set(list.map((model) => fold(model)));
+    const twin = seen.find((other) => {
+      if (other.family !== (KIND_FAMILY[kind] ?? kind)) return false;
+      const hits = [...set].filter((model) => other.set.has(model)).length;
+      return hits / Math.max(set.size, other.set.size) >= 0.8;
+    });
+    if (twin) continue;
+    const hit = fitted.sort((a, b) => rowScore(b, scored) - rowScore(a, scored))[0]!;
+    seen.push({ family: KIND_FAMILY[kind] ?? kind, set });
+    rows.set("legacy:" + row.id, {
+      category: kind,
+      label: LABEL_OF[kind] ?? kind,
+      name: row.sub ?? "",
+      sku: null,
+      models: list.slice(0, 40).map((model) => ({ model, hit: fold(model) === fold(hit) })),
+      modelCount: list.length,
+      score: rowScore(hit, scored),
+      hit,
     });
   }
 

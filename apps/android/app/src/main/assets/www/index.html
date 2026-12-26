@@ -2472,20 +2472,42 @@
     if (!isFinite(score) || score >= 99) return 0;
     return Math.max(40, Math.min(100, Math.round(100 - Math.max(0, score) * 7)));
   }
-  /** One card per stored part — no merging, no "N قطعة" count. */
+  /**
+   * One card per phone list: the library stores the same universal part many
+   * times, and a near-copy (22 vs 24 phones) is the same shelf, not a second one.
+   */
   function dedupeCards(cards) {
-    var seen = {}, out = [];
+    var out = [], sets = [];
+    var keysOf = function (card) {
+      var set = {};
+      (card.models || []).forEach(function (m) { set[dedupeKey(m.brand, m.model)] = 1; });
+      return set;
+    };
     cards.forEach(function (card) {
-      var key = card.id
-        ? "id::" + card.id
-        : card.kind + "::" + card.models.map(function (m) { return dedupeKey(m.brand, m.model); })
-            .sort().join("|");
-      if (seen[key]) return;
+      var set = keysOf(card), keys = Object.keys(set);
+      for (var i = 0; i < out.length; i++) {
+        if (out[i].kind !== card.kind) continue;
+        var other = sets[i], hit = 0;
+        keys.forEach(function (k) { if (other[k]) hit += 1; });
+        if (hit / Math.max(keys.length, Object.keys(other).length) < 0.8) continue;
+        // Same shelf: keep the named/richer card and add the phones it was missing.
+        var keep = out[i], extra = [];
+        (card.models || []).forEach(function (m) {
+          if (!other[dedupeKey(m.brand, m.model)]) extra.push(m);
+        });
+        if (!keep.title && card.title) keep.title = card.title;
+        if (!keep.extra && card.extra) keep.extra = card.extra;
+        if (extra.length) {
+          keep.models = keep.models.concat(extra);
+          sets[i] = keysOf(keep);
+        }
+        return;
+      }
       var copy = {};
       for (var k in card) if (Object.prototype.hasOwnProperty.call(card, k)) copy[k] = card[k];
-      copy.models = card.models.slice();
-      seen[key] = copy;
+      copy.models = (card.models || []).slice();
       out.push(copy);
+      sets.push(set);
     });
     return out;
   }
@@ -2614,6 +2636,27 @@
     return compatIndexCache;
   }
 
+  /** Closest model names in the brand, so a typo still leads somewhere. */
+  function compatSuggestions(query, brandKey, n) {
+    var parts = compatParts(compatSnapshot()) || [];
+    var tokens = (latinQuery(query) || normModelText(query)).split(" ").filter(Boolean);
+    var wanted = String(brandKey || "").toLowerCase(), seen = {}, out = [];
+    parts.forEach(function (part) {
+      (part.models || []).forEach(function (m) {
+        var brand = String(m.brand || "").toLowerCase();
+        if (wanted && brand !== wanted) return;
+        var key = normModelText(m.model);
+        if (!key || seen[key]) return;
+        var hits = tokens.filter(function (t) { return key.indexOf(t) >= 0; }).length;
+        if (!hits) return;
+        seen[key] = 1;
+        out.push({ name: m.model, hits: hits, len: key.length });
+      });
+    });
+    out.sort(function (a, b) { return b.hits - a.hits || a.len - b.len; });
+    return out.slice(0, n || 4).map(function (x) { return x.name; });
+  }
+
   var partsCache = null, partsAsked = false;
   /** Parts come with the snapshot; older cached snapshots fetch them alone. */
   function compatParts(snap) {
@@ -2682,9 +2725,7 @@
         models: models.map(function (m) { return { brand: m.brand || "", model: m.model, image: "" }; })
       });
     });
-    if (storedParts.length) return rankCards(dedupeCards(storedParts), ql, baseKey);
-
-    var cards = [];
+    var cards = storedParts;
     (snap.rows || []).forEach(function (row) {
       var models = row.models || [];
       var flat = plain(models.join(" "));
@@ -2722,9 +2763,10 @@
         });
       });
     });
-    // Never mix the old row cards with the model docs: the same part arrives
-    // twice with slightly different phone lists and reads as a duplicate row.
-    var storedRows = cards.filter(function (c) { return c.source === "row"; });
+    // The screen's own rows and the parts table are both stored truth; the model
+    // docs repeat them with other phone lists and read as duplicate rows, so they
+    // only answer when neither has a hit.
+    var storedRows = cards.filter(function (c) { return c.source !== "doc"; });
     return rankCards(dedupeCards(storedRows.length ? storedRows : cards), ql, baseKey);
   }
 
@@ -3374,7 +3416,9 @@
 
   function paintCompatRows(rows, q) {
     var family = state.compatTypePicked ? TYPE_FAMILY[state.compatType] || [] : [];
+    var all = rows;
     if (family.length) rows = rows.filter(function (r) { return family.indexOf(r.kind) >= 0; });
+    state.compatNearMiss = family.length && !rows.length ? all : [];
     state.compatSearch = rows;
     state.browseShown = Math.max(MAX_ROWS, rows.length);
     renderCompatSearchRows(q);
@@ -3388,8 +3432,33 @@
       : "بالأقرب أولاً";
     $("cd-sub").textContent = rows.length + " نتيجة · " + scope;
     if (!rows.length) {
-      list.innerHTML = '<div class="center">لا توجد توافقات مطابقة<br>' +
-        '<span class="dim">جرّب كتابة اسم الموديل كما في التطبيق: smart 7</span></div>';
+      var near = state.compatNearMiss || [];
+      var typeLabel = state.compatTypePicked && state.compatType
+        ? typeMeta(state.compatType).label : "توافقات";
+      if (near.length) {
+        list.innerHTML = '<div class="center">لا توجد ' + esc(typeLabel) + ' مسجّلة لـ «' +
+          esc(q) + '»<br><span class="dim">هذه القطع المسجّلة له في المكتبة</span></div>' +
+          near.map(function (row) { return compatSearchCard(row, q) + ownerBar(row); }).join("");
+        bindCompatChips(list, q);
+        return;
+      }
+      var picks = compatSuggestions(q, state.compatBrand, 4);
+      list.innerHTML = '<div class="center">لا توجد توافقات لـ «' + esc(q) + '»' +
+        (picks.length ? '<br><span class="dim">أقرب ما في المكتبة:</span>' : '') + '</div>' +
+        (picks.length
+          ? '<div class="chips" style="justify-content:center;padding:0 14px 14px">' +
+            picks.map(function (name) {
+              return '<button class="chip" data-suggest="' + esc(name) + '">' + esc(name) + '</button>';
+            }).join("") + '</div>'
+          : '<div class="center dim">جرّب كتابة اسم الموديل كما في التطبيق، مثل: smart 7</div>');
+      Array.prototype.forEach.call(list.querySelectorAll("[data-suggest]"), function (btn) {
+        btn.onclick = function () {
+          var name = btn.getAttribute("data-suggest");
+          if ($("in-cd-search")) $("in-cd-search").value = name;
+          state.lastCompatQuery = name;
+          loadCompatSearchRows(name);
+        };
+      });
       return;
     }
     var shown = rows.slice(0, Math.max(state.browseShown || 0, MAX_ROWS));
