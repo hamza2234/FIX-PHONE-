@@ -21,6 +21,9 @@ jobs:
 
       - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.9"
+          validate-wrappers: false
 
       # The app ships the site, so the bundled copy must match apps/web byte for byte.
       - name: Wrap the site into the app
