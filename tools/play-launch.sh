@@ -15,7 +15,7 @@ python3 tools/playctl.py details \
   --email Www.hmzhh123.com@gmail.com \
   --website https://fixphone-gate.hmzzhproxy29127.workers.dev/
 python3 tools/playctl.py text \
-  --title "تيكو — FixPhone" \
+  --title "تيكو فون — صيانة الهواتف" \
   --short "مخططات صيانة الهواتف وفحوصات الأعطال وتوافقات قطع الغيار في مرجع واحد." \
   --full-file tools/play-listing-ar.txt
 python3 tools/playctl.py images --dir "$ASSETS"

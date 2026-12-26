@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">تيكو</string>
+    <string name="app_name">تيكو فون</string>
     <string name="server_hint">عنوان الخادم (https://…)</string>
     <string name="email_hint">البريد الإلكتروني</string>
     <string name="password_hint">كلمة المرور</string>
