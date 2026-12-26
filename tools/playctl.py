@@ -68,6 +68,9 @@ class Edit:
     def images(self):
         return self.svc.edits().images()
 
+    def details(self):
+        return self.svc.edits().details()
+
 
 def language(svc, edit_id, wanted=None):
     details = svc.edits().details().get(packageName=PKG, editId=edit_id).execute()
@@ -199,6 +202,23 @@ def cmd_release(svc, args):
         print(f"{args.track}: {'cleared' if args.remove else ('halted' if args.halt else 'draft')}")
 
 
+def cmd_details(svc, args):
+    with Edit(svc) as e:
+        current = e.details().get(packageName=PKG, editId=e.id).execute()
+        body = {
+            "defaultLanguage": current.get("defaultLanguage", args.lang),
+            "contactEmail": args.email or current.get("contactEmail", ""),
+        }
+        website = args.website or current.get("contactWebsite")
+        phone = args.phone or current.get("contactPhone")
+        if website:
+            body["contactWebsite"] = website
+        if phone:
+            body["contactPhone"] = phone
+        e.details().patch(packageName=PKG, editId=e.id, body=body).execute()
+        print("details:", body)
+
+
 def cmd_testers(svc, args):
     with Edit(svc) as e:
         body = {"googleGroups": args.groups} if args.groups else {}
@@ -259,6 +279,12 @@ def main():
     one.add_argument("--remove", action="store_true")
     release.set_defaults(fn=cmd_release)
 
+    details = sub.add_parser("details", help="store contact details")
+    details.add_argument("--lang", default="ar")
+    details.add_argument("--email")
+    details.add_argument("--website")
+    details.add_argument("--phone")
+    details.set_defaults(fn=cmd_details)
     testers = sub.add_parser("testers", help="Google groups allowed to test a track")
     testers.add_argument("--track", default="closed")
     testers.add_argument("--groups", nargs="*")
