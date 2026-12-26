@@ -772,13 +772,25 @@ async function deviceGroups(env: Env, plan: Plan): Promise<{ device: string; cou
        FROM items i
       WHERE i.is_honeytoken = 0 AND ${clause}${partSql}
       GROUP BY i.device
-      LIMIT 60`,
+      LIMIT 1000`,
   )
     .bind(...binds)
     .all<{ device: string; count: number }>();
   return mergeVariants(
     (results ?? []).filter((row) => row.device && plan.tokens.every((token) => wordIn(row.device, token))),
-  ).slice(0, 8);
+  ).slice(0, DEVICE_LIST_CAP);
+}
+
+/** Every device the brand/family holds, including the ones past the list cap. */
+async function deviceTotal(env: Env, plan: Plan): Promise<number> {
+  if (!plan.tokens.length) return 0;
+  const clause = plan.tokens.map(() => "lower(device) LIKE ?").join(" AND ");
+  const row = await env.DB.prepare(
+    `SELECT COUNT(DISTINCT device) AS devices FROM items WHERE is_honeytoken = 0 AND ${clause}`,
+  )
+    .bind(...plan.tokens.map((token) => like(token)))
+    .first<{ devices: number }>();
+  return row?.devices ?? 0;
 }
 
 async function countFiles(env: Env, plan: Plan): Promise<number> {
@@ -802,19 +814,24 @@ async function filesAnswer(env: Env, plan: Plan, pin?: string) {
   // The part filter must not hide a second board: "iPhone 7 Plus" stays a
   // question about INTEL vs QCM even when only one of them has LCD files.
   const allGroups = await deviceGroups(env, { ...plan, bucket: undefined });
+  // A brand is hundreds of devices: the answer names the true count, the list
+  // carries every one of them, and the phone filters it as the user types.
+  const total = await deviceTotal(env, { ...plan, bucket: undefined });
   const upper = (name: string) => name.trim().toUpperCase();
   // A tapped card is a folder the user already chose: no second question.
   const pinned = pin ? allGroups.find((row) => upper(row.device) === upper(pin)) : undefined;
   const exact = allGroups.find((row) => upper(row.device) === upper(plan.device));
-  if (!pinned && allGroups.length > 1) {
+  if (!pinned && (total > 1 || allGroups.length > 1)) {
     // "ايفون 12" is a family, not a folder: the plain model exists next to PRO,
     // PRO MAX and MINI, and only the user knows which board is on the bench.
     const ordered = exact ? [exact, ...allGroups.filter((row) => row !== exact)] : allGroups;
+    const shown = ordered.length < total ? ` (المعروض ${ordered.length} في القائمة)` : "";
     return {
-      answer: `«${plan.device}» موجود بـ${allGroups.length} إصدارات في مكتبتك.`,
+      answer: `«${plan.device.toUpperCase()}» — ${total} جهازاً في مكتبتك${shown}. اكتب اسم الموديل أو اختر من القائمة.`,
       items: [] as AssistantItem[],
       options: [] as { id: string; label: string; title: string; mime: string }[],
       versions: ordered.map((row) => ({ device: row.device, files: row.count })),
+      total,
     };
   }
   if (!groups.length && plan.bucket) groups = allGroups;
@@ -971,6 +988,9 @@ async function chatReply(env: Env, history: ChatMessage[], question: string, con
  * built only from what came back. That is what makes dialect-heavy questions
  * ("مش بياخد شحن") land on real files instead of a generic lecture.
  */
+/** How many device rows reach the phone; the count next to them is the true total. */
+const DEVICE_LIST_CAP = 240;
+
 /** A device name with the number of files this library actually holds for it. */
 type Variant = { device: string; files: number };
 
@@ -979,6 +999,8 @@ interface AgentUi {
   items?: AssistantItem[];
   options?: { id: string; label: string; title: string; mime: string }[];
   versions?: Variant[];
+  /** How many devices the brand/family holds in total, before the list cap. */
+  total?: number;
   group?: {
     device: string;
     count: number;
@@ -1046,7 +1068,9 @@ const AGENT_PROMPT = [
   "لا تضف إصداراً من عندك (INTEL، QCM، INDIA، PRO…) إن لم يذكره المستخدم؛ استخدم اسمه كما قاله حرفياً.",
   "لا تكتب «ماذا تريد بالضبط؟» ولا تسرد أسماء الملفات: الواجهة تعرضها كأزرار تحت ردك. اكتب سطراً واحداً فقط: «مكتبة <الجهاز> — <العدد> ملفاً.»",
   "لأسئلة الأعطال العامة أجب من خبرتك بخطوات فحص قصيرة مرتبة، وبتحذير سلامة واحد فقط عند البطارية أو الحرارة.",
-  "لو طُلب منك سرد المكتبة كلها أو كل الموديلات أو كل الملفات، ارفض بلطف واطلب اسم جهاز واحد: المكتبة تُفتح ملفاً ملفاً، ولا تُسرد بالجملة.",
+  "سؤال عن ماركة أو عائلة (مثل «أجهزة هونر» أو «كل موديلات سامسونج») يُجاب من list_devices: اذكر العدد الحقيقي «الإجمالي» الذي رجعته الأداة، والقائمة الكاملة تُعرض في الواجهة تحت ردك. لا تقل «هذه كلها» إن كانت الأداة قالت إنها أول صفحة فقط.",
+  "لا تسرد أسماء الأجهزة في النص عند سؤال ماركة: اكتب سطراً واحداً «<الماركة> — <الإجمالي> جهازاً، اختر من القائمة أو اكتب الموديل.»",
+  "سرد الملفات التفصيلي (كل ملف بكل جهاز) ليس مطلوباً؛ المطلوب معرفة الأجهزة كلها وأعدادها ثم فتح جهاز واحد.",
   "لا تذكر رقم الملف (id) ولا مسار التخزين ولا روابط تحميل؛ المستخدم يفتح المخطط من الأزرار فقط.",
   "الرد بالعربية، جمل قصيرة، بلا مقدمات ولا خاتمة طويلة.",
 ].join("\n");
@@ -1079,14 +1103,21 @@ async function runTool(env: Env, name: string, args: Record<string, unknown>): P
     const { results } = await env.DB.prepare(
       `SELECT device, COUNT(DISTINCT title) AS n FROM items
         WHERE device IS NOT NULL AND lower(device) LIKE ?
-        GROUP BY device ORDER BY n DESC LIMIT 12`,
+        GROUP BY device ORDER BY n DESC LIMIT 80`,
     )
       .bind(like(q))
       .all<{ device: string; n: number }>();
+    const count = await env.DB.prepare(
+      `SELECT COUNT(DISTINCT device) AS d FROM items WHERE device IS NOT NULL AND lower(device) LIKE ?`,
+    )
+      .bind(like(q))
+      .first<{ d: number }>();
+    const total = count?.d ?? 0;
     const rows = results ?? [];
     return {
       content: rows.length
-        ? rows.map((row) => `${row.device} (${row.n} ملف)`).join(" | ")
+        ? `الإجمالي ${total} جهازاً. أول ${rows.length}: ` +
+          rows.map((row) => `${row.device} (${row.n} ملف)`).join(" | ")
         : "لا يوجد جهاز بهذا الاسم في المكتبة.",
       ui: {},
     };

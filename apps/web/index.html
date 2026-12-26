@@ -443,6 +443,8 @@
   /* A version is a folder, not a filter: it gets a full-width card with its own count. */
   .ai-optwrap.ver{background:linear-gradient(180deg,#FFF8F1,#FFFFFF 46%)}
   .ai-opts.ver{flex-direction:column;gap:8px}
+  .ai-opts.ver[data-vlist]{max-height:46vh;overflow:auto;padding-inline-end:2px}
+  .ai-opts.ver [data-vempty]{padding:8px 2px}
   .ai-opts.ver button{width:100%;justify-content:space-between;gap:10px;border-radius:14px;padding:11px 12px;
     background:linear-gradient(180deg,#FFFFFF,#F7FAFF);border:1px solid var(--line);color:var(--text)}
   .ai-opts.ver button:hover{border-color:rgba(255,122,24,.45);box-shadow:0 8px 20px rgba(15,23,42,.07)}
@@ -1178,6 +1180,21 @@
       '<span class="go">\u2039</span></button>';
   }
 
+  /** Hides the rows that do not match; the count in the header stays the true total. */
+  function filterVersions(input) {
+    var wrap = input.parentElement.querySelector("[data-vlist]");
+    if (!wrap) return;
+    var needle = String(input.value || "").trim().toLowerCase();
+    var shown = 0;
+    Array.prototype.forEach.call(wrap.querySelectorAll("[data-vname]"), function (btn) {
+      var hit = !needle || (btn.getAttribute("data-vname") || "").toLowerCase().indexOf(needle) !== -1;
+      btn.hidden = !hit;
+      if (hit) shown += 1;
+    });
+    var empty = wrap.querySelector("[data-vempty]");
+    if (empty) empty.hidden = shown > 0;
+  }
+
   function aiPickRows(m, q) {
     var needle = String(q || "").trim().toLowerCase();
     var list = (m.picker || []).filter(function (it) {
@@ -1233,18 +1250,27 @@
   }
 
   function aiVersionsHtml(m) {
+    var total = m.total || m.versions.length;
     var list = m.versions.map(function (v) {
       var name = typeof v === "string" ? v : (v.device || "");
       var files = typeof v === "string" ? 0 : (v.files || 0);
-      return '<button data-ai-ask="مخطط ' + esc(name) + '" data-ai-pin="' + esc(name) + '">' +
+      return '<button data-ai-ask="مخطط ' + esc(name) + '" data-ai-pin="' + esc(name) + '" data-vname="' + esc(name) + '">' +
         '<span class="v-t"><b>' + esc(name) + '</b><span class="v-s">' +
         (files ? 'مجلد كامل بمخططاته' : 'مجلد جهاز') + '</span></span>' +
         (files ? '<span class="n">' + files + ' ملف</span>' : '') +
         '<span class="v-go">\u2039</span></button>';
     }).join("");
-    return '<div class="ai-optwrap ver"><div class="ai-opt-h">أي إصدار جهازك؟' +
-      '<span class="cnt">' + m.versions.length + ' إصدار</span></div>' +
-      '<div class="ai-opts ver">' + list + '</div>' +
+    var many = m.versions.length > 12;
+    var caption = total > m.versions.length
+      ? m.versions.length + ' من ' + total
+      : total + ' جهاز';
+    return '<div class="ai-optwrap ver"><div class="ai-opt-h">' +
+      (many ? 'اختر جهازك' : 'أي إصدار جهازك؟') +
+      '<span class="cnt">' + caption + '</span></div>' +
+      (many ? '<input class="ai-pick-q" data-ai-vq="' + esc(m.id || "") + '" placeholder="ابحث بين ' +
+        total + ' جهاز…" value="' + esc(m.vq || "") + '">' : '') +
+      '<div class="ai-opts ver" data-vlist>' + list +
+      '<div class="ai-pick-h" data-vempty hidden>لا يوجد اسم مطابق — جرّب كلمة من اسم الموديل.</div></div>' +
       '<div class="ai-opt-s">الإصدارات والأعداد من مكتبتك نفسها — اختر واحداً وتظهر أعطاله.</div></div>';
   }
 
@@ -1399,6 +1425,7 @@
         choices: (data && data.choices) || null,
         options: (data && data.options) || null,
         versions: (data && data.versions) || null,
+        total: (data && data.total) || 0,
         device: (data && data.device) || null
       });
       aiChat.busy = false;
@@ -1431,6 +1458,14 @@
     aiAsk(chip.getAttribute("data-ai"));
   });
   $("ai-log").addEventListener("input", function (e) {
+    var vbox = e.target.closest ? e.target.closest("[data-ai-vq]") : null;
+    if (vbox) {
+      var id = vbox.getAttribute("data-ai-vq");
+      var vm = aiChat.msgs.filter(function (m) { return m.id === id; })[0];
+      if (vm) vm.vq = vbox.value;
+      filterVersions(vbox);
+      return;
+    }
     var box = e.target.closest ? e.target.closest("[data-ai-q]") : null;
     if (!box) return;
     var id = box.getAttribute("data-ai-q");
