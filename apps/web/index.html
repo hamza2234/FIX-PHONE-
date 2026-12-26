@@ -316,15 +316,15 @@
   #viewer-crop{position:absolute;left:0;top:0;pointer-events:none}
   #canvas iframe{width:100%;height:100%;border:0;background:#fff}
   /* ---------- مساعد تيكو: زر عائم + ورقة دردشة ---------- */
-  .ai-fab{position:fixed;left:16px;bottom:22px;z-index:60;display:flex;align-items:center;gap:10px;
-    padding:8px 17px 8px 9px;border:0;border-radius:18px;cursor:pointer;overflow:hidden;isolation:isolate;
+  .ai-fab{position:fixed;left:14px;bottom:20px;z-index:60;display:flex;align-items:center;gap:12px;
+    padding:11px 24px 11px 11px;border:0;border-radius:22px;cursor:pointer;overflow:hidden;isolation:isolate;
     color:#fff;background:
       radial-gradient(130% 130% at 6% 0%,rgba(255,255,255,.3),rgba(255,255,255,0) 58%),
       linear-gradient(145deg,#15112a 0%,#221a45 42%,#3b2670 78%,#4c2f8f 100%);
     box-shadow:0 0 0 1px rgba(250,204,21,.55),0 0 0 5px rgba(124,58,237,.14),
       0 18px 36px -16px rgba(30,15,80,.95),0 3px 10px rgba(15,23,42,.25),
       inset 0 1px 0 rgba(255,255,255,.28);
-    font:600 13.5px/1 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;letter-spacing:.2px;
+    font:700 15px/1.15 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;letter-spacing:.2px;
     transform-origin:center;animation:aibreathe 4.6s ease-in-out infinite;
     -webkit-tap-highlight-color:transparent}
   /* شعاع ذهبي يمرّ على الزر بين حين وآخر: فخامة بلا حركة مزعجة */
@@ -333,10 +333,12 @@
       rgba(253,230,138,.5) 53%,transparent 66%);
     transform:translateX(-140%);animation:aished 6s ease-in-out infinite}
   .ai-fab .orb,.ai-fab .lbl{position:relative;z-index:1}
-  .ai-fab .orb{display:grid;place-items:center;width:33px;height:33px;border-radius:12px;color:#2a1060;
+  .ai-fab .txt{display:flex;flex-direction:column;gap:3px;text-align:start}
+  .ai-fab .txt small{font-size:10.5px;font-weight:600;opacity:.78;letter-spacing:.15px}
+  .ai-fab .orb{display:grid;place-items:center;width:40px;height:40px;border-radius:14px;color:#2a1060;
     background:conic-gradient(from 200deg,#fde68a,#fbbf24,#f59e0b,#fcd34d,#fde68a);
     box-shadow:0 5px 14px -5px rgba(245,158,11,.9),inset 0 1px 0 rgba(255,255,255,.8)}
-  .ai-fab .orb svg{width:18px;height:18px}
+  .ai-fab .orb svg{width:21px;height:21px}
   .ai-fab:active{transform:scale(.965)}
   @keyframes aibreathe{
     0%,100%{box-shadow:0 0 0 1px rgba(250,204,21,.55),0 0 0 5px rgba(124,58,237,.14),
@@ -348,24 +350,27 @@
     animation:aifade .18s ease-out}
   @keyframes aifade{from{opacity:0}to{opacity:1}}
   .ai-sheet{position:fixed;left:0;right:0;bottom:0;z-index:62;display:flex;flex-direction:column;
-    max-height:84vh;height:84vh;background:var(--bg);border-radius:22px 22px 0 0;
+    max-height:94vh;height:94vh;margin-inline:auto;width:100%;max-width:680px;
+    background:var(--bg);border-radius:26px 26px 0 0;
     box-shadow:0 -18px 48px -22px rgba(15,23,42,.5);animation:aislide .22s cubic-bezier(.2,.9,.3,1);
     padding-bottom:env(safe-area-inset-bottom)}
   @keyframes aislide{from{transform:translateY(14%)}to{transform:translateY(0)}}
-  .ai-head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);
-    background:var(--surface);border-radius:22px 22px 0 0}
-  .ai-head .orb{display:grid;place-items:center;width:36px;height:36px;border-radius:13px;color:#2a1060;
+  .ai-head{position:relative;display:flex;align-items:center;gap:11px;padding:14px 16px 13px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#FFFDFA,var(--surface));border-radius:26px 26px 0 0}
+  .ai-head::before{content:"";position:absolute;inset-inline:0;top:0;height:3px;border-radius:26px 26px 0 0;
+    background:linear-gradient(90deg,#ff7a1a,#fbbf24,#ff9f43)}
+  .ai-head .orb{display:grid;place-items:center;width:42px;height:42px;border-radius:15px;color:#2a1060;
     background:conic-gradient(from 200deg,#fde68a,#fbbf24,#f59e0b,#fcd34d,#fde68a);
     box-shadow:0 6px 16px -6px rgba(245,158,11,.85),inset 0 1px 0 rgba(255,255,255,.8)}
-  .ai-head .orb svg{width:19px;height:19px}
+  .ai-head .orb svg{width:23px;height:23px}
   .ai-h{flex:1;min-width:0}
-  .ai-h b{display:block;font-size:14.5px}
-  .ai-h span{display:block;font-size:11.5px;color:var(--dim);margin-top:2px}
+  .ai-h b{display:block;font-size:16px;letter-spacing:.1px}
+  .ai-h span{display:block;font-size:12px;color:var(--dim);margin-top:3px}
   .ai-x{width:34px;height:34px;border-radius:11px;border:1px solid var(--surface2);background:var(--surface);
     color:var(--text);font-size:15px;cursor:pointer}
-  .ai-log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;
+  .ai-log{flex:1;overflow-y:auto;padding:16px 15px 8px;display:flex;flex-direction:column;gap:12px;
     -webkit-overflow-scrolling:touch}
-  .ai-b{max-width:86%;padding:10px 13px;border-radius:16px;font-size:13.5px;line-height:1.65;
+  .ai-b{max-width:90%;padding:12px 15px;border-radius:18px;font-size:14px;line-height:1.7;
     background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);white-space:pre-wrap;
     word-break:break-word;align-self:flex-start;border-start-start-radius:6px}
   .ai-b.me{align-self:flex-end;background:linear-gradient(135deg,var(--accent2),var(--accent));color:#20130a;
@@ -421,6 +426,11 @@
   .ai-chips::-webkit-scrollbar{display:none}
   .ai-chips button{flex:0 0 auto;padding:7px 12px;border-radius:999px;border:1px solid var(--line);
     background:var(--surface);color:var(--dim);font-size:12px;cursor:pointer}
+  .ai-sug{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 2px}
+  .ai-sug button{padding:10px 15px;border-radius:14px;cursor:pointer;font:700 13px/1 inherit;
+    color:#fff;border:0;background:linear-gradient(135deg,#ff9f43,#ff7a1a);
+    box-shadow:0 8px 18px -8px rgba(255,122,24,.8)}
+  .ai-sug button:active{transform:scale(.97)}
   .ai-opts{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 9px}
   .ai-opts button{flex:0 0 auto;max-width:100%;padding:9px 13px;border-radius:999px;cursor:pointer;
     border:1px solid var(--bd,var(--line));background:var(--tint,var(--surface));color:var(--tx,var(--text));
@@ -839,21 +849,22 @@
       <path d="M11 2.2c.34 0 .64.2.77.51l1.6 3.86 3.86 1.6a.83.83 0 0 1 0 1.54l-3.86 1.6-1.6 3.86a.83.83 0 0 1-1.54 0l-1.6-3.86-3.86-1.6a.83.83 0 0 1 0-1.54l3.86-1.6 1.6-3.86A.83.83 0 0 1 11 2.2z"/>
       <path d="M18.4 13.6c.3 0 .57.18.68.46l.86 2.16 2.16.86a.74.74 0 0 1 0 1.38l-2.16.86-.86 2.16a.74.74 0 0 1-1.38 0l-.86-2.16-2.16-.86a.74.74 0 0 1 0-1.38l2.16-.86.86-2.16a.74.74 0 0 1 .68-.46z" opacity=".95"/>
     </svg></span>
-    <span class="lbl">مساعد تيكو</span>
+    <span class="txt lbl"><b>مساعد تيكو</b><small>اسأل عن أي جهاز أو عطل</small></span>
   </button>
   <div id="ai-veil" class="ai-veil" hidden></div>
   <section id="ai-sheet" class="ai-sheet" hidden aria-label="مساعد تيكو">
     <div class="ai-head">
       <span class="orb"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <path d="M12 2.6l1.9 5.1 5.1 1.9-5.1 1.9L12 16.6l-1.9-5.1L5 9.6l5.1-1.9L12 2.6z"/></svg></span>
-      <div class="ai-h"><b>مساعد تيكو</b><span>اسأل عن توافق قطعة أو مخطط جهاز</span></div>
+      <div class="ai-h"><b>مساعد تيكو</b><span>أي ماركة أو موديل أو عطل — من مكتبتك</span></div>
       <button id="ai-clear" class="ai-x" title="محادثة جديدة">⟲</button>
       <button id="ai-close" class="ai-x" title="إغلاق">✕</button>
     </div>
     <div id="ai-log" class="ai-log"></div>
     <div class="ai-chips" id="ai-chips">
       <button data-ai="توافقات شاشة سمارت 7">توافقات شاشة سمارت 7</button>
-      <button data-ai="مخططات هونر">مخططات هونر</button>
+      <button data-ai="كل أجهزة هونر">كل أجهزة هونر</button>
+      <button data-ai="أجهزة سامسونج">أجهزة سامسونج</button>
       <button data-ai="بطارية A32">بطارية A32</button>
       <button data-ai="مخطط بصمة REDMI 12">مخطط بصمة REDMI 12</button>
     </div>
@@ -1359,6 +1370,11 @@
             return '<button data-ai-ask="' + esc(ask) + '">' + esc(c.label || "") + '</button>';
           }).join("") + '</div>';
         }
+        if (m.suggestions && m.suggestions.length) {
+          more += '<div class="ai-sug">' + m.suggestions.map(function (q) {
+            return '<button data-ai-ask="' + esc(q) + '">' + esc(q) + '</button>';
+          }).join("") + '</div>';
+        }
         if (m.options && m.options.length) more += aiOptionsHtml(m);
         if (m.versions && m.versions.length) more += aiVersionsHtml(m);
         if (m.group) more += aiGroupHtml(m);
@@ -1424,6 +1440,7 @@
         compatRows: (data && data.compatRows) || null,
         choices: (data && data.choices) || null,
         options: (data && data.options) || null,
+        suggestions: (data && data.suggestions) || null,
         versions: (data && data.versions) || null,
         total: (data && data.total) || 0,
         device: (data && data.device) || null
@@ -2986,22 +3003,22 @@
       });
   }
 
-  function paintBuild(n) {
-    $("home-build").innerHTML = "نسخة <bdi>" + BUILD + "</bdi> · <bdi>" + n.toLocaleString("en-US") + "</bdi> صف توافق";
+  function paintBuild() {
+    $("home-build").innerHTML = "نسخة <bdi>" + BUILD + "</bdi>";
   }
   /** The row count is one slow query; the home screen keeps it for a few hours. */
   function loadBuildStamp() {
     var cached = null;
     try { cached = JSON.parse(localStorage.getItem("fp_build") || "null"); } catch (e) {}
     if (cached && cached.build === BUILD && Date.now() - cached.at < 6 * 3600000) {
-      return paintBuild(Number(cached.total) || 0);
+      return paintBuild();
     }
     api("/v1/catalog/compat/library/brands").then(function (d) {
       var n = Number(d.total || 0);
       if (d.brands) state.compatBrands = d.brands;
       if (d.groups) state.compatGroups = d.groups;
       try { localStorage.setItem("fp_build", JSON.stringify({build: BUILD, total: n, at: Date.now()})); } catch (e) {}
-      paintBuild(n);
+      paintBuild();
     }).catch(function () {});
   }
 

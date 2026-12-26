@@ -251,6 +251,20 @@ prefetches SCREEN, then BATTERY, then GLASS in the background.
   of its diagrams if any, and never an invented repair checklist.
 - Latin names are always rendered inside `dir="ltr";unicode-bidi:isolate` spans; mixing them
   into Arabic lines scrambles the bidi order.
+- **A brand is a shelf, not a device name.** Samsung files are named `SM-…`, `A31 ( SM-A315 )`,
+  so `lower(device) LIKE '%samsung%'` finds almost nothing and used to answer «لا توجد».
+  `sectionIdFor()` resolves a brand word to `sections` (recursive CTE over `parent_id`) and
+  `sectionDevices()` lists that shelf: 340 devices for samsung, 83 for honor, 71 for apple.
+  The name path still runs for a model token (`brandOnly()` is empty once the question says more
+  than the brand).
+- **The count is honest and the list is whole.** `filesAnswer()` returns `total` next to
+  `versions`; `DEVICE_LIST_CAP` (400) only guards the payload, and the phone filters the rows as
+  the user types (`data-ai-vq` + `filterVersions()`). Never write «المعروض أول N» in prose.
+- **A device name on its own is a question, not a request.** `readQuestion()` sets `bare` when
+  the text has no part, no «مخطط» and no «توافق»; the route then answers «تحب أشوف لك مخططات
+  الصيانة ولا توافقات القطع؟» with two `suggestions` chips instead of opening a folder unasked.
+- Filler words («أجهزة», «جهازي», «هواتف») live in `STOP`, otherwise they become search tokens
+  and every brand question degrades into a name search.
 
 ## Assistant brain: open-weights model + tool calling
 
@@ -300,6 +314,7 @@ and a 500 on whatever route was running. Do not memoise the instance.
 ## The assistant must not hand out the library
 - Every file is metered when it is opened (distinct items/day, section coverage, bytes/day, concurrent streams), so a prose list would bypass the meter. `BULK_REQUEST` in `assistant.ts` refuses "كل الملفات / كل الموديلات / list all / dump" before the model is called, and the prompt repeats the rule.
 - The agent prompt forbids printing item ids, storage paths or download links: a diagram is opened from the chips only.
+- **Names are metered by size.** A brand answer hands out hundreds of device names, so `chargeNames()` adds `ceil(names/10)` units (0 under 40 names) on top of the 3-unit turn; the shelf query itself is capped by `DEVICE_LIST_CAP`.
 - The viewer prints the account phone and the device tail across every diagram, and the screen blocks context menu and drag. This is deterrence, not protection: the bytes are already on the client.
 - Media stays `cache-control: no-store` with auth on every request, so no shared cache can serve one subscriber's file to another.
 

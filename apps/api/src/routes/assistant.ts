@@ -89,6 +89,8 @@ const STOP = new Set([
   "من فضلك", "لو سمحت", "the", "for", "of", "show", "me", "and", "please",
   "want", "need", "ممكن", "ايه", "ما", "هي", "هو", "هذا", "هذه", "ده", "دي",
   "اسماء", "اسم", "قائمه", "قائمه الملفات", "جهاز", "لجهاز", "الجهاز", "هاتف",
+  "اجهزه", "أجهزه", "الاجهزه", "الأجهزه", "هواتف", "موبايلات", "جهازي", "جهازى",
+  "تليفوني", "موبايلي", "هاتفي", "لدي", "عندى",
   "الهاتف", "تليفون", "موبايل", "نفسه", "نفسها", "كل", "جميع", "اي", "وش",
 ]);
 
@@ -125,6 +127,8 @@ interface Plan {
   brand?: string;
   device: string;
   tokens: string[];
+  /** A device name on its own: no part, no "دياجرام", no "توافق". */
+  bare?: boolean;
 }
 
 /** A name with a number or a known brand is a catalogue lookup, not chit-chat. */
@@ -166,6 +170,7 @@ export function readQuestion(text: string): Plan {
     brand,
     device: tokens.join(" "),
     tokens,
+    bare: !wantsFiles && !wantsCompat && !bucket,
   };
 }
 
@@ -758,7 +763,62 @@ function mergeVariants(rows: { device: string; count: number }[]): { device: str
 }
 
 /** Every device that matches, so "iPhone 7 Plus" shows INTEL and QCM both. */
+/** The shelf a brand lives on: Samsung devices are filed as SM-…, not "samsung". */
+async function sectionIdFor(env: Env, brand: string): Promise<string | null> {
+  const key = fold(brand).replace(/ /g, "");
+  if (!key) return null;
+  const row = await env.DB.prepare(
+    `SELECT id FROM sections
+      WHERE lower(replace(id, ' ', '')) = ? OR lower(replace(title, ' ', '')) = ?
+         OR lower(replace(title, ' ', '')) LIKE ?
+      ORDER BY (parent_id IS NULL) DESC, sort LIMIT 1`,
+  )
+    .bind(key, key, key + "%")
+    .first<{ id: string }>();
+  return row?.id ?? null;
+}
+
+/** True when the question names a brand and nothing more specific. */
+function brandOnly(plan: Plan): string {
+  const brand = plan.brand ?? "";
+  if (!brand) return "";
+  const rest = plan.tokens.filter((token) => token !== fold(brand));
+  return rest.length ? "" : brand;
+}
+
+const SECTION_ROWS = `WITH RECURSIVE sub(id) AS (
+    SELECT ?
+    UNION ALL SELECT s.id FROM sections s JOIN sub ON s.parent_id = sub.id)`;
+
+async function sectionDevices(env: Env, section: string, cap: number): Promise<{ device: string; count: number }[]> {
+  const { results } = await env.DB.prepare(
+    `${SECTION_ROWS}
+     SELECT i.device AS device, COUNT(DISTINCT i.title) AS count
+       FROM items i
+      WHERE i.is_honeytoken = 0 AND i.section_id IN (SELECT id FROM sub)
+      GROUP BY i.device ORDER BY count DESC LIMIT 1000`,
+  )
+    .bind(section)
+    .all<{ device: string; count: number }>();
+  return mergeVariants((results ?? []).filter((row) => row.device)).slice(0, cap);
+}
+
+async function sectionDeviceTotal(env: Env, section: string): Promise<number> {
+  const row = await env.DB.prepare(
+    `${SECTION_ROWS} SELECT COUNT(DISTINCT i.device) AS devices FROM items i
+      WHERE i.is_honeytoken = 0 AND i.section_id IN (SELECT id FROM sub)`,
+  )
+    .bind(section)
+    .first<{ devices: number }>();
+  return row?.devices ?? 0;
+}
+
 async function deviceGroups(env: Env, plan: Plan): Promise<{ device: string; count: number }[]> {
+  const brand = brandOnly(plan);
+  if (brand) {
+    const section = await sectionIdFor(env, brand);
+    if (section) return sectionDevices(env, section, DEVICE_LIST_CAP);
+  }
   const clause = plan.tokens.map(() => "lower(i.device) LIKE ?").join(" AND ");
   const binds: string[] = plan.tokens.map((token) => like(token));
   let partSql = "";
@@ -784,6 +844,11 @@ async function deviceGroups(env: Env, plan: Plan): Promise<{ device: string; cou
 /** Every device the brand/family holds, including the ones past the list cap. */
 async function deviceTotal(env: Env, plan: Plan): Promise<number> {
   if (!plan.tokens.length) return 0;
+  const brand = brandOnly(plan);
+  if (brand) {
+    const section = await sectionIdFor(env, brand);
+    if (section) return sectionDeviceTotal(env, section);
+  }
   const clause = plan.tokens.map(() => "lower(device) LIKE ?").join(" AND ");
   const row = await env.DB.prepare(
     `SELECT COUNT(DISTINCT device) AS devices FROM items WHERE is_honeytoken = 0 AND ${clause}`,
@@ -816,7 +881,12 @@ async function filesAnswer(env: Env, plan: Plan, pin?: string) {
   const allGroups = await deviceGroups(env, { ...plan, bucket: undefined });
   // A brand is hundreds of devices: the answer names the true count, the list
   // carries every one of them, and the phone filters it as the user types.
-  const total = await deviceTotal(env, { ...plan, bucket: undefined });
+  // Duplicate spellings are already merged in the list, so the count follows it
+  // unless the list itself was cut off.
+  const rawTotal = await deviceTotal(env, { ...plan, bucket: undefined });
+  const total = allGroups.length >= DEVICE_LIST_CAP
+    ? Math.max(rawTotal, allGroups.length)
+    : allGroups.length;
   const upper = (name: string) => name.trim().toUpperCase();
   // A tapped card is a folder the user already chose: no second question.
   const pinned = pin ? allGroups.find((row) => upper(row.device) === upper(pin)) : undefined;
@@ -989,7 +1059,7 @@ async function chatReply(env: Env, history: ChatMessage[], question: string, con
  * ("مش بياخد شحن") land on real files instead of a generic lecture.
  */
 /** How many device rows reach the phone; the count next to them is the true total. */
-const DEVICE_LIST_CAP = 240;
+const DEVICE_LIST_CAP = 400;
 
 /** A device name with the number of files this library actually holds for it. */
 type Variant = { device: string; files: number };
@@ -1070,6 +1140,8 @@ const AGENT_PROMPT = [
   "لأسئلة الأعطال العامة أجب من خبرتك بخطوات فحص قصيرة مرتبة، وبتحذير سلامة واحد فقط عند البطارية أو الحرارة.",
   "سؤال عن ماركة أو عائلة (مثل «أجهزة هونر» أو «كل موديلات سامسونج») يُجاب من list_devices: اذكر العدد الحقيقي «الإجمالي» الذي رجعته الأداة، والقائمة الكاملة تُعرض في الواجهة تحت ردك. لا تقل «هذه كلها» إن كانت الأداة قالت إنها أول صفحة فقط.",
   "لا تسرد أسماء الأجهزة في النص عند سؤال ماركة: اكتب سطراً واحداً «<الماركة> — <الإجمالي> جهازاً، اختر من القائمة أو اكتب الموديل.»",
+  "الماركة تُجاب من رفها في المكتبة (list_devices)، حتى لو كانت أسماء أجهزتها بصيغة أخرى (SM-… لسامسونج). لا تقل «لا توجد» إن رجع الرف أجهزة.",
+  "لا تكتب «المعروض أول 80» ولا أي عبارة عن الاختصار: القائمة الكاملة تُعرض تحت ردك. اذكر الإجمالي فقط.",
   "سرد الملفات التفصيلي (كل ملف بكل جهاز) ليس مطلوباً؛ المطلوب معرفة الأجهزة كلها وأعدادها ثم فتح جهاز واحد.",
   "لا تذكر رقم الملف (id) ولا مسار التخزين ولا روابط تحميل؛ المستخدم يفتح المخطط من الأزرار فقط.",
   "الرد بالعربية، جمل قصيرة، بلا مقدمات ولا خاتمة طويلة.",
@@ -1100,6 +1172,20 @@ async function runTool(env: Env, name: string, args: Record<string, unknown>): P
   if (name === "list_devices") {
     const q = fold(String(args.q ?? "")).trim();
     if (!q) return { content: "لا يوجد استعلام.", ui: {} };
+    const brand = lookup(BRAND_WORDS, q) ?? q;
+    const shelf = await sectionIdFor(env, brand);
+    if (shelf) {
+      const rows = await sectionDevices(env, shelf, 80);
+      const total = await sectionDeviceTotal(env, shelf);
+      if (rows.length) {
+        return {
+          content:
+            `الإجمالي ${total} جهازاً على رف ${brand.toUpperCase()}. ` +
+            rows.map((row) => `${row.device} (${row.count} ملف)`).join(" | "),
+          ui: {},
+        };
+      }
+    }
     const { results } = await env.DB.prepare(
       `SELECT device, COUNT(DISTINCT title) AS n FROM items
         WHERE device IS NOT NULL AND lower(device) LIKE ?
@@ -1180,7 +1266,19 @@ async function runTool(env: Env, name: string, args: Record<string, unknown>): P
   };
 }
 
-async function agentReply(env: Env, history: ChatMessage[], question: string): Promise<AgentUi | null> {
+/** Device names a tool answer handed out, whether through the ui or the tool text. */
+function namesIn(result: { content: string; ui: AgentUi }): number {
+  const listed = result.ui.versions?.length ?? 0;
+  const rows = result.content.includes("الإجمالي") ? result.content.split(" | ").length : 0;
+  return Math.max(listed, rows);
+}
+
+async function agentReply(
+  env: Env,
+  history: ChatMessage[],
+  question: string,
+  onNames?: (count: number) => void,
+): Promise<AgentUi | null> {
   if (!env.AI) return null;
   const messages: Record<string, unknown>[] = [
     { role: "system", content: AGENT_PROMPT },
@@ -1204,6 +1302,7 @@ async function agentReply(env: Env, history: ChatMessage[], question: string): P
       for (const call of calls) {
         const result = await runTool(env, call.function.name, safeJson(call.function.arguments));
         ui = { ...ui, ...result.ui };
+        onNames?.(namesIn(result));
         messages.push({ role: "tool", tool_call_id: call.id, content: result.content.slice(0, 1800) });
       }
       continue;
@@ -1212,7 +1311,7 @@ async function agentReply(env: Env, history: ChatMessage[], question: string): P
     if (!text) return null;
     // The chooser is a UI decision, not prose: one short line, then the buttons.
     const answer = ui.versions?.length && !ui.options?.length
-      ? `«${ui.device ?? "الجهاز"}» موجود بـ${ui.versions.length} إصدارات في مكتبتك.`
+      ? `«${ui.device ?? "الجهاز"}» — ${ui.total ?? ui.versions.length} جهازاً في مكتبتك. اختر من القائمة أو اكتب الموديل.`
       : text;
     return { ...ui, answer };
   }
@@ -1248,13 +1347,25 @@ assistantRoutes.post("/assistant", async (c) => {
   // A chat turn can run the model several times; it is charged like four reads
   // so a scripted account cannot use the assistant as a free generation API.
   const user = c.get("user");
-  if (user.role !== "owner" && user.role !== "admin") {
+  const staff = user.role === "owner" || user.role === "admin";
+  if (!staff) {
     c.executionCtx.waitUntil(bumpBudget(c.env.DB, user.id, 3).catch(() => null));
   }
 
+  // Device names are metadata, not files, but a brand list is hundreds of rows:
+  // it is charged by size so the assistant cannot serve as a catalogue mirror.
+  const chargeNames = (count: number) => {
+    if (staff || count <= 40) return;
+    c.executionCtx.waitUntil(bumpBudget(c.env.DB, user.id, Math.ceil(count / 10)).catch(() => null));
+  };
+
   // A catalogue dump is not a question: every file is metered on open, and a
   // prose list would hand out the whole library without touching that meter.
-  if (BULK_REQUEST.test(question)) {
+  // Naming a brand is the exception: "كل موديلات هونر" is a real question and
+  // the answer is device names with counts, never file lists.
+  const asked = fold(question);
+  const askedBrand = Object.keys(BRAND_WORDS).some((word) => asked.includes(word));
+  if (BULK_REQUEST.test(question) && !askedBrand) {
     return c.json({
       answer:
         "المكتبة تُفتح حسب جهازك وعطلك، مش بالجملة. اكتب موديل الجهاز (مثل «مخطط ايفون 13») وأعرض لك الإصدارات، ثم تختار العطل ويُفتح المخطط.",
@@ -1290,6 +1401,18 @@ assistantRoutes.post("/assistant", async (c) => {
     }
   }
 
+  // "A155" alone is a device, not a request: the two halves of the library are
+  // different answers, and guessing one of them hides the other.
+  if (!pinned && plan.bare && plan.tokens.length && !plan.brand) {
+    const label = (plan.device || plan.tokens.join(" ")).toUpperCase();
+    return c.json({
+      answer: `«${label}» — تحب أشوف لك مخططات الصيانة، ولا توافقات القطع؟`,
+      items: [],
+      source: "clarify",
+      suggestions: [`مخططات ${label}`, `توافقات ${label}`],
+    });
+  }
+
   if (plan.intent === "ask") {
     const modelled = await modelPlan(c.env, question);
     if (modelled) plan = { ...modelled, brand: plan.brand };
@@ -1305,7 +1428,7 @@ assistantRoutes.post("/assistant", async (c) => {
   }
 
   if (!plan.tokens.length && !plan.bucket) {
-    const agent = await agentReply(c.env, history, question);
+    const agent = await agentReply(c.env, history, question, chargeNames);
     if (agent?.answer) return c.json({ ...agent, items: agent.items ?? [], source: "agent" });
     const talked = await chatReply(c.env, history, question);
     return c.json({
@@ -1345,7 +1468,7 @@ assistantRoutes.post("/assistant", async (c) => {
     if (doc) return c.json({ ...result, source: "compat" });
     // Nothing matched: the model may still know the name the user meant, so it
     // gets one tool-driven attempt before the honest "not found" is shown.
-    const agent = await agentReply(c.env, history, question);
+    const agent = await agentReply(c.env, history, question, chargeNames);
     if (agent?.answer) {
       return c.json({ ...result, ...agent, answer: agent.answer, source: "agent" });
     }
@@ -1358,7 +1481,7 @@ assistantRoutes.post("/assistant", async (c) => {
   const group = (result as { group?: unknown }).group;
   const versions = (result as { versions?: Variant[] }).versions;
   if (result.items.length || group || versions?.length) return c.json({ ...result, source: "files" });
-  const agent = await agentReply(c.env, history, question);
+  const agent = await agentReply(c.env, history, question, chargeNames);
   if (agent?.answer) {
     return c.json({ ...result, ...agent, answer: agent.answer, source: "agent" });
   }
