@@ -8,17 +8,24 @@ https://fixphone-gate.hmzzhproxy29127.workers.dev/privacy
 ```
 
 ## 2) تفاصيل تسجيل الدخول
-اختر: كل الوظائف أو بعضها مقيّدة → إضافة تعليمات
+اختر: **نعم** (الوصول مقيّد) ثم «إضافة تفاصيل تسجيل الدخول».
+- الاسم: `Review account`
+- اسم المستخدم أو البريد أو رقم الهاتف: `+9677701234568`
+- كلمة المرور: `TekoReview2026!`
+- أي معلومات أخرى مطلوبة (بالإنجليزية، 455/500):
+
 ```
-Name: Google Play Review
-Username: review@fixphone.app
-Password: TekoReview2026!
+Open the app.
+1. On the "تسجيل الدخول" tab pick the country Yemen (+967) in the country list.
+2. Type the phone number without the country code: 7701234568
+3. Type the password above, then tap "دخول".
+4. The full library opens at once: no OTP, no SMS, no email, no payment.
+If a banner says the account is not activated yet, wait one minute and sign in
+again: activation is done on our side.
+Do not create a new account; use only the credentials above.
 ```
-```
-Sign in with the email and password above and tap دخول. The library opens at
-once: no OTP, no phone verification and no payment. If a device message appears,
-tap إنشاء حساب to open a new trial account.
-```
+- ضع علامة على إقرار «توفّر هذه التفاصيل وصولاً كاملاً».
+- مهم: فعّل الحساب `9677701234568` من لوحة الإدارة قبل الإرسال للمراجعة.
 
 ## 3) الإعلانات
 لا (لا توجد شبكة إعلانات في التطبيق).

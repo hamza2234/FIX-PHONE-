@@ -27,7 +27,7 @@ export async function lockMode(db: D1Database): Promise<LockMode> {
 /** Accounts the store reviewers sign in with. The one-device rule would block
  *  them, because they test on a handset we never saw. Override with the
  *  app_config key `review_emails` (comma separated) when the demo changes. */
-const DEFAULT_REVIEW_EMAILS = ["9677701234567@phone.local", "review@fixphone.app"];
+const DEFAULT_REVIEW_EMAILS = ["9677701234567@phone.local", "9677701234568@phone.local", "review@fixphone.app"];
 
 export async function isReviewAccount(db: D1Database, email: string): Promise<boolean> {
   const configured = await configValue(db, "review_emails", "");
