@@ -3732,7 +3732,10 @@
   function sharpenSoon() {
     clearTimeout(view.sharpTimer);
     if (view.pdf) {
-      view.sharpTimer = setTimeout(paintCrop, 140);
+      // Start pixels on the first move instead of after the finger stops, then
+      // render once more when it does stop, for the exact final window.
+      if (!pdfLive) paintCropPdf();
+      view.sharpTimer = setTimeout(paintCrop, 150);
       return;
     }
     if (cropFrame) return;
@@ -3976,9 +3979,12 @@
   }
 
   /** A wrapped APK has no built-in PDF viewer, so the pages are drawn on a canvas. */
+  var pdfCache = {id: "", doc: null};
+
   function renderPdf(blob) {
     $("viewer-status").hidden = false;
     $("viewer-status").textContent = "جارٍ تجهيز الصفحات…";
+    var id = markItem;
     return loadPdfJs()
       .then(function (pdfjs) {
         return blob.arrayBuffer().then(function (buf) {
@@ -3986,6 +3992,7 @@
         });
       })
       .then(function (doc) {
+        pdfCache = {id: id, doc: doc};
         view.pdf = doc;
         view.page = 1;
         $("viewer-pager").hidden = doc.numPages < 2;
@@ -4009,6 +4016,13 @@
       // so this render never grows with the zoom and never gets slow.
       var dpr = Math.min(3, window.devicePixelRatio || 1);
       var vp = page.getViewport({scale: fit * dpr});
+      // A page rendered at 3x on a tall phone is a 60 MB canvas: slow to paint and
+      // the first thing Android kills. The sharp window covers the rest.
+      var maxPx = 6e6;
+      if (vp.width * vp.height > maxPx) {
+        var shrink = Math.sqrt(maxPx / (vp.width * vp.height));
+        vp = page.getViewport({scale: fit * dpr * shrink});
+      }
       canvas.width = Math.round(vp.width);
       canvas.height = Math.round(vp.height);
       canvas.dataset.iw = String(base.width);
@@ -4017,8 +4031,20 @@
       $("viewer-img").hidden = true;
       $("pg-info").textContent = pageNo + " / " + view.pdf.numPages;
       $("viewer-status").hidden = true;
-      return page.render({canvasContext: canvas.getContext("2d"), viewport: vp}).promise.then(function () {
+      return page.render({
+        canvasContext: canvas.getContext("2d"),
+        viewport: vp,
+        annotationMode: 0,
+        intent: "display"
+      }).promise.then(function () {
         layoutStage(true);
+        // The first zoom is almost always about 2x and near the middle: have those
+        // pixels ready so it does not wait on a PDF render.
+        pdfPre = null;
+        var idle = window.requestIdleCallback || function (fn) { return setTimeout(fn, 400); };
+        idle(function () {
+          if (view.pdf && view.scale < view.min + 0.001 && !pdfPre) prefetchCropPdf();
+        });
       });
     });
   }
@@ -4142,7 +4168,61 @@
   }
 
   /** Zoomed PDF: draw just the visible window, at the screen's own resolution. */
-  var pdfWin = null, cropJob = 0;
+  var cropJob = 0, pdfLive = null, pdfPre = null;
+
+  /** The pixels for a 2x zoom at the middle of the page, rendered before it is asked for. */
+  function prefetchCropPdf() {
+    if (!view.pdf || !view.baseW) return;
+    var pageNo = Math.min(Math.max(1, view.page || 1), view.pdf.numPages);
+    var box = viewBox();
+    var s = Math.max(2, view.min + 0.001);
+    var w = Math.round(box.w * Math.min(2, window.devicePixelRatio || 1));
+    var h = Math.round(box.h * Math.min(2, window.devicePixelRatio || 1));
+    if (w * h > 3.4e6) {
+      var f = Math.sqrt(3.4e6 / (w * h));
+      w = Math.round(w * f);
+      h = Math.round(h * f);
+    }
+    var tx = (box.w - view.baseW * s) / 2;
+    var ty = (box.h - view.baseH * s) / 2;
+    var rect = {left: -tx / s, top: -ty / s, width: box.w / s, height: box.h / s};
+    view.pdf.getPage(pageNo).then(function (page) {
+      var base = page.getViewport({scale: 1});
+      var fit = view.baseW / base.width;
+      var win = document.createElement("canvas");
+      win.width = w;
+      win.height = h;
+      return page.render({
+        canvasContext: win.getContext("2d"),
+        viewport: page.getViewport({scale: fit * s}),
+        transform: [1, 0, 0, 1, tx, ty],
+        annotationMode: 0,
+        intent: "display"
+      }).promise.then(function () {
+        pdfPre = {s: s, rect: rect, canvas: win, w: w, h: h};
+      });
+    }).catch(function () {});
+  }
+
+  /** A ready pre-render covers this view: paint it and skip the wait. */
+  function usePrefetched(box, rect, s) {
+    if (!pdfPre) return false;
+    if (Math.abs(pdfPre.s - s) / s > 0.12) return false;
+    var p = pdfPre.rect;
+    if (p.left > rect.left + 1 || p.top > rect.top + 1) return false;
+    if (p.left + p.width < rect.left + rect.width - 1) return false;
+    if (p.top + p.height < rect.top + rect.height - 1) return false;
+    var crop = $("viewer-crop");
+    crop.width = pdfPre.w;
+    crop.height = pdfPre.h;
+    crop.style.left = p.left.toFixed(2) + "px";
+    crop.style.top = p.top.toFixed(2) + "px";
+    crop.style.width = p.width.toFixed(2) + "px";
+    crop.style.height = p.height.toFixed(2) + "px";
+    crop.getContext("2d").drawImage(pdfPre.canvas, 0, 0);
+    crop.hidden = false;
+    return true;
+  }
 
   function paintCropPdf() {
     var crop = $("viewer-crop");
@@ -4150,11 +4230,29 @@
     var box = viewBox();
     var s = view.scale;
     var dpr = Math.min(3, window.devicePixelRatio || 1);
-    if (s < 1.05) {
+    if (s < 1.02) {
       crop.hidden = true;
       return;
     }
+    if (usePrefetched(box, {left: -view.tx / s, top: -view.ty / s, width: box.w / s, height: box.h / s}, s)) {
+      var warm = ++cropJob;
+      clearTimeout(view.sharpTimer);
+      view.sharpTimer = setTimeout(function () {
+        if (warm !== cropJob) return;
+        pdfPre = null;
+        paintCropPdf();
+      }, 220);
+      return;
+    }
     var job = ++cropJob;
+    // The window is captured here; if the finger keeps moving the finished crop
+    // still belongs to this rectangle of the page, so it stays glued to it.
+    var tx = view.tx, ty = view.ty, rect = {
+      left: -tx / s,
+      top: -ty / s,
+      width: box.w / s,
+      height: box.h / s
+    };
     var w = Math.round(box.w * dpr), h = Math.round(box.h * dpr);
     if (w * h > 4.2e6) {
       var f = Math.sqrt(4.2e6 / (w * h));
@@ -4166,24 +4264,32 @@
       var base = page.getViewport({scale: 1});
       var fit = view.baseW / base.width;
       var vp = page.getViewport({scale: fit * s * dpr});
-      if (!pdfWin) pdfWin = document.createElement("canvas");
-      pdfWin.width = w;
-      pdfWin.height = h;
-      return page.render({
-        canvasContext: pdfWin.getContext("2d"),
+      // A fresh canvas per job: pdf.js refuses a canvas that still has a render
+      // running on it, and that refusal is what made zoom "fail" instead of sharpen.
+      var win = document.createElement("canvas");
+      win.width = w;
+      win.height = h;
+      var task = page.render({
+        canvasContext: win.getContext("2d"),
         viewport: vp,
-        transform: [1, 0, 0, 1, view.tx * dpr, view.ty * dpr]
-      }).promise.then(function () {
+        transform: [1, 0, 0, 1, tx * dpr, ty * dpr],
+        annotationMode: 0,
+        intent: "display"
+      });
+      pdfLive = task;
+      return task.promise.then(function () {
+        if (pdfLive === task) pdfLive = null;
         if (job !== cropJob) return;
-        // Swap in one task so the old window never flashes white.
         crop.width = w;
         crop.height = h;
-        crop.style.left = (-view.tx / s).toFixed(2) + "px";
-        crop.style.top = (-view.ty / s).toFixed(2) + "px";
-        crop.style.width = (box.w / s).toFixed(2) + "px";
-        crop.style.height = (box.h / s).toFixed(2) + "px";
-        crop.getContext("2d").drawImage(pdfWin, 0, 0);
+        crop.style.left = rect.left.toFixed(2) + "px";
+        crop.style.top = rect.top.toFixed(2) + "px";
+        crop.style.width = rect.width.toFixed(2) + "px";
+        crop.style.height = rect.height.toFixed(2) + "px";
+        crop.getContext("2d").drawImage(win, 0, 0);
         crop.hidden = false;
+      }, function () {
+        if (pdfLive === task) pdfLive = null;
       });
     }).catch(function () {});
   }
@@ -4307,6 +4413,15 @@
     if (sharpCache[id] && window.createImageBitmap) {
       $("viewer-status").hidden = true;
       paintRaster(sharpCache[id], {w: sharpCache[id].width, h: sharpCache[id].height});
+      return;
+    }
+    // A PDF already parsed stays parsed: no second download of 5 MB.
+    if (mime === "application/pdf" && pdfCache.id === id && pdfCache.doc) {
+      $("viewer-status").hidden = true;
+      view.pdf = pdfCache.doc;
+      view.page = 1;
+      $("viewer-pager").hidden = pdfCache.doc.numPages < 2;
+      paintPdfPage();
       return;
     }
 

@@ -162,6 +162,15 @@ Gotchas learned the hard way:
   `#viewer-crop` at the screen's own pixel size. The crop is a plain `drawImage`, so it is
   repainted on the next rAF (once per frame, right through a pinch) — not after the finger
   lifts. Only the PDF path waits for the gesture to settle, because it has to re-render.
+- The diagrams themselves are **PDFs**, so most of this is the pdf.js path: the base page
+  is rendered once (`paintPdfPage`, capped at 6M px — at 3× dpr on a tall phone it was a
+  60 MB canvas), and the zoom window is rendered by `paintCropPdf` into a **fresh canvas per
+  job**. Reusing one canvas made pdf.js refuse the render while another was running, which
+  is why zoom used to stay soft and sometimes never sharpen at all. The first move starts a
+  render immediately; a second one lands after the gesture settles.
+- `prefetchCropPdf()` renders the ~2× centre view in idle time after a page opens, and
+  `usePrefetched()` paints it if the zoom matches, so the first pinch is sharp with no wait.
+  A parsed document stays in `pdfCache`, so reopening a diagram skips the 5 MB download.
 - Decoding is the slow half of opening a diagram, so it happens once: `sharpBitmap()` keeps
   the widest bitmap a phone can show (`sharpCap()`, 4096 px, 2600 on a low-RAM device) and
   both layers read it. The old code decoded twice (a preview, then the original 300 ms
