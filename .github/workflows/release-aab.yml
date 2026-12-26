@@ -19,7 +19,13 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: android-actions/setup-android@v3
+      # Runners ship an SDK; setup-android@v3 dies on the removed 'tools' package.
+      - name: Android SDK packages
+        run: |
+          SDKMANAGER=$(command -v sdkmanager || true)
+          [ -n "$SDKMANAGER" ] || SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: "8.9"
