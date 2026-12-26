@@ -325,3 +325,13 @@ and a 500 on whatever route was running. Do not memoise the instance.
 - **Snapshot is watermarked** (`trace: fp-xxxxxxxx`) so a leaked compat export maps back to the account that pulled it.
 - **Device sharing is signalled, not assumed.** A different `x-device-fp` on the same `device_id` is logged (`access_events.reason='fp_mismatch'`); the third in 24 h raises a `device_share` alert.
 - Measured: bulk media pull stops at the byte quota (~31 MB on trial), traversal/encoding/SQL tricks all 404/400, model prompt cannot reach R2 or D1 beyond three read-only tools, model output is escaped before rendering.
+
+## Play publishing
+
+`tools/playctl.py` covers listing text, images, contact details, bundles and
+tracks. `tools/play_datasafety.py` pushes `tools/data-safety.csv`, which is the
+same CSV the console imports — the Data safety form is the one app-content page
+Google exposes over the API (`applications.dataSafety`). Everything else in
+App content (privacy policy, app access, ads, content rating, target audience,
+government/financial/health, category, price, e-mail testers) exists only in the
+console UI, so it cannot be automated with a service account.
