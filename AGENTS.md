@@ -157,11 +157,15 @@ Gotchas learned the hard way:
   board white where the colour does not match; the coloured nets already drawn in the file
   are the master paths. Do not draw invented pins or paths on top of a schematic.
 
-- Sharpness at any zoom is two layers, not one big image: `#viewer-canvas` holds the page
-  decoded at screen size (cheap to move), and `paintCrop()` cuts the visible window out of
-  the original pixels into `#viewer-crop` at exactly the screen's pixel size whenever a
-  gesture settles. Never composite the full-resolution bitmap: that is the 48 MB layer that
-  made zooming crawl. Zoom during a gesture is soft on purpose; it sharpens on release.
+- Sharpness at any zoom is two layers fed by **one** decoded bitmap: `#viewer-canvas` shows
+  the fitted page from that bitmap, and `paintCrop()` cuts the visible window out of it into
+  `#viewer-crop` at the screen's own pixel size. The crop is a plain `drawImage`, so it is
+  repainted on the next rAF (once per frame, right through a pinch) — not after the finger
+  lifts. Only the PDF path waits for the gesture to settle, because it has to re-render.
+- Decoding is the slow half of opening a diagram, so it happens once: `sharpBitmap()` keeps
+  the widest bitmap a phone can show (`sharpCap()`, 4096 px, 2600 on a low-RAM device) and
+  both layers read it. The old code decoded twice (a preview, then the original 300 ms
+  later), which is exactly the blur-then-sharp the technicians reported.
 
 - What "flicker at open" came from, in order: the header grew a line when the file size
   label arrived (page shoved down), a large PNG was painted while still decoding
@@ -181,17 +185,18 @@ Gotchas learned the hard way:
 - Zoomed pages pan with no wall: `clampView()` only centres at fit size, and
   `rescueView()` slides a page back after it is dragged fully off the screen. Do not
   re-introduce edge clamping; it is what made a tall diagram feel stuck.
-- Diagrams are 5–15 MB PNGs (a 4000×3000 PNG decodes to ~48 MB of bitmap). `showRaster()`
-  reads the width/height out of the PNG/JPEG header and decodes once through
-  `createImageBitmap(..., {resizeWidth, resizeHeight})` into `#viewer-canvas`, capped by
-  `rasterCap()`; only small files go straight to `<img>`. Removing this brings the drag
-  lag back.
+- Diagrams are 4–15 MB files. `showRaster()` reads the width/height out of the PNG/JPEG
+  header and decodes once through `createImageBitmap(..., {resizeWidth, resizeHeight})`
+  capped by `sharpCap()`; only a browser without `createImageBitmap` falls back to `<img>`.
+  The last two bitmaps stay in `sharpCache`, so reopening a diagram is a cache hit: no
+  download and no decode at all.
 
 - The diagram viewer is a transform, not a scroll box: `#viewer-stage` holds the image or
   the PDF canvas at fit size and `paintView()` writes `translate3d(...) scale(...)` from
   `view` (touch pinch/pan, double-tap, wheel, glide). One rAF per frame; clamping keeps a
   zoomed page inside `#canvas`. A PDF page is re-rendered only when the gesture ends
-  (`sharpenSoon`), at the pixel size the screen actually shows.
+  (`sharpenSoon`), at the pixel size the screen actually shows; an image is cropped every
+  frame instead.
 - While the viewer is open `keepAwake(true)` holds the screen: `navigator.wakeLock` on the
   web, and the APK's `FixPhone.keepAwake` bridge (`webView.setKeepScreenOn`) as fallback.
 

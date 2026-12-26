@@ -3726,12 +3726,20 @@
     });
   }
 
-  /** A PDF page is a bitmap: redraw it at the zoom it stopped at, once. */
+  /** The sharp window is a plain crop, so it keeps up with the finger; a PDF
+   *  page has to be re-rendered, so that one waits for the zoom to settle. */
+  var cropFrame = 0;
   function sharpenSoon() {
     clearTimeout(view.sharpTimer);
-    view.sharpTimer = setTimeout(function () {
+    if (view.pdf) {
+      view.sharpTimer = setTimeout(paintCrop, 140);
+      return;
+    }
+    if (cropFrame) return;
+    cropFrame = requestAnimationFrame(function () {
+      cropFrame = 0;
       paintCrop();
-    }, 200);
+    });
   }
 
   function zoomAt(target, cx, cy) {
@@ -4040,87 +4048,97 @@
     }).catch(function () { return null; });
   }
 
-  /** The pixels this screen can actually show, with room left to zoom in. */
   /* ---------- بدقة أصلية وبلا ثقل ----------
-     الطبقة الأولى: الصفحة كاملة مفكوكة على حجم الشاشة على #viewer-canvas — وهي ما
-     تراه دائماً وسحبها رخيص. الطبقة الثانية: #viewer-crop نافذة مقتطعة من بكسل
-     الأصل بحجم ما تعرضه الشاشة فعلاً، تُرسم عند سكون الإصبع. فلا يُختلق بكسل ولا
-     تُسحب طبقة 48 م.ب مع كل حركة. */
-  var previewCache = {}, previewOrder = [];
+     The page is decoded once, into the biggest bitmap the screen can use. That
+     one bitmap draws the fitted page and feeds the sharp window, so nothing is
+     decoded twice and the original pixels are ready the moment the page shows. */
+  var sharpCache = {}, sharpOrder = [];
   var sharp = null, sharpFor = "";
 
-  function cachePreview(id, bitmap) {
-    previewCache[id] = bitmap;
-    previewOrder.push(id);
-    while (previewOrder.length > 3) {
-      var old = previewOrder.shift();
+  function cacheSharp(id, bitmap) {
+    sharpCache[id] = bitmap;
+    sharpOrder.push(id);
+    while (sharpOrder.length > 2) {
+      var old = sharpOrder.shift();
       if (old === id) continue;
-      var gone = previewCache[old];
-      delete previewCache[old];
+      var gone = sharpCache[old];
+      delete sharpCache[old];
       if (gone && gone.close) gone.close();
     }
   }
 
+  /** The fitted page is drawn from the sharp bitmap, so it is never soft. */
   function previewCap() {
     var box = viewBox();
     var dpr = Math.min(3, window.devicePixelRatio || 1);
-    return Math.max(1100, Math.round(Math.min(2200, 2 * Math.max(box.w, box.h) * dpr)));
+    return Math.max(1100, Math.round(Math.min(3000, 2.2 * Math.max(box.w, box.h) * dpr)));
+  }
+
+  /** Long side kept for zooming: two screen-widths of pixels is all a phone shows. */
+  function sharpCap() {
+    var box = viewBox();
+    var dpr = Math.min(3, window.devicePixelRatio || 1);
+    var ram = Number(navigator.deviceMemory || 4);
+    var ceiling = ram < 3 ? 2600 : 4096;
+    return Math.min(ceiling, Math.max(2048, Math.round(2.5 * Math.max(box.w, box.h) * dpr)));
+  }
+
+  function sharpBitmap(blob, size) {
+    var hit = sharpCache[markItem];
+    if (hit) return Promise.resolve(hit);
+    var cap = sharpCap();
+    var long = Math.max(size.w, size.h);
+    var job = long > cap
+      ? createImageBitmap(blob, {
+          resizeWidth: Math.max(1, Math.round(size.w * cap / long)),
+          resizeHeight: Math.max(1, Math.round(size.h * cap / long)),
+          resizeQuality: "high"
+        })
+      : createImageBitmap(blob);
+    return job.then(function (bitmap) {
+      cacheSharp(markItem, bitmap);
+      return bitmap;
+    });
   }
 
   function showRaster(blob) {
     view.blob = blob;
-    return headerSize(blob).then(function (size) {
-      if (!size || !size.w || !size.h || !window.createImageBitmap) throw new Error("unsized");
-      var long = Math.max(size.w, size.h);
-      var k = Math.min(1, previewCap() / long);
-      var w = Math.max(1, Math.round(size.w * k));
-      var h = Math.max(1, Math.round(size.h * k));
-      var hit = previewCache[markItem];
-      var ready = hit ? Promise.resolve(hit) : createImageBitmap(blob, k < 1
-        ? {resizeWidth: w, resizeHeight: h, resizeQuality: "high"}
-        : undefined);
-      if (!hit) ready.then(function (b) { cachePreview(markItem, b); }, function () {});
-      return ready.then(function (bitmap) {
-        var canvas = $("viewer-canvas");
-        canvas.width = w;
-        canvas.height = h;
-        var ctx = canvas.getContext("2d");
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(bitmap, 0, 0);
-        canvas.dataset.iw = String(size.w);
-        canvas.dataset.ih = String(size.h);
-        $("viewer-img").hidden = true;
-        $("viewer-crop").hidden = true;
-        layoutStage(false, canvas);
-        canvas.hidden = false;
-        $("viewer-status").hidden = true;
-        setTimeout(prepareSharp, 300);
-      });
-    }).catch(function () { return showImage(view.url); });
+    var id = markItem;
+    return headerSize(blob)
+      .then(function (size) {
+        if (!size || !size.w || !size.h || !window.createImageBitmap) throw new Error("unsized");
+        return sharpBitmap(blob, size).then(function (bitmap) {
+          return {bitmap: bitmap, size: size};
+        });
+      })
+      .then(function (got) {
+        if (id !== markItem) return;
+        paintRaster(got.bitmap, got.size);
+      })
+      .catch(function () { return showImage(view.url); });
   }
 
-  /** The original pixels, kept aside as the source for the sharp window. */
-  function prepareSharp() {
-    var blob = view.blob;
-    var id = markItem;
-    if (!blob || !window.createImageBitmap || sharpFor === id) return;
-    sharpFor = id;
-    headerSize(blob).then(function (size) {
-      var cap = 4096;
-      var long = size ? Math.max(size.w, size.h) : 0;
-      if (!long || long <= cap) return createImageBitmap(blob);
-      var k = cap / long;
-      return createImageBitmap(blob, {
-        resizeWidth: Math.max(1, Math.round(size.w * k)),
-        resizeHeight: Math.max(1, Math.round(size.h * k)),
-        resizeQuality: "high"
-      });
-    }).then(function (bitmap) {
-      if (sharpFor !== id) { if (bitmap.close) bitmap.close(); return; }
-      if (sharp && sharp.close) sharp.close();
-      sharp = bitmap;
-      sharpenSoon();
-    }).catch(function () { sharpFor = ""; });
+  function paintRaster(bitmap, size) {
+    sharp = bitmap;
+    sharpFor = markItem;
+    var long = Math.max(size.w, size.h);
+    var k = Math.min(1, previewCap() / long);
+    var w = Math.max(1, Math.round(size.w * k));
+    var h = Math.max(1, Math.round(size.h * k));
+    var canvas = $("viewer-canvas");
+    canvas.width = w;
+    canvas.height = h;
+    var ctx = canvas.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    canvas.dataset.iw = String(size.w);
+    canvas.dataset.ih = String(size.h);
+    $("viewer-img").hidden = true;
+    $("viewer-crop").hidden = true;
+    layoutStage(false, canvas);
+    canvas.hidden = false;
+    $("viewer-status").hidden = true;
+    paintCrop();
   }
 
   /** Zoomed PDF: draw just the visible window, at the screen's own resolution. */
@@ -4273,9 +4291,10 @@
     $("viewer-pager").hidden = true;
     resetView();
     markItem = id;
-    if (sharp && sharp.close) sharp.close();
-    sharp = null;
-    sharpFor = "";
+    // The cache owns the bitmaps of the last two schematics, so a return to one
+    // is instant instead of a second decode.
+    sharp = sharpCache[id] || null;
+    sharpFor = sharp ? id : "";
     var cropEl = $("viewer-crop");
     if (cropEl) cropEl.hidden = true;
     $("viewer-status").hidden = false;
@@ -4283,6 +4302,13 @@
     if (stageEl()) stageEl().style.visibility = "hidden";
     show("viewer");
     setWatermark();
+
+    // The same schematic, still in memory: paint it now, no download, no decode.
+    if (sharpCache[id] && window.createImageBitmap) {
+      $("viewer-status").hidden = true;
+      paintRaster(sharpCache[id], {w: sharpCache[id].width, h: sharpCache[id].height});
+      return;
+    }
 
     fetch("/v1/media/" + encodeURIComponent(id), {headers: {
         authorization: "Bearer " + state.token,
