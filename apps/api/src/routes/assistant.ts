@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { AppEnv, Env } from "../env";
 import { meterCatalog } from "../middleware/meter-catalog";
 import { requireAuth } from "../middleware/require-auth";
+import { bumpBudget } from "../lib/request-budget";
 
 /**
  * The assistant is a router, not a search engine: every fact in the reply comes
@@ -1212,6 +1213,13 @@ assistantRoutes.post("/assistant", async (c) => {
   if (last.content.length > MAX_QUESTION) return c.json({ error: "question_too_long" }, 400);
 
   const question = last.content.trim();
+
+  // A chat turn can run the model several times; it is charged like four reads
+  // so a scripted account cannot use the assistant as a free generation API.
+  const user = c.get("user");
+  if (user.role !== "owner" && user.role !== "admin") {
+    c.executionCtx.waitUntil(bumpBudget(c.env.DB, user.id, 3).catch(() => null));
+  }
 
   // A catalogue dump is not a question: every file is metered on open, and a
   // prose list would hand out the whole library without touching that meter.

@@ -302,3 +302,11 @@ and a 500 on whatever route was running. Do not memoise the instance.
 - The agent prompt forbids printing item ids, storage paths or download links: a diagram is opened from the chips only.
 - The viewer prints the account phone and the device tail across every diagram, and the screen blocks context menu and drag. This is deterrence, not protection: the bytes are already on the client.
 - Media stays `cache-control: no-store` with auth on every request, so no shared cache can serve one subscriber's file to another.
+
+## Security model (audited 2026-12-26)
+- **Client is not a trust boundary.** Every decision lives in the Worker: `requireAuth` (session + device id + fingerprint), `libraryGate` (subscription `period_end`), `resolveEntitlement` (plan sections + per-item grants), `reserveQuota` (Durable Object).
+- **Metadata needs a filter.** `/v1/library/items` refuses an empty filter (`filter_required`) and every list is scoped to the account's `plan_sections` (`lib/plan-scope.ts`); the memo key carries the scope so a cached list never crosses plans.
+- **Budget is charged by weight.** A 200-row page costs `ceil(rows/20)` units and an assistant turn costs 4, on top of the one-unit middleware tick: 300/h now buys ~26 pages, not 300.
+- **Snapshot is watermarked** (`trace: fp-xxxxxxxx`) so a leaked compat export maps back to the account that pulled it.
+- **Device sharing is signalled, not assumed.** A different `x-device-fp` on the same `device_id` is logged (`access_events.reason='fp_mismatch'`); the third in 24 h raises a `device_share` alert.
+- Measured: bulk media pull stops at the byte quota (~31 MB on trial), traversal/encoding/SQL tricks all 404/400, model prompt cannot reach R2 or D1 beyond three read-only tools, model output is escaped before rendering.

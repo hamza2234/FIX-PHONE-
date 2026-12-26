@@ -3277,9 +3277,9 @@
         title.textContent = a.title || "";
         title.hidden = !a.title;
         $("announce-text").textContent = a.text;
-        var words = !!(a.title || a.text);
-        box.classList.toggle("has-text", words);
-        box.classList.toggle("has-img", !!src && words);
+        box.classList.toggle("has-text", !!(a.title || a.text));
+        // The picture alone still fills the card; the words only decide the scrim.
+        box.classList.toggle("has-img", !!src);
         box.hidden = false;
       })
       .catch(function () {

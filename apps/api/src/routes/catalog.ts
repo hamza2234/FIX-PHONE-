@@ -7,6 +7,8 @@ import {
   searchCompatRows,
   type CompatRow,
 } from "../lib/compat-search";
+import { bumpBudget } from "../lib/request-budget";
+import { allowedSections, inScope, scopeKey } from "../lib/plan-scope";
 import { meterCatalog } from "../middleware/meter-catalog";
 import { requireAuth } from "../middleware/require-auth";
 
@@ -107,10 +109,14 @@ catalogRoutes.get("/catalog/compatibility", async (c) => {
 });
 
 catalogRoutes.get("/library/devices", async (c) => {
+  const user = c.get("user");
   const sectionId = (c.req.query("sectionId") ?? "").trim();
   const q = (c.req.query("q") ?? "").trim().toLowerCase();
+  const scope = await allowedSections(c.env.DB, user.id, user.role);
+  if (sectionId && !inScope(scope, sectionId)) return c.json({ error: "section_not_in_plan" }, 403);
+  if (scope !== "all" && !scope.length) return c.json({ devices: [] });
 
-  const body = await memoList(`devices:${sectionId}:${q}`, async () => {
+  const body = await memoList(`devices:${scopeKey(scope)}:${sectionId}:${q}`, async () => {
     const { results } = await c.env.DB.prepare(
       `SELECT device, COUNT(*) AS files
          FROM items
@@ -128,24 +134,40 @@ catalogRoutes.get("/library/devices", async (c) => {
 });
 
 catalogRoutes.get("/library/items", async (c) => {
+  const user = c.get("user");
   const sectionId = (c.req.query("sectionId") ?? "").trim();
-  const device = (c.req.query("device") ?? "").trim();
-  const q = (c.req.query("q") ?? "").trim().toLowerCase();
+  const device = (c.req.query("device") ?? "").trim().slice(0, 80);
+  const q = (c.req.query("q") ?? "").trim().toLowerCase().slice(0, 80);
   const limit = clampLimit(c.req.query("limit"));
+  // An empty filter is a request for the whole index: that is the one thing the
+  // phone never needs, so it is refused before any row is read.
+  if (!sectionId && !device && !q) return c.json({ error: "filter_required" }, 400);
 
-  const body = await memoList(`items:${sectionId}:${device}:${q}:${limit}`, async () => {
+  const scope = await allowedSections(c.env.DB, user.id, user.role);
+  if (sectionId && !inScope(scope, sectionId)) return c.json({ error: "section_not_in_plan" }, 403);
+  if (scope !== "all" && !scope.length) return c.json({ items: [] });
+
+  const body = await memoList(`items:${scopeKey(scope)}:${sectionId}:${device}:${q}:${limit}`, async () => {
+    const bound = scope === "all" ? null : scope;
+    const scopeSql = bound ? `AND section_id IN (${bound.map(() => "?").join(",")})` : "";
     const { results } = await c.env.DB.prepare(
       `SELECT id, section_id, title, mime, bytes, chunks, sensitivity, device
          FROM items
         WHERE (? = '' OR section_id = ?)
           AND (? = '' OR device = ?)
           AND (? = '' OR lower(title) LIKE '%' || ? || '%')
+          ${scopeSql}
         ORDER BY title
         LIMIT ?`,
     )
-      .bind(sectionId, sectionId, device, device, q, q, limit)
-      .all();
-    return { items: results ?? [] };
+      .bind(sectionId, sectionId, device, device, q, q, ...(bound ?? []), limit)
+      .all<{ id: string }>();
+    // Names are the index itself: a page of them is charged like a big read.
+    const rows = results ?? [];
+    c.executionCtx.waitUntil(
+      bumpBudget(c.env.DB, user.id, Math.ceil(rows.length / 20)).catch(() => null),
+    );
+    return { items: rows };
   });
   return c.json(body);
 });
@@ -1028,7 +1050,17 @@ catalogRoutes.get("/catalog/compat/snapshot", async (c) => {
   ).all<{ id: string; brand: string; model: string; data: string }>();
   const parts = await snapshotParts(c.env.DB);
   return c.json(
-    { version, rows, parts, brands, docs: docs ?? [], brand_rows: await brandRows(c.env.DB) },
+    {
+      version,
+      // A copy of this file can turn up anywhere: the stamp says which account
+      // pulled it, so a leaked archive is traced instead of argued about.
+      trace: await traceStamp(user.id),
+      rows,
+      parts,
+      brands,
+      docs: docs ?? [],
+      brand_rows: await brandRows(c.env.DB),
+    },
     200,
     { "cache-control": "private, max-age=300" },
   );
@@ -1382,6 +1414,13 @@ catalogRoutes.get("/catalog/compat/by-model", async (c) => {
     .all();
   return c.json({ models: results ?? [] });
 });
+
+/** Stable short stamp of an account id, so the owner can match a leaked copy. */
+function traceStamp(userId: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < userId.length; i += 1) h = Math.imul(h ^ userId.charCodeAt(i), 0x01000193) >>> 0;
+  return "fp-" + h.toString(16).padStart(8, "0");
+}
 
 function clampLimit(raw: string | undefined): number {
   const parsed = Number(raw);
