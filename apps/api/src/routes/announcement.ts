@@ -29,10 +29,14 @@ announcementRoutes.get("/image", async (c) => {
   if (!key) return c.json({ error: "no_image" }, 404);
   const object = await c.env.CONTENT.get(key);
   if (!object) return c.json({ error: "no_image" }, 404);
+  // The URL carries the upload stamp, so a replaced picture gets a new URL and
+  // this one can live on the phone forever: no re-download on every home visit.
   return new Response(object.body, {
     headers: {
       "content-type": object.httpMetadata?.contentType ?? "image/jpeg",
-      "cache-control": "public, max-age=300",
+      "content-length": String(object.size),
+      "cache-control": "public, max-age=31536000, immutable",
+      "content-disposition": "inline",
       etag: object.httpEtag,
     },
   });

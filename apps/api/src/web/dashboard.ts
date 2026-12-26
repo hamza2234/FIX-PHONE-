@@ -848,17 +848,51 @@ export const dashboardJs = `
     }).catch(function () { el('sup-state').textContent = 'رقم غير صالح — اكتب الصيغة الدولية'; });
   };
 
+  // A 2 MB poster is what the home screen used to download on mobile data. The
+  // phone shrinks it to 1400 px WebP before it is uploaded, a tenth of the bytes.
+  function shrinkImage(file, maxSide) {
+    return new Promise(function (resolve) {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return resolve(file);
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var side = Math.max(img.width, img.height);
+        var k = Math.min(1, maxSide / side);
+        if (k >= 1 && file.size < 400 * 1024) { URL.revokeObjectURL(url); return resolve(file); }
+        var c = document.createElement('canvas');
+        c.width = Math.round(img.width * k);
+        c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (blob) {
+          if (!blob) return resolve(file);
+          var ext = blob.type === 'image/webp' ? '.webp' : '.jpg';
+          resolve(new File([blob], 'announce' + ext, { type: blob.type }));
+        }, 'image/webp', 0.86);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+
   el('ann-upload').onclick = function () {
     var file = el('ann-file').files[0];
     if (!file) { el('ann-img-state').textContent = 'اختر صورة أولاً'; return; }
-    var form = new FormData();
-    form.append('image', file);
-    el('ann-img-state').textContent = 'جارٍ الرفع…';
-    api('/v1/admin/announcement/image', { method: 'POST', body: form })
-      .then(function () { loadAnnouncement(); el('ann-file').value = ''; })
-      .catch(function (e) {
-        el('ann-img-state').textContent = e.status === 413 ? 'الصورة أكبر من ٣ م.ب' : 'تعذر الرفع';
-      });
+    el('ann-img-state').textContent = 'جارٍ التجهيز…';
+    shrinkImage(file, 1400).then(function (small) {
+      var form = new FormData();
+      form.append('image', small);
+      el('ann-img-state').textContent = 'جارٍ الرفع…';
+      return api('/v1/admin/announcement/image', { method: 'POST', body: form })
+        .then(function () {
+          loadAnnouncement();
+          el('ann-file').value = '';
+          el('ann-img-state').textContent = 'تم الرفع (' + Math.round(small.size / 1024) + ' ك.ب)';
+        })
+        .catch(function (e) {
+          el('ann-img-state').textContent = e.status === 413 ? 'الصورة أكبر من ٣ م.ب' : 'تعذر الرفع';
+        });
+    });
   };
 
   el('ann-remove-img').onclick = function () {

@@ -765,7 +765,7 @@ adminRoutes.post("/announcement/image", async (c) => {
   const previous = await configValue(c.env.DB, "announce_image", "");
   const key = `announcement/${Date.now()}.${file.type.split("/")[1]}`;
   await c.env.CONTENT.put(key, await file.arrayBuffer(), {
-    httpMetadata: { contentType: file.type, cacheControl: "public, max-age=300" },
+    httpMetadata: { contentType: file.type, cacheControl: "public, max-age=31536000, immutable" },
   });
   await setConfig(c.env.DB, "announce_image", key);
   await setConfig(c.env.DB, "announce_image_at", String(Date.now()));

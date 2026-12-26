@@ -129,7 +129,8 @@
     border:1px solid rgba(255,122,26,.26)}
   .announce .abadge{display:inline-block;font-size:11px;font-weight:900;color:#A64B06;
     background:rgba(255,122,26,.18);border-radius:8px;padding:3px 9px;margin-bottom:8px}
-  .announce img{display:block;width:100%;max-height:200px;object-fit:cover;border-radius:16px;
+  .announce img{display:block;width:100%;max-height:200px;aspect-ratio:16/7;object-fit:cover;
+    background:var(--surface2);border-radius:16px;
     margin:2px 0 10px;border:1px solid rgba(255,122,26,.18)}
   .announce b{display:block;font-size:15.5px;font-weight:900;margin-bottom:4px}
   .announce p{margin:0;font-size:13.5px;line-height:1.75;color:var(--dim);
@@ -665,7 +666,7 @@
   <div class="home">
     <div class="announce" id="announce" hidden>
       <span class="abadge">إعلان</span>
-      <img id="announce-img" alt="" hidden>
+      <img id="announce-img" alt="" decoding="async" hidden>
       <b id="announce-title" hidden></b>
       <p id="announce-text"></p>
     </div>
@@ -3240,15 +3241,20 @@
   }
 
   function loadAnnouncement() {
-    api("/v1/announcement")
-      .then(function (a) {
+    apiFresh("/v1/announcement", function (a) {
         state.support = (a && a.support_phone) || "";
         paintSupport();
         var box = $("announce");
         if (!a || (!a.text && !a.image)) { box.hidden = true; return; }
         var img = $("announce-img");
-        img.hidden = !a.image;
-        if (a.image) img.src = a.image;
+        var src = String(a.image || "");
+        img.hidden = !src;
+        // Same picture, same URL: leave the element alone so the browser keeps the
+        // copy it already decoded instead of fetching the banner again.
+        if (src && img.getAttribute("src") !== src) {
+          img.setAttribute("src", src);
+          if (img.decode) img.decode().catch(function () {});
+        }
         var title = $("announce-title");
         title.textContent = a.title || "";
         title.hidden = !a.title;
