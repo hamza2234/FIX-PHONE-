@@ -209,6 +209,14 @@ Gotchas learned the hard way:
 - While the viewer is open `keepAwake(true)` holds the screen: `navigator.wakeLock` on the
   web, and the APK's `FixPhone.keepAwake` bridge (`webView.setKeepScreenOn`) as fallback.
 
+- The catalogue lists are cached twice so a tap never waits on a round trip:
+  `apiFresh()` in the web app keeps the last answer in memory and `localStorage`
+  (`fp_api:<path>`, 10 min) and paints it before refetching, and the worker keeps a
+  30 s per-isolate memo for `/catalog/sections`, `/library/devices`, `/library/items`.
+  `requireAuth` memoises the session for 8 s and `meterCatalog` its bucket read for 15 s;
+  both are the D1 round trips that used to sit in front of every screen.
+- The assistant button is the only gold-on-violet element in the app (bottom-left, `.ai-fab`);
+  keep it that way so it reads as the assistant and not as another orange control.
 - The server, not the phone, decides whether the local copy survives: `revokeLocalCopy()`
   wipes `fp_compat`/`fp_build` on 401/403, `app_closed`, `banned`, `device_mismatch`,
   `no_subscription`, logout, a token that differs from the stored `tok` hash, and an

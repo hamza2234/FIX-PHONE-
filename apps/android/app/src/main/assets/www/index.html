@@ -293,17 +293,34 @@
   #viewer-crop{position:absolute;left:0;top:0;pointer-events:none}
   #canvas iframe{width:100%;height:100%;border:0;background:#fff}
   /* ---------- مساعد تيكو: زر عائم + ورقة دردشة ---------- */
-  .ai-fab{position:fixed;right:16px;bottom:20px;z-index:60;display:flex;align-items:center;gap:9px;
-    padding:9px 15px 9px 10px;border:0;border-radius:999px;cursor:pointer;color:#20130a;
-    background:linear-gradient(135deg,var(--accent2),var(--accent));
-    box-shadow:0 12px 26px -10px rgba(255,122,24,.75), 0 2px 6px rgba(15,23,42,.12);
-    font:600 13.5px/1 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
-    animation:aibreathe 3.4s ease-in-out infinite;transform-origin:center}
-  .ai-fab .orb{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;
-    background:rgba(255,255,255,.28);box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)}
-  .ai-fab .orb svg{width:17px;height:17px}
-  @keyframes aibreathe{0%,100%{box-shadow:0 12px 26px -10px rgba(255,122,24,.75),0 2px 6px rgba(15,23,42,.12)}
-    50%{box-shadow:0 12px 30px -6px rgba(255,176,32,.95),0 2px 6px rgba(15,23,42,.12)}}
+  .ai-fab{position:fixed;left:16px;bottom:22px;z-index:60;display:flex;align-items:center;gap:10px;
+    padding:8px 17px 8px 9px;border:0;border-radius:18px;cursor:pointer;overflow:hidden;isolation:isolate;
+    color:#fff;background:
+      radial-gradient(130% 130% at 6% 0%,rgba(255,255,255,.3),rgba(255,255,255,0) 58%),
+      linear-gradient(145deg,#15112a 0%,#221a45 42%,#3b2670 78%,#4c2f8f 100%);
+    box-shadow:0 0 0 1px rgba(250,204,21,.55),0 0 0 5px rgba(124,58,237,.14),
+      0 18px 36px -16px rgba(30,15,80,.95),0 3px 10px rgba(15,23,42,.25),
+      inset 0 1px 0 rgba(255,255,255,.28);
+    font:600 13.5px/1 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;letter-spacing:.2px;
+    transform-origin:center;animation:aibreathe 4.6s ease-in-out infinite;
+    -webkit-tap-highlight-color:transparent}
+  /* شعاع ذهبي يمرّ على الزر بين حين وآخر: فخامة بلا حركة مزعجة */
+  .ai-fab::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
+    background:linear-gradient(105deg,transparent 34%,rgba(255,255,255,.32) 46%,
+      rgba(253,230,138,.5) 53%,transparent 66%);
+    transform:translateX(-140%);animation:aished 6s ease-in-out infinite}
+  .ai-fab .orb,.ai-fab .lbl{position:relative;z-index:1}
+  .ai-fab .orb{display:grid;place-items:center;width:33px;height:33px;border-radius:12px;color:#2a1060;
+    background:conic-gradient(from 200deg,#fde68a,#fbbf24,#f59e0b,#fcd34d,#fde68a);
+    box-shadow:0 5px 14px -5px rgba(245,158,11,.9),inset 0 1px 0 rgba(255,255,255,.8)}
+  .ai-fab .orb svg{width:18px;height:18px}
+  .ai-fab:active{transform:scale(.965)}
+  @keyframes aibreathe{
+    0%,100%{box-shadow:0 0 0 1px rgba(250,204,21,.55),0 0 0 5px rgba(124,58,237,.14),
+      0 18px 36px -16px rgba(30,15,80,.95),0 3px 10px rgba(15,23,42,.25),inset 0 1px 0 rgba(255,255,255,.28)}
+    50%{box-shadow:0 0 0 1px rgba(253,230,138,.9),0 0 0 9px rgba(168,85,247,.16),
+      0 20px 44px -14px rgba(76,29,149,.95),0 3px 10px rgba(15,23,42,.25),inset 0 1px 0 rgba(255,255,255,.3)}}
+  @keyframes aished{0%,58%{transform:translateX(-140%)}86%,100%{transform:translateX(140%)}}
   .ai-veil{position:fixed;inset:0;z-index:61;background:rgba(15,23,42,.42);backdrop-filter:blur(1.5px);
     animation:aifade .18s ease-out}
   @keyframes aifade{from{opacity:0}to{opacity:1}}
@@ -314,8 +331,9 @@
   @keyframes aislide{from{transform:translateY(14%)}to{transform:translateY(0)}}
   .ai-head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);
     background:var(--surface);border-radius:22px 22px 0 0}
-  .ai-head .orb{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:#20130a;
-    background:linear-gradient(135deg,var(--accent2),var(--accent));box-shadow:0 6px 14px -6px rgba(255,122,24,.9)}
+  .ai-head .orb{display:grid;place-items:center;width:36px;height:36px;border-radius:13px;color:#2a1060;
+    background:conic-gradient(from 200deg,#fde68a,#fbbf24,#f59e0b,#fcd34d,#fde68a);
+    box-shadow:0 6px 16px -6px rgba(245,158,11,.85),inset 0 1px 0 rgba(255,255,255,.8)}
   .ai-head .orb svg{width:19px;height:19px}
   .ai-h{flex:1;min-width:0}
   .ai-h b{display:block;font-size:14.5px}
@@ -784,9 +802,10 @@
 </section>
   <button id="ai-fab" class="ai-fab" hidden aria-label="مساعد تيكو">
     <span class="orb"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 2.6l1.9 5.1 5.1 1.9-5.1 1.9L12 16.6l-1.9-5.1L5 9.6l5.1-1.9L12 2.6z"/>
-      <path d="M18.6 15.2l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9.9-2.3z" opacity=".75"/></svg></span>
-    <span>مساعد تيكو</span>
+      <path d="M11 2.2c.34 0 .64.2.77.51l1.6 3.86 3.86 1.6a.83.83 0 0 1 0 1.54l-3.86 1.6-1.6 3.86a.83.83 0 0 1-1.54 0l-1.6-3.86-3.86-1.6a.83.83 0 0 1 0-1.54l3.86-1.6 1.6-3.86A.83.83 0 0 1 11 2.2z"/>
+      <path d="M18.4 13.6c.3 0 .57.18.68.46l.86 2.16 2.16.86a.74.74 0 0 1 0 1.38l-2.16.86-.86 2.16a.74.74 0 0 1-1.38 0l-.86-2.16-2.16-.86a.74.74 0 0 1 0-1.38l2.16-.86.86-2.16a.74.74 0 0 1 .68-.46z" opacity=".95"/>
+    </svg></span>
+    <span class="lbl">مساعد تيكو</span>
   </button>
   <div id="ai-veil" class="ai-veil" hidden></div>
   <section id="ai-sheet" class="ai-sheet" hidden aria-label="مساعد تيكو">
@@ -1537,6 +1556,37 @@
     return String(h);
   }
 
+  /* ---------- قوائم الكتالوج لا تتغيّر كل ثانية ----------
+     Keep the last answer on the device: the screen paints at once and the
+     request refreshes it in the background, instead of a blank wait every time. */
+  var apiMemo = {}, API_MEMO_MS = 10 * 60 * 1000;
+  function memoRead(path) {
+    var hit = apiMemo[path];
+    if (hit && Date.now() - hit.at < API_MEMO_MS) return hit.data;
+    try {
+      var raw = localStorage.getItem("fp_api:" + path);
+      if (!raw) return null;
+      var box = JSON.parse(raw);
+      if (!box || !box.data || Date.now() - box.at > API_MEMO_MS) return null;
+      apiMemo[path] = box;
+      return box.data;
+    } catch (e) { return null; }
+  }
+  function memoWrite(path, data) {
+    var box = {at: Date.now(), data: data};
+    apiMemo[path] = box;
+    try { localStorage.setItem("fp_api:" + path, JSON.stringify(box)); } catch (e) {}
+  }
+  /** paint(data, fromCache) runs twice: once from the device, once from the server. */
+  function apiFresh(path, paint) {
+    var cached = memoRead(path);
+    if (cached) paint(cached, true);
+    return api(path).then(function (data) {
+      memoWrite(path, data);
+      paint(data, false);
+    });
+  }
+
   function api(path, options) {
     options = options || {};
     // API answers are per-session; a browser cache replay would show stale counts.
@@ -1765,9 +1815,23 @@
     show("home", false);
     loadSummary();
     loadSections();
+    warmLastSection();
     loadAnnouncement();
     guardLocalCopy();
     schedulePrefetch();
+  }
+
+  /** The brand this phone opened last is the one it opens next: fetch it early. */
+  function warmLastSection() {
+    var id = "";
+    try { id = localStorage.getItem("fp_last_section") || ""; } catch (e) {}
+    if (!id) return;
+    var path = "/v1/library/devices?sectionId=" + encodeURIComponent(id) + "&q=";
+    if (memoRead(path)) return;
+    setTimeout(function () {
+      if (!state.token) return;
+      apiFresh(path, function () {}).catch(function () {});
+    }, 1500);
   }
 
   /** The server can end access while the app is closed; ask again when it opens. */
@@ -2186,12 +2250,14 @@
 
   function loadSections() {
     var grid = $("brand-grid");
-    grid.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
-    api("/v1/catalog/sections")
-      .then(function (data) {
+    if (!memoRead("/v1/catalog/sections")) {
+      grid.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+    }
+    apiFresh("/v1/catalog/sections", function (data) {
         state.sections = data.sections || [];
         if (state.mode !== "schem") return;
-        renderSections("");
+        var typed = $("in-brand-search") ? $("in-brand-search").value : "";
+        renderSections(typed || "");
       })
       .catch(function (e) {
         if (e.status === 401) return showLogin();
@@ -2229,6 +2295,7 @@
 
   function openDevices(section) {
     state.section = section;
+    try { localStorage.setItem("fp_last_section", section.id); } catch (e) {}
     $("dev-title").textContent = section.title;
     $("dev-sub").textContent = "اختر الجهاز";
     $("in-dev-search").value = "";
@@ -2238,10 +2305,10 @@
   var devSeq = 0;
   function loadDevices(query) {
     var seq = ++devSeq, list = $("dev-list"), c = color(brandKey(state.section.id));
-    list.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
-    api("/v1/library/devices?sectionId=" + encodeURIComponent(state.section.id) +
-        "&q=" + encodeURIComponent(query || ""))
-      .then(function (data) {
+    var devPath = "/v1/library/devices?sectionId=" + encodeURIComponent(state.section.id) +
+      "&q=" + encodeURIComponent(query || "");
+    if (!memoRead(devPath)) list.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+    apiFresh(devPath, function (data) {
         if (seq !== devSeq) return;
         var devices = data.devices || [];
         $("dev-sub").textContent = devices.length + " جهاز";
@@ -2271,11 +2338,13 @@
     state.device = device;
     $("files-title").textContent = device;
     $("files-sub").textContent = state.section.title;
-    $("file-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
     show("files");
-    api("/v1/library/items?sectionId=" + encodeURIComponent(state.section.id) +
-        "&device=" + encodeURIComponent(device) + "&limit=200")
-      .then(function (data) {
+    var filePath = "/v1/library/items?sectionId=" + encodeURIComponent(state.section.id) +
+      "&device=" + encodeURIComponent(device) + "&limit=200";
+    if (!memoRead(filePath)) {
+      $("file-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+    }
+    apiFresh(filePath, function (data) {
         var items = data.items || [], c = color(brandKey(state.section.id));
         $("files-sub").textContent = items.length + " ملف";
         if (!items.length) { $("file-list").innerHTML = '<div class="center">لا توجد ملفات</div>'; return; }

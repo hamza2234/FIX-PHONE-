@@ -19,15 +19,33 @@ const SNAPSHOTS_PER_DAY = 4;
 
 export const catalogRoutes = new Hono<AppEnv>();
 
+// The three list endpoints are the ones the phone opens on every tap, and their
+// answers are catalogue-wide (not per user). A short per-isolate memo removes the
+// D1 round trip from a repeated visit; admin edits show up within half a minute.
+const LIST_MS = 30_000;
+const lists = new Map<string, { at: number; body: unknown }>();
+function memoList<T>(key: string, build: () => Promise<T>): Promise<T> {
+  const hit = lists.get(key);
+  if (hit && Date.now() - hit.at < LIST_MS) return Promise.resolve(hit.body as T);
+  return build().then((body) => {
+    lists.set(key, { at: Date.now(), body });
+    if (lists.size > 200) lists.clear();
+    return body;
+  });
+}
+
 catalogRoutes.use("*", requireAuth, meterCatalog);
 
 catalogRoutes.get("/catalog/sections", async (c) => {
-  const { results } = await c.env.DB.prepare(
-    `SELECT id, parent_id, title, sort,
-            (SELECT COUNT(*) FROM items i WHERE i.section_id = sections.id) AS files
-       FROM sections ORDER BY sort, title`,
-  ).all();
-  return c.json({ sections: results ?? [] });
+  const body = await memoList("sections", async () => {
+    const { results } = await c.env.DB.prepare(
+      `SELECT id, parent_id, title, sort,
+              (SELECT COUNT(*) FROM items i WHERE i.section_id = sections.id) AS files
+         FROM sections ORDER BY sort, title`,
+    ).all();
+    return { sections: results ?? [] };
+  });
+  return c.json(body);
 });
 
 catalogRoutes.get("/catalog/models", async (c) => {
@@ -92,18 +110,21 @@ catalogRoutes.get("/library/devices", async (c) => {
   const sectionId = (c.req.query("sectionId") ?? "").trim();
   const q = (c.req.query("q") ?? "").trim().toLowerCase();
 
-  const { results } = await c.env.DB.prepare(
-    `SELECT device, COUNT(*) AS files
-       FROM items
-      WHERE section_id = ?
-        AND device IS NOT NULL
-        AND (? = '' OR lower(device) LIKE '%' || ? || '%')
-      GROUP BY device
-      ORDER BY device`,
-  )
-    .bind(sectionId, q, q)
-    .all();
-  return c.json({ devices: results ?? [] });
+  const body = await memoList(`devices:${sectionId}:${q}`, async () => {
+    const { results } = await c.env.DB.prepare(
+      `SELECT device, COUNT(*) AS files
+         FROM items
+        WHERE section_id = ?
+          AND device IS NOT NULL
+          AND (? = '' OR lower(device) LIKE '%' || ? || '%')
+        GROUP BY device
+        ORDER BY device`,
+    )
+      .bind(sectionId, q, q)
+      .all();
+    return { devices: results ?? [] };
+  });
+  return c.json(body);
 });
 
 catalogRoutes.get("/library/items", async (c) => {
@@ -112,18 +133,21 @@ catalogRoutes.get("/library/items", async (c) => {
   const q = (c.req.query("q") ?? "").trim().toLowerCase();
   const limit = clampLimit(c.req.query("limit"));
 
-  const { results } = await c.env.DB.prepare(
-    `SELECT id, section_id, title, mime, bytes, chunks, sensitivity, device
-       FROM items
-      WHERE (? = '' OR section_id = ?)
-        AND (? = '' OR device = ?)
-        AND (? = '' OR lower(title) LIKE '%' || ? || '%')
-      ORDER BY title
-      LIMIT ?`,
-  )
-    .bind(sectionId, sectionId, device, device, q, q, limit)
-    .all();
-  return c.json({ items: results ?? [] });
+  const body = await memoList(`items:${sectionId}:${device}:${q}:${limit}`, async () => {
+    const { results } = await c.env.DB.prepare(
+      `SELECT id, section_id, title, mime, bytes, chunks, sensitivity, device
+         FROM items
+        WHERE (? = '' OR section_id = ?)
+          AND (? = '' OR device = ?)
+          AND (? = '' OR lower(title) LIKE '%' || ? || '%')
+        ORDER BY title
+        LIMIT ?`,
+    )
+      .bind(sectionId, sectionId, device, device, q, q, limit)
+      .all();
+    return { items: results ?? [] };
+  });
+  return c.json(body);
 });
 
 catalogRoutes.get("/catalog/compat", async (c) => {

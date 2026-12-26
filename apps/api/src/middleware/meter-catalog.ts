@@ -4,6 +4,10 @@ import { catalogBudget } from "../lib/request-budget";
 
 const STAFF = new Set(["owner", "admin"]);
 const HOUR_MS = 3_600_000;
+// Browsing taps the catalogue several times in a row; re-reading the bucket row
+// for each of them costs a D1 round trip for an answer that barely moved.
+const METER_MS = 15_000;
+const verdicts = new Map<string, { at: number; hour: number; day: number }>();
 
 /**
  * The older routes answer straight from D1, so without this a single account
@@ -15,16 +19,25 @@ export const meterCatalog: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (STAFF.has(user.role)) return next();
 
   const bucket = Math.floor(Date.now() / HOUR_MS);
-  const spent = await c.env.DB.prepare(
-    `SELECT COALESCE(SUM(n), 0) AS day,
-            COALESCE(MAX(CASE WHEN bucket = ? THEN n ELSE 0 END), 0) AS hour
-       FROM request_buckets
-      WHERE user_id = ? AND bucket > ?`,
-  )
-    .bind(bucket, user.id, bucket - 24)
-    .first<{ day: number; hour: number }>();
+  const key = `${user.id}:${bucket}`;
+  const seen = verdicts.get(key);
+  let spent = seen && Date.now() - seen.at < METER_MS ? seen : null;
+  if (!spent) {
+    const row = await c.env.DB.prepare(
+      `SELECT COALESCE(SUM(n), 0) AS day,
+              COALESCE(MAX(CASE WHEN bucket = ? THEN n ELSE 0 END), 0) AS hour
+         FROM request_buckets
+        WHERE user_id = ? AND bucket > ?`,
+    )
+      .bind(bucket, user.id, bucket - 24)
+      .first<{ day: number; hour: number }>();
+    spent = { at: Date.now(), hour: row?.hour ?? 0, day: row?.day ?? 0 };
+  }
+  // Every request in the window still counts, cached or not.
+  spent = { at: spent.at, hour: spent.hour + 1, day: spent.day + 1 };
+  verdicts.set(key, spent);
 
-  const verdict = catalogBudget({ hourCount: spent?.hour ?? 0, dayCount: spent?.day ?? 0 });
+  const verdict = catalogBudget({ hourCount: spent.hour, dayCount: spent.day });
   if (!verdict.allowed) {
     c.header("retry-after", String(verdict.retryAfterSeconds ?? 600));
     return c.json(
